@@ -15,6 +15,13 @@ export const voiceDocSchema = z.object({
   totalFrames: z.number().int(),
   /** La toma entera (para escucharla sola). */
   full: z.string(),
+  /**
+   * Only a long video (ADR 0034): one take per chapter, each with its fingerprint, so a chapter that
+   * did not change keeps its audio. Its scenes' files are under `voice/c<n>/`.
+   */
+  chapters: z
+    .array(z.object({ fingerprint: z.string(), full: z.string(), characters: z.number().int() }))
+    .optional(),
   scenes: z
     .array(
       z.object({

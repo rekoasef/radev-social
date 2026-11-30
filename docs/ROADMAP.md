@@ -172,7 +172,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
   - [ ] L2 Investigación (índice + un dossier por capítulo) y Guion por capítulo: programada, falta mostrarle al operador el guion de un tema real
   - [ ] L3 Imágenes por capítulo, sin repetir en todo el video: programada, falta probarla con un video real
   - [ ] L4 Verificación por capítulo y escritorio del guion agrupado: programada, falta mirarla con login y con un video real
-  - [ ] L5 Voz por capítulo (IA y propia)
+  - [ ] L5 Voz por capítulo (IA y propia): programada, falta probarla con un video real y mirarla con login
   - [ ] L6 Render 16:9 con cartel de capítulo, Publicación, descarga y escritorio del video
   - [ ] L7 Prueba real: un largo de punta a punta
 - [ ] «Tu aporte» (ADR 0031): la opinión del operador, escrita en el escritorio del guion, en 1 o 2 escenas en primera persona con el cartel «Opinión»; sin datos nuevos y revisada por la Verificación

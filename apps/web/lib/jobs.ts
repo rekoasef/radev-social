@@ -211,8 +211,8 @@ export async function queueVideoOffice(videoId: string, stage: WorkingStage): Pr
 }
 
 /** Asks the video-worker to listen to the operator's recording (ADR 0033). */
-export async function queueRecording(videoId: string): Promise<void> {
-  const data: VideoRecordingJob = { videoId };
+export async function queueRecording(videoId: string, part?: number): Promise<void> {
+  const data: VideoRecordingJob = part === undefined ? { videoId } : { videoId, part };
   await (await boss()).send(VIDEO_JOBS.recording, data);
 }
 

@@ -49,7 +49,11 @@ export const videoOfficeKey = (job: VideoOfficeJob) =>
   `video:${job.videoId}:${job.stage}:${job.limitAttempt}`;
 
 /** Listen to the recording the operator uploaded (ADR 0033). */
-export type VideoRecordingJob = { videoId: string };
+export type VideoRecordingJob = {
+  videoId: string;
+  /** The chapter of a long video (1, 2…, ADR 0034); none in a short one. */
+  part?: number;
+};
 export type VideoPinJob = { videoId: string; title: string };
 /** What the job leaves as its output, for the desk that asked. */
 export type VideoPinResult =

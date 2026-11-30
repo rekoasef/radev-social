@@ -16,7 +16,7 @@ import { framesQueued } from "@/lib/jobs";
 import { loadDelivery } from "@/lib/video-delivery";
 import { describeVideo, folders } from "@/lib/video-display";
 import { loadScriptDocuments } from "@/lib/video-documents";
-import { loadRecording } from "@/lib/video-recording";
+import { combineRecordings, loadRecordings } from "@/lib/video-recording";
 import { scriptDesk } from "@/lib/video-script";
 import { STUDIO_TIME_ZONE, startOfDay, startOfMonth } from "@/lib/video-time";
 
@@ -38,12 +38,8 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
   // Only while a drawing is on its way: without the worker the page would refresh forever.
   const drawing =
     desk !== null && desk.framesPending > 0 && (await framesQueued(video.id).catch(() => false));
-  const recording = documents
-    ? await loadRecording(
-        video.id,
-        documents.script.scenes.map((s) => s.narration),
-      )
-    : ({ state: "none" } as const);
+  const recordings = documents ? await loadRecordings(video.id, documents.script) : [];
+  const recording = combineRecordings(recordings);
   const now = new Date();
   const quota = documents
     ? (
@@ -57,9 +53,10 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
 
   return (
     <section aria-labelledby="video-heading" className="flex flex-col gap-6">
-      {(view.working || view.tally === "standby" || drawing || recording.state === "listening") && (
-        <AutoRefresh seconds={5} />
-      )}
+      {(view.working ||
+        view.tally === "standby" ||
+        drawing ||
+        recordings.some((r) => r.recording.state === "listening")) && <AutoRefresh seconds={5} />}
       <Link href="/videos" className="back-link">
         ← Estudio
       </Link>
@@ -87,6 +84,7 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
           voiceReused={documents.voiceReused}
           contribution={video.contribution ?? ""}
           recording={recording}
+          recordings={recordings}
         />
       )}
       {video.stage === "script_review" && !documents && (

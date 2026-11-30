@@ -28,7 +28,7 @@ import {
 import { requireOperator } from "@/lib/session";
 import { type DecideDeps, type DeskEvent, decideAndQueue } from "@/lib/video-decide";
 import { loadScriptDocuments } from "@/lib/video-documents";
-import { loadRecording } from "@/lib/video-recording";
+import { combineRecordings, loadRecordings } from "@/lib/video-recording";
 
 // The script desk. Every change carries the version of the script the operator was looking at, so a
 // stale tab never writes over (or approves) something he has not seen.
@@ -122,10 +122,7 @@ export async function approveScriptAction(
   const input = target.safeParse(Object.fromEntries(form));
   const documents = input.success ? await loadScriptDocuments(input.data.videoId) : null;
   if (input.success && documents) {
-    const recording = await loadRecording(
-      input.data.videoId,
-      documents.script.scenes.map((s) => s.narration),
-    );
+    const recording = combineRecordings(await loadRecordings(input.data.videoId, documents.script));
     if (recording.state === "listening") return fail("Todavía estoy escuchando tu audio.");
     if (recording.state === "problem") return fail(recording.message);
   }

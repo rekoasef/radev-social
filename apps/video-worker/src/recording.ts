@@ -1,9 +1,8 @@
 import type { VideoRecordingJob } from "@radev/core";
 import {
   type HeardWord,
-  RECORDING_RESULT_PATH,
-  RECORDING_UPLOAD_PATH,
   type RecordingResult,
+  recordingPaths,
   recordingResultSchema,
   recordingUploadSchema,
 } from "@radev/video";
@@ -30,16 +29,13 @@ function parse(bytes: Uint8Array | undefined): unknown {
 
 export async function listenToRecording(
   deps: RecordingDeps,
-  { videoId }: VideoRecordingJob,
+  { videoId, part }: VideoRecordingJob,
 ): Promise<"done" | "failed" | "skipped"> {
-  const upload = recordingUploadSchema.safeParse(
-    parse(await deps.read(videoId, RECORDING_UPLOAD_PATH)),
-  );
+  const paths = recordingPaths(part);
+  const upload = recordingUploadSchema.safeParse(parse(await deps.read(videoId, paths.upload)));
   if (!upload.success) return "skipped";
   const { file } = upload.data;
-  const before = recordingResultSchema.safeParse(
-    parse(await deps.read(videoId, RECORDING_RESULT_PATH)),
-  );
+  const before = recordingResultSchema.safeParse(parse(await deps.read(videoId, paths.result)));
   if (before.success && before.data.file === file && !before.data.error) return "skipped";
 
   let result: RecordingResult;
@@ -49,10 +45,6 @@ export async function listenToRecording(
     // Told on the desk: the operator uploads again.
     result = { file, heard: [], error: error instanceof Error ? error.message : String(error) };
   }
-  await deps.write(
-    videoId,
-    RECORDING_RESULT_PATH,
-    new TextEncoder().encode(JSON.stringify(result)),
-  );
+  await deps.write(videoId, paths.result, new TextEncoder().encode(JSON.stringify(result)));
   return result.error ? "failed" : "done";
 }

@@ -14,9 +14,24 @@ export const RECORDING_MIN_MATCH = 0.6;
 const heardSchema = z.object({ word: z.string(), start: z.number(), end: z.number() });
 export type HeardWord = z.infer<typeof heardSchema>;
 
+/**
+ * Dónde van la grabación y lo que escuchó Whisper. Un corto es una sola parte (los caminos de
+ * siempre); un largo, una por capítulo (`part` 1, 2…: `own/c1/…`, ADR 0034).
+ */
+export function recordingPaths(part?: number): { upload: string; result: string; dir: string } {
+  if (part === undefined) {
+    return { upload: RECORDING_UPLOAD_PATH, result: RECORDING_RESULT_PATH, dir: "own" };
+  }
+  return {
+    upload: `own/c${part}/upload.json`,
+    result: `own/c${part}/recording.json`,
+    dir: `own/c${part}`,
+  };
+}
+
 export const recordingUploadSchema = z.object({
-  /** El audio subido (`own/take-<momento>.m4a`). */
-  file: z.string().regex(/^own\/take-\d+\.[a-z0-9]+$/),
+  /** El audio subido (`own/take-<momento>.m4a`; en un largo, `own/c2/take-<momento>.m4a`). */
+  file: z.string().regex(/^own\/(c\d\/)?take-\d+\.[a-z0-9]+$/),
 });
 
 /** Lo que escuchó Whisper en un audio, o por qué no se pudo. */

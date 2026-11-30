@@ -10,7 +10,7 @@ import {
 } from "@/app/(panel)/videos/desk-actions";
 import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
-import type { RecordingState } from "@/lib/video-recording";
+import type { RecordingPart, RecordingState } from "@/lib/video-recording";
 import type { SceneView, ScriptDeskView } from "@/lib/video-script";
 import { DeskErrors } from "./desk-errors";
 import { ImageSheet } from "./image-sheet";
@@ -40,6 +40,7 @@ export function ScriptDesk({
   voiceReused,
   contribution,
   recording,
+  recordings,
 }: {
   videoId: string;
   version: number;
@@ -54,8 +55,10 @@ export function ScriptDesk({
   voiceReused: boolean;
   /** «Tu aporte» saved on the video; empty when there is none (ADR 0031). */
   contribution: string;
-  /** The operator's own recording, if he uploaded one (ADR 0033). */
+  /** The operator's own recordings, all together (ADR 0033): what approving the script needs. */
   recording: RecordingState;
+  /** Each recording: one for a short video, one per chapter for a long one (ADR 0034). */
+  recordings: RecordingPart[];
 }) {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sheet, setSheet] = useState<{ scene: number | null } | null>(null);
@@ -299,12 +302,7 @@ export function ScriptDesk({
             </section>
           )}
 
-          <RecordingPanel
-            videoId={videoId}
-            script={desk.scenes.map((scene) => scene.narration).join("\n\n")}
-            recording={recording}
-            paused={paused}
-          />
+          <RecordingPanel videoId={videoId} parts={recordings} paused={paused} />
 
           <section className="desk-panel flex flex-col gap-2">
             <label htmlFor={opinionId} className="plate-text text-ink">

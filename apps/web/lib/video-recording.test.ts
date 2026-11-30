@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkRecordingFile, recordingState } from "./video-recording";
+import {
+  checkRecordingFile,
+  combineRecordings,
+  type RecordingPart,
+  recordingState,
+} from "./video-recording";
 
 const texts = ["El Vasa zarpó ese día.", "¿Por qué se hundió?"];
 const upload = { file: "own/take-1.m4a" };
@@ -38,5 +43,38 @@ describe("checkRecordingFile", () => {
     expect(checkRecordingFile("foto.jpg", 1000).ok).toBe(false);
     expect(checkRecordingFile("a.wav", 0).ok).toBe(false);
     expect(checkRecordingFile("a.wav", 41 * 1024 * 1024).ok).toBe(false);
+  });
+});
+
+describe("combineRecordings (ADR 0034: one per chapter, all or none)", () => {
+  const part = (n: number, recording: RecordingPart["recording"]): RecordingPart => ({
+    part: n,
+    label: `Capítulo ${n}: algo`,
+    script: "",
+    recording,
+  });
+  const ready = { state: "ready", match: 0.9 } as const;
+
+  it("is none without recordings, and ready with all of them (the worst match)", () => {
+    expect(combineRecordings([part(1, { state: "none" }), part(2, { state: "none" })])).toEqual({
+      state: "none",
+    });
+    expect(combineRecordings([part(1, ready), part(2, { state: "ready", match: 0.7 })])).toEqual({
+      state: "ready",
+      match: 0.7,
+    });
+  });
+
+  it("says which chapters are missing, and which one has a problem", () => {
+    expect(combineRecordings([part(1, ready), part(2, { state: "none" })])).toMatchObject({
+      state: "problem",
+      message: expect.stringContaining("capítulo 2"),
+    });
+    expect(
+      combineRecordings([part(1, ready), part(2, { state: "problem", message: "No se oye." })]),
+    ).toEqual({ state: "problem", message: "Capítulo 2: No se oye." });
+    expect(combineRecordings([part(1, ready), part(2, { state: "listening" })])).toEqual({
+      state: "listening",
+    });
   });
 });

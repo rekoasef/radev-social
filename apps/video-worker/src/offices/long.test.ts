@@ -1,5 +1,7 @@
 // Videos largos (ADR 0034): Investigación con índice y un dossier por capítulo, Guion por capítulo,
 // y lo hecho se guarda (un corte sigue desde ahí).
+
+import { SAMPLE_RATE, type TtsRequest, type TtsResult, type TtsWord } from "@radev/ai";
 import {
   type ChapterDraft,
   type Dossier,
@@ -9,7 +11,7 @@ import {
   type Outline,
   type Script,
 } from "@radev/video";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import candidatesFixture from "../../../../packages/video/test/fixtures/mona-candidates.json";
 import dossierFixture from "../../../../packages/video/test/fixtures/mona-dossier.json";
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
@@ -19,6 +21,7 @@ import { createImagesOffice } from "./images";
 import { research } from "./research";
 import { createReviewOffice } from "./review";
 import { script } from "./script";
+import { createVoiceOffice } from "./voice";
 
 const long = (over: Parameters<typeof video>[0] = {}) => video({ length: "long", ...over });
 const part = () => structuredClone(dossierFixture) as Dossier;
@@ -442,5 +445,165 @@ describe("review office, long video", () => {
     const r = await createReviewOffice({ renderer: drawing(again.ctx) })(again.ctx);
     expect(r).toMatchObject({ kind: "done" });
     expect(again.asked).toHaveLength(2);
+  });
+});
+
+describe("voice office, long video", () => {
+  const longScript = (): Script => {
+    const s = structuredClone(scriptFixture) as Script;
+    const scenes = [...s.scenes.slice(0, 16), ...s.scenes.slice(-1)].map(
+      ({ beat: _, ...scene }) => scene,
+    );
+    return {
+      title: s.title,
+      chapters: outline().chapters.map((c, i) => ({
+        title: c.title,
+        question: c.question,
+        start: i * 17,
+      })),
+      scenes: [...scenes, ...structuredClone(scenes), ...structuredClone(scenes)],
+      facts: s.facts,
+    };
+  };
+  /** Every word 0.3 s, 0.1 s between words and 0.4 s between scenes; the "MP3" says how long. */
+  const words = (texts: readonly string[]) => {
+    const out: TtsWord[] = [];
+    let t = 0;
+    for (const text of texts) {
+      for (const w of text.split(/\s+/).filter(Boolean)) {
+        out.push({ word: w, start: t, end: t + 0.3 });
+        t += 0.4;
+      }
+      t += 0.4;
+    }
+    return { words: out, seconds: t };
+  };
+  const tts = (fail?: (call: number) => TtsResult | null) => {
+    let calls = 0;
+    return {
+      id: "elevenlabs" as const,
+      synthesize: vi.fn(async (request: TtsRequest): Promise<TtsResult> => {
+        const failed = fail?.(++calls);
+        if (failed) return failed;
+        const take = words(request.texts);
+        return {
+          ok: true,
+          audio: Buffer.from(String(take.seconds)),
+          mime: "audio/mpeg",
+          words: take.words,
+          characters: request.texts.join(" ").length,
+          model: "eleven_v3",
+          durationMs: 100,
+        };
+      }),
+    };
+  };
+  const decode = async (audio: Uint8Array) =>
+    new Int16Array(Math.round(Number(Buffer.from(audio).toString()) * SAMPLE_RATE));
+  const decodeFile = async () => new Int16Array(0);
+  type Doc = {
+    scenes: { index: number; audio: string }[];
+    chapters: unknown[];
+    characters: number;
+  };
+
+  it("makes one take per chapter, each in its folder", async () => {
+    const provider = tts();
+    const { ctx, files } = makeCtx({
+      video: long({ stage: "voicing" }),
+      docs: { script: longScript() },
+    });
+    const r = await createVoiceOffice({ tts: provider, decode, decodeFile })(ctx);
+    if (r.kind !== "done") throw new Error("debía terminar");
+    expect(provider.synthesize).toHaveBeenCalledTimes(3);
+    expect(provider.synthesize.mock.calls[1]?.[0].texts).toHaveLength(17);
+    const doc = r.documents[0]?.data as Doc;
+    expect(doc.scenes).toHaveLength(51);
+    expect(doc.scenes.map((s) => s.index)).toEqual([...Array(51).keys()]);
+    expect(doc.scenes[17]?.audio).toBe("voice/c2/s00.wav");
+    expect(doc.chapters).toHaveLength(3);
+    expect(files.has("voice/c3/full.mp3")).toBe(true);
+    expect(r.usage?.[0]?.quantity).toBe(doc.characters);
+  });
+
+  it("pays again only the chapter whose text changed", async () => {
+    const a = makeCtx({ video: long({ stage: "voicing" }), docs: { script: longScript() } });
+    const r1 = await createVoiceOffice({ tts: tts(), decode, decodeFile })(a.ctx);
+    if (r1.kind !== "done") throw new Error("debía terminar");
+    const changed = longScript();
+    changed.scenes[20]!.narration = "Una narración nueva para esta escena del segundo capítulo.";
+    const provider = tts();
+    const b = makeCtx({
+      video: long({ stage: "voicing" }),
+      docs: { script: changed, voice: r1.documents[0]?.data },
+      files: Object.fromEntries(a.files),
+    });
+    const r2 = await createVoiceOffice({ tts: provider, decode, decodeFile })(b.ctx);
+    expect(provider.synthesize).toHaveBeenCalledOnce();
+    expect(provider.synthesize.mock.calls[0]?.[0].texts[3]).toContain("Una narración nueva");
+    expect(r2).toMatchObject({ kind: "done", usage: [{ kind: "tts" }] });
+    expect(
+      (r2 as unknown as { documents: { data: Doc }[] }).documents[0]?.data.scenes,
+    ).toHaveLength(51);
+  });
+
+  it("out of credits in a chapter, does not pay again the ones before it", async () => {
+    const a = makeCtx({ video: long({ stage: "voicing" }), docs: { script: longScript() } });
+    const broke = tts((call) =>
+      call === 2 ? { ok: false, error: { kind: "no_credits", message: "sin créditos" } } : null,
+    );
+    expect(await createVoiceOffice({ tts: broke, decode, decodeFile })(a.ctx)).toMatchObject({
+      kind: "pause",
+      reason: "budget",
+    });
+    const provider = tts();
+    const b = makeCtx({
+      video: long({ stage: "voicing" }),
+      docs: { script: longScript() },
+      files: Object.fromEntries(a.files),
+    });
+    expect(await createVoiceOffice({ tts: provider, decode, decodeFile })(b.ctx)).toMatchObject({
+      kind: "done",
+    });
+    expect(provider.synthesize).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the operator's recordings only when there is one for every chapter", async () => {
+    const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const script = longScript();
+    const recordings = (chapters: number[]) =>
+      Object.fromEntries(
+        chapters.flatMap((n) => {
+          const file = `own/c${n}/take-1.m4a`;
+          const texts = script.scenes.slice((n - 1) * 17, n * 17).map((s) => s.narration);
+          return [
+            [`own/c${n}/upload.json`, json({ file })],
+            [`own/c${n}/recording.json`, json({ file, heard: words(texts).words })],
+          ];
+        }),
+      );
+    const fileDecode = async () => new Int16Array(SAMPLE_RATE * 120);
+    const some = makeCtx({
+      video: long({ stage: "voicing" }),
+      docs: { script },
+      files: recordings([1, 3]),
+    });
+    await expect(
+      createVoiceOffice({ tts: tts(), decode, decodeFile: fileDecode })(some.ctx),
+    ).rejects.toThrow(/Faltan tus grabaciones de los capítulos 2/);
+
+    const provider = tts();
+    const all = makeCtx({
+      video: long({ stage: "voicing" }),
+      docs: { script },
+      files: recordings([1, 2, 3]),
+    });
+    const r = await createVoiceOffice({ tts: provider, decode, decodeFile: fileDecode })(all.ctx);
+    expect(provider.synthesize).not.toHaveBeenCalled();
+    expect(r).toMatchObject({
+      kind: "done",
+      documents: [{ data: { voiceId: "own", characters: 0 } }],
+    });
+    expect(all.files.has("voice/c2/full.wav")).toBe(true);
   });
 });
