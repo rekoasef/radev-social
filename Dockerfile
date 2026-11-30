@@ -101,6 +101,21 @@ CMD ["node", "--import", "tsx", "src/index.ts"]
 FROM source AS video-worker-deploy
 RUN pnpm --filter @radev/video-worker deploy --prod /out
 
+# --- whisper: la voz del operador (ADR 0033) ------------------------------------------------
+# whisper.cpp compilado (estático, amd64 y arm64) y el modelo `small`, que dicen qué palabra se oye en
+# cada momento de una grabación. La versión y el modelo van también en apps/video-worker/src/whisper.ts.
+FROM node:${NODE_VERSION}-bookworm-slim AS whisper
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git cmake build-essential ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch v1.7.6 https://github.com/ggerganov/whisper.cpp.git /opt/whisper.cpp
+WORKDIR /opt/whisper.cpp
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    && cmake --build build --config Release --target whisper-cli -j 4
+RUN mkdir -p /opt/whisper-models \
+    && curl -fL --retry 3 -o /opt/whisper-models/ggml-small.bin \
+       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+
 # --- video-worker (T13) --------------------------------------------------------------------
 # RAdev Studio (ADR 0029): Claude Code (viene con las dependencias, como en el worker), ffmpeg (la
 # voz, las copias chicas de las imágenes, ffprobe) y el Chrome de Remotion para el render, bajado
@@ -115,6 +130,11 @@ RUN apt-get update \
        libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 libpango-1.0-0 libcairo2 libcups2 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data/media && chown node:node /data/media /app
+# whisper-cli usa OpenMP (libgomp1).
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY --from=whisper /opt/whisper.cpp/build/bin/whisper-cli /opt/whisper.cpp/build/bin/whisper-cli
+COPY --from=whisper /opt/whisper-models /opt/whisper-models
+ENV WHISPER_DIR=/opt/whisper.cpp WHISPER_MODEL_DIR=/opt/whisper-models
 COPY --from=video-worker-deploy --chown=node:node /out ./
 USER node
 RUN node -e "import('@remotion/renderer').then((r) => r.ensureBrowser())"

@@ -10,9 +10,11 @@ import {
 } from "@/app/(panel)/videos/desk-actions";
 import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
+import type { RecordingState } from "@/lib/video-recording";
 import type { SceneView, ScriptDeskView } from "@/lib/video-script";
 import { DeskErrors } from "./desk-errors";
 import { ImageSheet } from "./image-sheet";
+import { RecordingPanel } from "./recording-panel";
 import { FACT_DISPLAY, SceneCard } from "./scene-card";
 
 const idle: DeskState = { status: "idle" };
@@ -37,6 +39,7 @@ export function ScriptDesk({
   voiceLeft,
   voiceReused,
   contribution,
+  recording,
 }: {
   videoId: string;
   version: number;
@@ -51,6 +54,8 @@ export function ScriptDesk({
   voiceReused: boolean;
   /** «Tu aporte» saved on the video; empty when there is none (ADR 0031). */
   contribution: string;
+  /** The operator's own recording, if he uploaded one (ADR 0033). */
+  recording: RecordingState;
 }) {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sheet, setSheet] = useState<{ scene: number | null } | null>(null);
@@ -175,16 +180,26 @@ export function ScriptDesk({
               <button
                 type="submit"
                 className="console-button console-button-primary"
-                disabled={approving || rejecting || paused}
+                disabled={
+                  approving ||
+                  rejecting ||
+                  paused ||
+                  (recording.state !== "none" && recording.state !== "ready")
+                }
               >
                 {approving ? "Aprobando…" : "Aprobar guion"}
               </button>
             </form>
             <p className="text-sm text-ink-faint">
-              {voiceReused
-                ? "La narración no cambió: se usa la voz ya grabada, sin gastar créditos."
-                : `Pasa a Locución y gasta unos ${number.format(desk.characters)} créditos de voz.`}
-              {!voiceReused &&
+              {recording.state === "ready" && "Pasa a Locución con tu voz, sin gastar créditos."}
+              {(recording.state === "listening" || recording.state === "problem") &&
+                "Para aprobar, esperá tu audio o pasá a la voz de la IA (abajo, en «Tu voz»)."}
+              {recording.state === "none" &&
+                (voiceReused
+                  ? "La narración no cambió: se usa la voz ya grabada, sin gastar créditos."
+                  : `Pasa a Locución y gasta unos ${number.format(desk.characters)} créditos de voz.`)}
+              {recording.state === "none" &&
+                !voiceReused &&
                 voiceLeft !== null &&
                 ` En la última locución quedaban ${number.format(voiceLeft)}.`}
               {paused && " Está pausado: retomalo antes de aprobar."}
@@ -238,7 +253,7 @@ export function ScriptDesk({
                 {rejecting ? "Devolviendo…" : "Devolver con la nota"}
               </button>
               <p className="text-sm text-ink-faint">
-                Rehace Guion y Verificación. No repite la investigación ni las imágenes.
+                Rehace Guion, Imágenes y Verificación. No repite la investigación.
               </p>
             </form>
           </section>
@@ -260,6 +275,13 @@ export function ScriptDesk({
             </section>
           )}
 
+          <RecordingPanel
+            videoId={videoId}
+            script={desk.scenes.map((scene) => scene.narration).join("\n\n")}
+            recording={recording}
+            paused={paused}
+          />
+
           <section className="desk-panel flex flex-col gap-2">
             <label htmlFor={opinionId} className="plate-text text-ink">
               Tu aporte
@@ -279,7 +301,8 @@ export function ScriptDesk({
             />
             <p className="text-sm text-ink-faint">
               Entra en 1 o 2 escenas, en primera persona y con el cartel «Opinión». Los datos nuevos
-              que escribas acá no entran. Rehace Guion y Verificación, sin gastar créditos de voz.
+              que escribas acá no entran. Rehace Guion, Imágenes y Verificación, sin gastar créditos
+              de voz.
             </p>
             <button
               type="submit"

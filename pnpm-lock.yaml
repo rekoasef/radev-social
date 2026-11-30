@@ -208,6 +208,9 @@ importers:
       '@remotion/bundler':
         specifier: 4.0.545
         version: 4.0.545(@swc/helpers@0.5.23)(lightningcss@1.33.0)(postcss@8.5.28)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@remotion/install-whisper-cpp':
+        specifier: 4.0.545
+        version: 4.0.545
       '@remotion/renderer':
         specifier: 4.0.545
         version: 4.0.545(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1941,6 +1944,9 @@ packages:
 
   '@remotion/elevenlabs@4.0.545':
     resolution: {integrity: sha512-HFqaVEKTQgmzMiTXmtdHorK3oClaWSocC5iTBpX6kWdxByimLQDa8DCewEjNOIJhB+Zg01HFQSJRopyps3Ei8g==}
+
+  '@remotion/install-whisper-cpp@4.0.545':
+    resolution: {integrity: sha512-TsMQB8qVoGOg16yJlZIgEZBXfz+lTxOux1WtFVYsBhQDHpSFeiEViuYy3G0Rdz9F8fx3iRjbSdCKKcrnjMrelg==}
 
   '@remotion/licensing@4.0.545':
     resolution: {integrity: sha512-3xXYhNShkGezJUMCJMCpm7tR7OIqGL6hTWn9EXNi0Vde92hGZmLOsNIjkjA7NYHo5lzlTmvyvklIUUgINVZ1lQ==}
@@ -5801,6 +5807,10 @@ snapshots:
     dependencies:
       '@remotion/captions': 4.0.545
       zod: 4.6.7
+
+  '@remotion/install-whisper-cpp@4.0.545':
+    dependencies:
+      '@remotion/captions': 4.0.545
 
   '@remotion/licensing@4.0.545': {}
 

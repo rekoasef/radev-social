@@ -63,7 +63,11 @@ export function sizeOf(bytes: Uint8Array): { width: number; height: number } | u
 }
 
 /** The take (MP3) as mono 16-bit PCM at 48 kHz, to cut it by scene. */
-export function decodeToPcm(audio: Uint8Array): Promise<Int16Array> {
+export const decodeToPcm = (audio: Uint8Array) => pcmFrom("pipe:0", audio);
+/** The same from a file (a phone's m4a cannot be read from a pipe). */
+export const decodeFileToPcm = (path: string) => pcmFrom(path);
+
+function pcmFrom(input: string, audio?: Uint8Array): Promise<Int16Array> {
   return new Promise((resolve, reject) => {
     const ffmpeg = spawn(
       "ffmpeg",
@@ -71,7 +75,7 @@ export function decodeToPcm(audio: Uint8Array): Promise<Int16Array> {
         "-v",
         "error",
         "-i",
-        "pipe:0",
+        input,
         // YouTube plays at -14 LUFS and does not turn quiet videos up (the voice came at -17).
         "-af",
         "loudnorm=I=-14:TP=-1.5:LRA=11",

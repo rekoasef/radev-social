@@ -8,9 +8,19 @@ import {
   wavFromPcm,
 } from "@radev/ai";
 import { canReuseVoice, type VoiceInput, voiceFingerprint } from "@radev/core";
-import { scriptSchema, type VoiceDoc, voiceDocSchema } from "@radev/video";
-import { type Office, OfficeFailure, type OfficeResult } from "../office";
-import { readDocument } from "./util";
+import {
+  alignRecording,
+  RECORDING_RESULT_PATH,
+  RECORDING_UPLOAD_PATH,
+  recordingProblem,
+  recordingResultSchema,
+  recordingUploadSchema,
+  scriptSchema,
+  type VoiceDoc,
+  voiceDocSchema,
+} from "@radev/video";
+import { type Office, type OfficeContext, OfficeFailure, type OfficeResult } from "../office";
+import { readDocument, readJson } from "./util";
 
 // Oficina 6, Locución: toda la narración en UN pedido a ElevenLabs (la entonación no se corta entre
 // escenas), cortada por escena con los tiempos de las palabras. La voz se paga: si el texto, la voz,
@@ -22,6 +32,8 @@ export type VoiceDeps = {
   tts: TtsProvider | null;
   /** The take (MP3) as mono 16-bit PCM at 48 kHz (ffmpeg). */
   decode(audio: Uint8Array): Promise<Int16Array>;
+  /** The same from a file on disk: phone recordings cannot be read from a pipe. */
+  decodeFile(path: string): Promise<Int16Array>;
 };
 
 const sceneName = (i: number) => `s${String(i).padStart(2, "0")}`;
@@ -46,6 +58,12 @@ export const createVoiceOffice =
   (deps: VoiceDeps): Office =>
   async (ctx) => {
     const script = await readDocument(ctx, "script", scriptSchema);
+    // The operator's own recording, if he uploaded one (ADR 0033): nothing is paid.
+    const own = recordingUploadSchema.safeParse(await readJson(ctx, RECORDING_UPLOAD_PATH));
+    if (own.success) {
+      const texts = script.scenes.map((s) => s.narration);
+      return ownVoice(ctx, deps, own.data.file, texts);
+    }
     const voice = await ctx.voice();
     if (!voice) {
       throw new OfficeFailure("El video no tiene voz: elegí una en el catálogo de voces.", false);
@@ -85,32 +103,14 @@ export const createVoiceOffice =
     const pcm = await deps.decode(made.audio);
     const scenes = splitScenes(pcm, made.words, texts);
     await ctx.files.write("voice/full.mp3", made.audio);
-    const doc: VoiceDoc = {
+    const doc = await writeScenes(ctx, scenes, texts, {
       fingerprint: voiceFingerprint(input),
       voiceId: input.voiceId,
       model: made.model,
       speed: input.speed,
       characters: made.characters,
-      fps: VIDEO_FPS,
-      totalFrames: scenes.reduce((n, s) => n + s.frames, 0),
       full: "voice/full.mp3",
-      scenes: [],
-    };
-    for (const scene of scenes) {
-      const name = sceneName(scene.index);
-      await ctx.files.write(`voice/${name}.wav`, wavFromPcm(scene.pcm, SAMPLE_RATE));
-      await ctx.files.write(
-        `voice/${name}.words.json`,
-        new TextEncoder().encode(JSON.stringify(scene.words)),
-      );
-      doc.scenes.push({
-        index: scene.index,
-        frames: scene.frames,
-        text: texts[scene.index] ?? "",
-        audio: `voice/${name}.wav`,
-        words: `voice/${name}.words.json`,
-      });
-    }
+    });
     ctx.log.info("voice made", {
       characters: made.characters,
       seconds: Math.round(doc.totalFrames / VIDEO_FPS),
@@ -131,3 +131,81 @@ export const createVoiceOffice =
       ],
     };
   };
+
+/** Writes the audio and words of every scene and returns the document. */
+async function writeScenes(
+  ctx: OfficeContext,
+  scenes: ReturnType<typeof splitScenes>,
+  texts: readonly string[],
+  head: Pick<VoiceDoc, "fingerprint" | "voiceId" | "model" | "speed" | "characters" | "full">,
+): Promise<VoiceDoc> {
+  const doc: VoiceDoc = {
+    ...head,
+    fps: VIDEO_FPS,
+    totalFrames: scenes.reduce((n, s) => n + s.frames, 0),
+    scenes: [],
+  };
+  for (const scene of scenes) {
+    const name = sceneName(scene.index);
+    await ctx.files.write(`voice/${name}.wav`, wavFromPcm(scene.pcm, SAMPLE_RATE));
+    await ctx.files.write(
+      `voice/${name}.words.json`,
+      new TextEncoder().encode(JSON.stringify(scene.words)),
+    );
+    doc.scenes.push({
+      index: scene.index,
+      frames: scene.frames,
+      text: texts[scene.index] ?? "",
+      audio: `voice/${name}.wav`,
+      words: `voice/${name}.words.json`,
+    });
+  }
+  return doc;
+}
+
+/** Silence kept before the first word and after the last one. */
+const LEAD_SECONDS = 0.15;
+const TAIL_SECONDS = 0.4;
+
+/** The recording as the voice of the video: cut by scene with what Whisper heard. */
+async function ownVoice(
+  ctx: OfficeContext,
+  deps: VoiceDeps,
+  file: string,
+  texts: string[],
+): Promise<OfficeResult> {
+  const result = recordingResultSchema.safeParse(await readJson(ctx, RECORDING_RESULT_PATH));
+  if (!result.success || result.data.file !== file) {
+    // Still listening: pg-boss tries again.
+    throw new OfficeFailure("Todavía no terminé de escuchar tu grabación.", true);
+  }
+  if (result.data.error) throw new OfficeFailure(result.data.error, false);
+  const alignment = alignRecording(texts, result.data.heard);
+  const problem = recordingProblem(alignment);
+  if (problem) throw new OfficeFailure(problem, false);
+
+  const pcm = await deps.decodeFile(`${ctx.mediaDir}/${file}`);
+  const from = Math.max(0, (alignment.words[0]?.start ?? 0) - LEAD_SECONDS);
+  const to = (alignment.words.at(-1)?.end ?? 0) + TAIL_SECONDS;
+  const trimmed = pcm.subarray(Math.round(from * SAMPLE_RATE), Math.round(to * SAMPLE_RATE));
+  const words = alignment.words.map((w) => ({
+    word: w.word,
+    start: Math.max(0, w.start - from),
+    end: Math.max(0, w.end - from),
+  }));
+  const full = "voice/full.wav";
+  await ctx.files.write(full, wavFromPcm(trimmed, SAMPLE_RATE));
+  const doc = await writeScenes(ctx, splitScenes(trimmed, words, texts), texts, {
+    fingerprint: `own:${file}`,
+    voiceId: "own",
+    model: "own",
+    speed: null,
+    characters: 0,
+    full,
+  });
+  ctx.log.info("own voice cut", {
+    match: Math.round(alignment.match * 100),
+    seconds: Math.round(doc.totalFrames / VIDEO_FPS),
+  });
+  return { kind: "done", documents: [{ kind: "voice", data: doc, origin: "office" }] };
+}

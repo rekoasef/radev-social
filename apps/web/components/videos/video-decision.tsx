@@ -42,7 +42,9 @@ export function VideoDecision({
     {
       value: "voice",
       name: "Locución",
-      cost: `Otra toma de voz: unos ${number.format(characters)} créditos.`,
+      cost: characters
+        ? `Otra toma de voz: unos ${number.format(characters)} créditos.`
+        : "Usás tu voz: para cambiarla, volvé al escritorio del guion y subí otro audio.",
     },
     {
       value: "script",

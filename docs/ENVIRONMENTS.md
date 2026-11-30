@@ -72,6 +72,8 @@ Relevada el 2026-11-24 (solo lectura, sin cambios).
 
 **Para el video (2026-11-26):** el `.env` tiene `CLAUDE_CODE_OAUTH_TOKEN` y `ELEVENLABS_API_KEY`, Remotion ya bajó su Chrome (en `apps/video-worker/node_modules/.remotion`) y las ideas de la IA se probaron con el `video-worker`. **Falta medir el render de un video entero en esta PC.**
 
+**Whisper en la imagen del `video-worker` (2026-11-30):** se construye con la imagen (no se instala nada en el sistema). Después de reconstruir varias veces ese día, `C:` quedó con 12 GB libres (34 GB a la mañana); se borró la caché de construcción (`docker builder prune`, se rehace sola).
+
 **Disco `C:` lleno (2026-11-26):** construyendo la imagen del `video-worker` quedaron 11 MB libres en `C:` (el 24/11 había 35 GB). Docker se cayó con «Input/output error» y «bus error», porque sus datos y el disco de WSL viven en `C:`. El operador vació la Papelera (quedó 1,5 GB). **Antes de volver a usar Docker en esta PC:** liberar 20 GB o más en Windows, comprobar que la base esté sana y borrar la caché de construcción (`docker builder prune`, se puede rehacer). Nunca «Clean / Purge data» de Docker Desktop: borra la base.
 
 **2026-11-27:** el operador liberó espacio en Windows (42 GB libres) y la base estaba sana (34 migraciones, datos intactos). Las imágenes del `video-worker` (amd64, 2,1 GB, y una arm64 de prueba, ya borrada) dejaron **37 GB libres**. Los discos virtuales viven en `C:` y **no se achican solos** al borrar: el de Debian (`AppData\Local\wsl\Debian\ext4.vhdx`) pesaba 47 GB y el de Docker (`AppData\Local\Docker\wsl\disk\docker_data.vhdx`) 19,8 GB. Mirar `df -h /mnt/c`, no `df -h /` (dentro de WSL dice 900 GB libres, falso en la práctica).

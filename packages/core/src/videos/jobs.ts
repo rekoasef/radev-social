@@ -14,6 +14,7 @@ export const VIDEO_JOBS = {
   package: "video.package",
   /** Adds a Commons image the operator asked for (script desk). Not an office. */
   pin: "video.pin",
+  recording: "video.recording",
   /** "Proponer ideas" and "Investigar temas" of a new video. */
   ideas: "video.ideas",
   /** Draws again the still frames of the scenes the operator changed at the script desk. */
@@ -47,6 +48,8 @@ export type VideoOfficeJob = { videoId: string; stage: WorkingStage; limitAttemp
 export const videoOfficeKey = (job: VideoOfficeJob) =>
   `video:${job.videoId}:${job.stage}:${job.limitAttempt}`;
 
+/** Listen to the recording the operator uploaded (ADR 0033). */
+export type VideoRecordingJob = { videoId: string };
 export type VideoPinJob = { videoId: string; title: string };
 /** What the job leaves as its output, for the desk that asked. */
 export type VideoPinResult =
@@ -119,6 +122,8 @@ export const VIDEO_QUEUE_OPTIONS = {
   },
   // One search and one download, with Commons' pauses and retries.
   [VIDEO_JOBS.pin]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 10 * 60 },
+  // Whisper on the CPU: a few minutes for a long recording.
+  [VIDEO_JOBS.recording]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 30 * 60 },
   // A research is up to 10 minutes, and it may wait for the office that holds the AI lock.
   [VIDEO_JOBS.ideas]: { retryLimit: 1, retryDelay: 60, expireInSeconds: 45 * 60 },
   // One bundle and a few stills: under a minute.

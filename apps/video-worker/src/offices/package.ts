@@ -104,7 +104,14 @@ export const createPackageOffice =
       throw new OfficeFailure(`La publicación no pasó los controles: ${problems.join(" | ")}`);
     }
 
-    const input = { publication, script, candidates, facts: dossier.facts, starts };
+    const input = {
+      publication,
+      script,
+      candidates,
+      facts: dossier.facts,
+      starts,
+      ownVoice: voice.model === "own",
+    };
     const normal = buildDescription(input);
     const short = buildShortDescription(input);
     const credits = buildCredits(script, candidates);

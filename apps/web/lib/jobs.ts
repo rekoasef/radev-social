@@ -27,6 +27,7 @@ import {
   type VideoOfficeJob,
   type VideoPinJob,
   type VideoPinResult,
+  type VideoRecordingJob,
   videoFramesKey,
   videoOfficeKey,
   WORKING_STAGES,
@@ -207,6 +208,12 @@ export async function retryJob(name: string, id: string): Promise<void> {
 export async function queueVideoOffice(videoId: string, stage: WorkingStage): Promise<void> {
   const data: VideoOfficeJob = { videoId, stage, limitAttempt: 0 };
   await (await boss()).send(OFFICE_JOB[stage], data, { singletonKey: videoOfficeKey(data) });
+}
+
+/** Asks the video-worker to listen to the operator's recording (ADR 0033). */
+export async function queueRecording(videoId: string): Promise<void> {
+  const data: VideoRecordingJob = { videoId };
+  await (await boss()).send(VIDEO_JOBS.recording, data);
 }
 
 /** Asks the video-worker to add a Commons image to a video's sheet. Returns the job's id. */

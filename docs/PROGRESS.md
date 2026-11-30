@@ -16,6 +16,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >
 > **▶ Primero el guion, después las imágenes (ADR 0032, aprobado y programado el 2026-11-30).** Además: una pregunta por video (más profundidad) y el ancho del texto de la miniatura (se cortaba «TUTANKAMÓN»). Migración `0037` (solo suma `draft`); en la PC de casa, `pnpm db:migrate`. **Falta:** probarlo con un video real, leyendo el guion antes de gastar la voz.
 >
+> **▶ La voz del operador (ADR 0033, parte 1, programada el 2026-11-30).** Se sube un audio en el escritorio del guion; Whisper en el `video-worker`. Probada la transcripción dentro del contenedor con una voz de ElevenLabs. **Falta:** probar con login la subida y un video entero con la voz del operador. Después, los largos (parte 2).
+>
 > **▶ Próximo paso: videos reales desde la PC de casa** (2026-11-27, rama `feat/video-forms` subida a GitHub). Allá: `git fetch && git switch feat/video-forms && git pull` → `pnpm install` → `docker compose up -d postgres` → `pnpm db:migrate && pnpm db:seed` → `docker compose --profile video up -d --build video-worker` → `pnpm --filter @radev/web dev`. El `.env` necesita `CLAUDE_CODE_OAUTH_TOKEN` y `ELEVENLABS_API_KEY`. La base de casa es otra: la rotación de formas solo ve los videos de esa base. Mirar: si la forma se nota, cómo suena «tu aporte», el cartel «Opinión», imágenes sin repetir y en cuántos intentos pasa el guion.
 >
 > **▶ «Tu aporte» programado (ADR 0031, rama `feat/video-forms`, 2026-11-27).** Puntos 1 a 6 del plan hechos: 1.377 tests, tipos y build en verde. Migración `0036` (solo agrega `videos.contribution`) aplicada en la base de la fábrica; la de casa necesita `pnpm db:migrate` (`0035` y `0036`).

@@ -16,6 +16,7 @@ import {
   type VideoIdeasJob,
   type VideoOfficeJob,
   type VideoPinJob,
+  type VideoRecordingJob,
   videoOfficeKey,
   WORKING_STAGES,
   type WorkingStage,
@@ -50,7 +51,7 @@ import { createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
-import { decodeToPcm, fetchPage, shrinkImage, sizeOf } from "./io";
+import { decodeFileToPcm, decodeToPcm, fetchPage, shrinkImage, sizeOf } from "./io";
 import { createLogger } from "./logger";
 import type { Office, OfficeContext } from "./office";
 import { createImagesOffice } from "./offices/images";
@@ -62,10 +63,12 @@ import { script } from "./offices/script";
 import { createSourcesOffice } from "./offices/sources";
 import { createVoiceOffice } from "./offices/voice";
 import { pinImage } from "./pin";
+import { listenToRecording } from "./recording";
 import { probeVideo, remotionRenderer } from "./remotion";
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
 import { fillVoicePreviews } from "./voices";
+import { listen } from "./whisper";
 
 const log = createLogger({ service: "video-worker" });
 
@@ -146,7 +149,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     checking_facts: createReviewOffice({ renderer: remotionRenderer }),
     packaging: createPackageOffice({ renderer: remotionRenderer }),
     rendering: createRenderOffice({ renderer: remotionRenderer, probe: probeVideo }),
-    voicing: createVoiceOffice({ tts, decode: decodeToPcm }),
+    voicing: createVoiceOffice({ tts, decode: decodeToPcm, decodeFile: decodeFileToPcm }),
   };
 
   for (const stage of WORKING_STAGES) {
@@ -203,6 +206,26 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     );
     log.info("pinned image", { videoId: data.videoId, ok: result.ok });
     return result;
+  });
+
+  // The operator's own recording (ADR 0033).
+  await boss.createQueue(VIDEO_JOBS.recording, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recording]);
+  await boss.work(VIDEO_JOBS.recording, { batchSize: 1 }, async ([job]) => {
+    if (!job) return;
+    const data = job.data as VideoRecordingJob;
+    const outcome = await listenToRecording(
+      {
+        read: (id, path) => readMediaFile(`videos/${id}/${path}`),
+        write: (id, path, bytes) => writeMediaFile(`videos/${id}/${path}`, bytes),
+        listen: (id, path) => {
+          const absolute = resolveMediaPath(`videos/${id}/${path}`);
+          if (!absolute) throw new Error("No encuentro el audio.");
+          return listen(absolute);
+        },
+      },
+      data,
+    );
+    log.info("recording listened", { videoId: data.videoId, outcome });
   });
 
   // The script desk's edits: the frames of the changed scenes are drawn again.

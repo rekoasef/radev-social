@@ -19,3 +19,14 @@ export async function readDocument<T>(
   }
   return parsed.data;
 }
+
+/** A JSON file of the video's media folder, or undefined when it is missing or broken. */
+export async function readJson(ctx: OfficeContext, path: string): Promise<unknown> {
+  const bytes = await ctx.files.read(path);
+  if (!bytes) return undefined;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return undefined;
+  }
+}

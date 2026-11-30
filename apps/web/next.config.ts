@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // Brand assets go up to 5 MB (packages/core, MAX_ASSET_BYTES) plus the rest of the form.
     serverActions: { bodySizeLimit: "6mb" },
+    // The proxy cuts bodies at 10 MB by default: the operator's recording goes up to 40 MB.
+    proxyClientMaxBodySize: "42mb",
   },
 };
 

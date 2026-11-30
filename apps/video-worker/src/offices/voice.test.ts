@@ -38,12 +38,13 @@ const ok: TtsResult = {
 };
 const decode = async () => new Int16Array(Math.round(take.seconds * SAMPLE_RATE));
 const docs = { script: script() };
+const decodeFile = async () => new Int16Array(Math.round(take.seconds * SAMPLE_RATE));
 
 describe("voice office", () => {
   it("makes the voice in one request, cuts it by scene and writes the audio and the times", async () => {
     const tts = provider(ok);
     const { ctx, files } = makeCtx({ docs });
-    const r = await createVoiceOffice({ tts, decode })(ctx);
+    const r = await createVoiceOffice({ tts, decode, decodeFile })(ctx);
     expect(tts.synthesize).toHaveBeenCalledTimes(1);
     expect(tts.synthesize.mock.calls[0]?.[0]).toMatchObject({ voiceId: "voz-1", texts: texts() });
     if (r.kind !== "done") throw new Error("debía terminar");
@@ -65,7 +66,7 @@ describe("voice office", () => {
 
   it("makes another take when the video was sent back to the voice", async () => {
     const a = makeCtx({ docs });
-    const r1 = await createVoiceOffice({ tts: provider(ok), decode })(a.ctx);
+    const r1 = await createVoiceOffice({ tts: provider(ok), decode, decodeFile })(a.ctx);
     if (r1.kind !== "done") throw new Error("debía terminar");
 
     const second = provider(ok);
@@ -74,20 +75,20 @@ describe("voice office", () => {
       docs: { ...docs, voice: r1.documents[0]?.data },
       files: Object.fromEntries(a.files),
     });
-    await createVoiceOffice({ tts: second, decode })(b.ctx);
+    await createVoiceOffice({ tts: second, decode, decodeFile })(b.ctx);
     expect(second.synthesize).toHaveBeenCalledOnce();
   });
 
   it("does not pay for the voice again when nothing changed", async () => {
     const first = provider(ok);
     const a = makeCtx({ docs });
-    const r1 = await createVoiceOffice({ tts: first, decode })(a.ctx);
+    const r1 = await createVoiceOffice({ tts: first, decode, decodeFile })(a.ctx);
     if (r1.kind !== "done") throw new Error("debía terminar");
     const saved = r1.documents[0]?.data;
 
     const second = provider(ok);
     const b = makeCtx({ docs: { ...docs, voice: saved }, files: Object.fromEntries(a.files) });
-    const r2 = await createVoiceOffice({ tts: second, decode })(b.ctx);
+    const r2 = await createVoiceOffice({ tts: second, decode, decodeFile })(b.ctx);
     expect(second.synthesize).not.toHaveBeenCalled();
     expect(r2).toMatchObject({ kind: "done", documents: [{ kind: "voice" }] });
     expect(r2.kind === "done" && r2.usage).toBeFalsy();
@@ -95,7 +96,7 @@ describe("voice office", () => {
 
   it("makes it again when a narration changed", async () => {
     const a = makeCtx({ docs });
-    const r1 = await createVoiceOffice({ tts: provider(ok), decode })(a.ctx);
+    const r1 = await createVoiceOffice({ tts: provider(ok), decode, decodeFile })(a.ctx);
     if (r1.kind !== "done") throw new Error("debía terminar");
     const edited = script();
     edited.scenes[2]!.narration += " Y un dato más.";
@@ -105,17 +106,17 @@ describe("voice office", () => {
       files: Object.fromEntries(a.files),
     });
     // the fake take no longer matches the edited text, so it fails on the times: it did ask again
-    await createVoiceOffice({ tts, decode })(b.ctx).catch(() => {});
+    await createVoiceOffice({ tts, decode, decodeFile })(b.ctx).catch(() => {});
     expect(tts.synthesize).toHaveBeenCalledTimes(1);
   });
 
   it("makes it again when the audio files are gone, even with the same text", async () => {
     const a = makeCtx({ docs });
-    const r1 = await createVoiceOffice({ tts: provider(ok), decode })(a.ctx);
+    const r1 = await createVoiceOffice({ tts: provider(ok), decode, decodeFile })(a.ctx);
     if (r1.kind !== "done") throw new Error("debía terminar");
     const tts = provider(ok);
     const b = makeCtx({ docs: { ...docs, voice: r1.documents[0]?.data } });
-    await createVoiceOffice({ tts, decode })(b.ctx);
+    await createVoiceOffice({ tts, decode, decodeFile })(b.ctx);
     expect(tts.synthesize).toHaveBeenCalledTimes(1);
   });
 
@@ -126,7 +127,7 @@ describe("voice office", () => {
 
   it("pauses the video when the account is out of credits", async () => {
     const tts = provider({ ok: false, error: { kind: "no_credits", message: "sin créditos" } });
-    const r = await createVoiceOffice({ tts, decode })(makeCtx({ docs }).ctx);
+    const r = await createVoiceOffice({ tts, decode, decodeFile })(makeCtx({ docs }).ctx);
     expect(r).toMatchObject({ kind: "pause", reason: "budget" });
   });
 
@@ -135,7 +136,7 @@ describe("voice office", () => {
       ok: false,
       error: { kind: "rate_limited", message: "l", retryAfterMs: 5000 },
     });
-    expect(await createVoiceOffice({ tts, decode })(makeCtx({ docs }).ctx)).toEqual({
+    expect(await createVoiceOffice({ tts, decode, decodeFile })(makeCtx({ docs }).ctx)).toEqual({
       kind: "rate_limited",
       retryAfterMs: 5000,
     });
@@ -143,10 +144,12 @@ describe("voice office", () => {
 
   it("fails without a voice or without the key, and retrying would not help", async () => {
     await expect(
-      createVoiceOffice({ tts: provider(ok), decode })(makeCtx({ docs, voice: null }).ctx),
+      createVoiceOffice({ tts: provider(ok), decode, decodeFile })(
+        makeCtx({ docs, voice: null }).ctx,
+      ),
     ).rejects.toMatchObject({ retryable: false });
     await expect(
-      createVoiceOffice({ tts: null, decode })(makeCtx({ docs }).ctx),
+      createVoiceOffice({ tts: null, decode, decodeFile })(makeCtx({ docs }).ctx),
     ).rejects.toMatchObject({
       retryable: false,
       message: expect.stringContaining("ELEVENLABS_API_KEY"),
@@ -155,8 +158,42 @@ describe("voice office", () => {
 
   it("a text the times do not match is retryable", async () => {
     const tts = provider({ ok: false, error: { kind: "alignment", message: "no calzan" } });
-    await expect(createVoiceOffice({ tts, decode })(makeCtx({ docs }).ctx)).rejects.toMatchObject({
+    await expect(
+      createVoiceOffice({ tts, decode, decodeFile })(makeCtx({ docs }).ctx),
+    ).rejects.toMatchObject({
       retryable: true,
     });
+  });
+});
+
+describe("voice office: the operator's recording (ADR 0033)", () => {
+  const file = "own/take-1.m4a";
+  const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+  const files = (heard: unknown[]) => ({
+    "own/upload.json": json({ file }),
+    "own/recording.json": json({ file, heard }),
+  });
+  const office = (tts: ReturnType<typeof provider>) =>
+    createVoiceOffice({ tts, decode, decodeFile });
+
+  it("cuts his audio by scene without asking ElevenLabs for anything", async () => {
+    const tts = provider(ok);
+    const { ctx, files: written } = makeCtx({ docs, files: files(take.words) });
+    const r = await office(tts)(ctx);
+    expect(tts.synthesize).not.toHaveBeenCalled();
+    if (r.kind !== "done") throw new Error("debía terminar");
+    expect(r.documents[0]?.data).toMatchObject({ voiceId: "own", model: "own", characters: 0 });
+    expect(written.has("voice/full.wav") && written.has("voice/s00.wav")).toBe(true);
+    expect(r.usage).toBeUndefined();
+  });
+
+  it("refuses an audio that does not read the script", async () => {
+    const { ctx } = makeCtx({ docs, files: files([{ word: "hola", start: 0, end: 1 }]) });
+    await expect(office(provider(ok))(ctx)).rejects.toMatchObject({ retryable: false });
+  });
+
+  it("waits while the recording has not been heard", async () => {
+    const { ctx } = makeCtx({ docs, files: { "own/upload.json": json({ file }) } });
+    await expect(office(provider(ok))(ctx)).rejects.toMatchObject({ retryable: true });
   });
 });

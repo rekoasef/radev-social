@@ -94,9 +94,13 @@ export type DescriptionInput = {
   /** Los hechos del dossier (para las fuentes). */
   facts: DossierSource[];
   starts: number[];
+  /** The operator read it himself: no notice about an AI voice (ADR 0033). */
+  ownVoice?: boolean;
 };
 
 const AI_NOTICE = "Narración con voz generada por IA. Relato basado en las fuentes citadas.";
+const OWN_NOTICE = "Relato basado en las fuentes citadas.";
+const notice = (input: DescriptionInput) => (input.ownVoice ? OWN_NOTICE : AI_NOTICE);
 
 function sourceLines({ script, facts }: DescriptionInput) {
   const ids = new Set(script.facts.flatMap((f) => f.source.match(/F\d+/g) ?? []));
@@ -131,7 +135,7 @@ export function buildDescription(input: DescriptionInput): string {
     "Imágenes de archivo (Wikimedia Commons)",
     ...usedImages(input.script, input.candidates).map(creditLine),
     "",
-    AI_NOTICE,
+    notice(input),
     "",
     p.hashtags.join(" "),
     "",
@@ -150,7 +154,7 @@ export function buildShortDescription(input: DescriptionInput): string {
     ...sourceLines(input),
     "",
     "Imágenes de archivo: Wikimedia Commons (detalle de cada una en el video completo).",
-    AI_NOTICE,
+    notice(input),
     "",
     [...p.hashtags, "#Shorts"].join(" "),
     "",
