@@ -1,5 +1,6 @@
 import { BEAT_LABELS, type VideoForm } from "@radev/core";
 import {
+  chapterRanges,
   clock,
   type Dossier,
   type Graphic,
@@ -67,10 +68,24 @@ export type SceneView = {
   frames: { short: string | null; normal: string | null } | null;
 };
 
+export type ChapterView = {
+  n: number;
+  title: string;
+  question: string;
+  /** The scenes of the chapter, from 1. */
+  first: number;
+  last: number;
+};
+
 export type ScriptDeskView = {
   title: string;
-  /** How the video is told; a script from before the forms is a chronology (ADR 0030). */
-  form: VideoForm;
+  /**
+   * How the video is told; a script from before the forms is a chronology (ADR 0030). A long video
+   * has none: its chapters tell it (ADR 0034).
+   */
+  form: VideoForm | null;
+  /** Only a long video. */
+  chapters: ChapterView[] | null;
   scenes: SceneView[];
   facts: (FactView & { scene: number | null })[];
   images: ImageView[];
@@ -185,7 +200,7 @@ export function scriptDesk(input: {
   const narrations = script.scenes.map((s) => s.narration);
 
   const facts = script.facts.map(({ claim, source }) => {
-    const id = source.match(/\b[FC]\d{1,2}\b/)?.[0] ?? source;
+    const id = source.match(/\b[FC]\d{1,3}\b/)?.[0] ?? source;
     const origin =
       dossier.facts.find((f) => f.id === id) ?? dossier.quotes.find((q) => q.id === id);
     return {
@@ -268,16 +283,20 @@ export function scriptDesk(input: {
     });
   }
 
+  const long = script.chapters !== undefined;
   const look = input.review?.frames;
   if (look?.status === "done") {
     notes.push({
       tone: "ready",
-      text: `Cuadros mirados por la IA: ${look.frames / 2} escenas en los dos formatos, ${look.applied} corregidas.`,
+      text: long
+        ? `Cuadros mirados por la IA: ${look.frames} escenas en horizontal, ${look.applied} corregidas.`
+        : `Cuadros mirados por la IA: ${look.frames / 2} escenas en los dos formatos, ${look.applied} corregidas.`,
     });
   } else if (look?.status === "skipped") {
     notes.push({ tone: "cued", text: `No se miraron los cuadros: ${look.reason}` });
   }
-  const pending = scenes.filter((s) => !s.frames?.short || !s.frames.normal).length;
+  // A long video comes out only in 16:9 (ADR 0034).
+  const pending = scenes.filter((s) => !s.frames?.normal || (!long && !s.frames.short)).length;
   if (input.frames && pending > 0) {
     notes.push({
       tone: "cued",
@@ -288,7 +307,16 @@ export function scriptDesk(input: {
   return {
     framesPending: input.frames ? pending : 0,
     title: script.title,
-    form: script.form ?? "cronologia",
+    form: long ? null : (script.form ?? "cronologia"),
+    chapters: script.chapters
+      ? chapterRanges(script.chapters, script.scenes.length).map(({ from, to }, i) => ({
+          n: i + 1,
+          title: script.chapters?.[i]?.title ?? "",
+          question: script.chapters?.[i]?.question ?? "",
+          first: from + 1,
+          last: to,
+        }))
+      : null,
     scenes,
     facts: facts.map((f) => ({ ...f, scene: f.scene === null ? null : f.scene + 1 })),
     images,

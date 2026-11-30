@@ -1,6 +1,6 @@
 import {
-  FRAME_FORMATS,
   type FrameFormat,
+  frameFormatsFor,
   framePath,
   frameProps,
   type ImageCandidate,
@@ -23,21 +23,23 @@ export type FramesDeps = {
 export type DrawnFrame = {
   scene: number;
   candidate: ImageCandidate;
-  files: Record<FrameFormat, string>;
+  /** A long video has only the horizontal one (ADR 0034). */
+  files: Partial<Record<FrameFormat, string>>;
 };
 
 export async function drawFrames(
   deps: FramesDeps,
   script: Script,
   candidates: ImageCandidate[],
+  formats: readonly FrameFormat[] = frameFormatsFor(script),
 ): Promise<{ frames: DrawnFrame[]; drawn: number }> {
   const frames: DrawnFrame[] = [];
   const jobs: StillJob[] = [];
   for (const { scene, key, candidate } of sceneFrames(script, candidates)) {
     const source = script.scenes[scene - 1];
     if (!source) continue;
-    const files = {} as Record<FrameFormat, string>;
-    for (const format of FRAME_FORMATS) {
+    const files: Partial<Record<FrameFormat, string>> = {};
+    for (const format of formats) {
       const path = framePath(key, format);
       files[format] = path;
       if (!(await deps.exists(path))) {

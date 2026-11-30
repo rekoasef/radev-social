@@ -1,7 +1,7 @@
 "use client";
 
 import { CONTRIBUTION_MAX, FORM_LABELS, VIDEO_FORMS } from "@radev/core";
-import { useActionState, useCallback, useId, useState } from "react";
+import { Fragment, useActionState, useCallback, useId, useState } from "react";
 import {
   approveScriptAction,
   type DeskState,
@@ -84,7 +84,11 @@ export function ScriptDesk({
   return (
     <>
       <p className="timecode flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-ink-dim">
-        <span>Forma: {FORM_LABELS[desk.form]}</span>
+        <span>
+          {desk.form
+            ? `Forma: ${FORM_LABELS[desk.form]}`
+            : `Largo · ${desk.chapters?.length ?? 0} capítulos`}
+        </span>
         <span>{desk.scenes.length} escenas</span>
         <span>{number.format(desk.characters)} caracteres</span>
         <span>~{desk.seconds} s de voz</span>
@@ -116,16 +120,32 @@ export function ScriptDesk({
             {shown.length === 0 && (
               <p className="px-5 py-8 text-sm text-ink-dim">Ninguna escena entra en ese filtro.</p>
             )}
-            {shown.map((scene) => (
-              <SceneCard
-                // A saved version starts the card over: no stale text left in its fields.
-                key={`${version}-${scene.n}`}
-                videoId={videoId}
-                version={version}
-                scene={scene}
-                onSwap={() => setSheet({ scene: scene.n })}
-              />
-            ))}
+            {shown.map((scene, i) => {
+              // A long video: the chapter's title and question above its first scene shown.
+              const chapter = desk.chapters?.find((c) => scene.n >= c.first && scene.n <= c.last);
+              const before = shown[i - 1];
+              const opens = chapter && !(before && before.n >= chapter.first);
+              return (
+                <Fragment key={`${version}-${scene.n}`}>
+                  {opens && (
+                    <header className="flex flex-col gap-1 bg-panel-raised px-5 py-4">
+                      <p className="plate-text text-ink-dim">
+                        Capítulo {chapter.n} · escenas {chapter.first} a {chapter.last}
+                      </p>
+                      <h3 className="text-base font-semibold text-ink">{chapter.title}</h3>
+                      <p className="text-sm text-ink-dim">{chapter.question}</p>
+                    </header>
+                  )}
+                  <SceneCard
+                    // A saved version starts the card over: no stale text left in its fields.
+                    videoId={videoId}
+                    version={version}
+                    scene={scene}
+                    onSwap={() => setSheet({ scene: scene.n })}
+                  />
+                </Fragment>
+              );
+            })}
           </div>
 
           <section aria-labelledby="facts-heading" className="flex flex-col gap-3 pt-4">
@@ -225,23 +245,27 @@ export function ScriptDesk({
                 placeholder="Qué hay que cambiar. Ej.: la escena 2 es una pregunta suelta."
                 className="console-field w-full scroll-mt-32 text-sm"
               />
-              <label htmlFor={formId} className="text-sm text-ink-dim">
-                Cambiar la forma de contar
-              </label>
-              <select
-                id={formId}
-                name="form"
-                value={newForm}
-                onChange={(event) => setNewForm(event.target.value)}
-                className="console-field w-full text-sm"
-              >
-                <option value="">Dejarla como está</option>
-                {VIDEO_FORMS.filter((f) => f !== desk.form).map((f) => (
-                  <option key={f} value={f}>
-                    {FORM_LABELS[f]}
-                  </option>
-                ))}
-              </select>
+              {desk.form && (
+                <>
+                  <label htmlFor={formId} className="text-sm text-ink-dim">
+                    Cambiar la forma de contar
+                  </label>
+                  <select
+                    id={formId}
+                    name="form"
+                    value={newForm}
+                    onChange={(event) => setNewForm(event.target.value)}
+                    className="console-field w-full text-sm"
+                  >
+                    <option value="">Dejarla como está</option>
+                    {VIDEO_FORMS.filter((f) => f !== desk.form).map((f) => (
+                      <option key={f} value={f}>
+                        {FORM_LABELS[f]}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
               {rejection.status === "error" && <DeskErrors messages={rejection.messages} />}
               <button
                 type="submit"

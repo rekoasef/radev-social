@@ -45,7 +45,9 @@ export function SceneCard({
   const [state, action, pending] = useActionState(editSceneAction, idle);
   const [editing, setEditing] = useState(false);
   const ids = { narration: useId(), caption: useId() };
-  const [format, setFormat] = useState<"short" | "normal">("short");
+  // A long video has only the horizontal frame (ADR 0034).
+  const both = Boolean(scene.frames?.short);
+  const [format, setFormat] = useState<"short" | "normal">(both ? "short" : "normal");
   const frame = scene.frames?.[format] ?? null;
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export function SceneCard({
       </p>
 
       <div className="min-w-0">
-        {(scene.frames?.short || scene.frames?.normal) && (
+        {both && (
           <fieldset className="frame-switch">
             <legend className="sr-only">Formato del cuadro</legend>
             {(["short", "normal"] as const).map((f) => (

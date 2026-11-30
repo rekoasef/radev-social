@@ -46,8 +46,9 @@ async function loadFrames(
   const frames = new Map<number, { short: string | null; normal: string | null }>();
   await Promise.all(
     sceneFrames(script, candidates).map(async ({ scene, key }) => {
+      // A long video comes out only in 16:9 (ADR 0034).
       const [short, normal] = await Promise.all([
-        url(framePath(key, "9x16")),
+        script.chapters ? null : url(framePath(key, "9x16")),
         url(framePath(key, "16x9")),
       ]);
       frames.set(scene, { short, normal });

@@ -10,12 +10,14 @@ import {
   type Script,
 } from "@radev/video";
 import { describe, expect, it } from "vitest";
+import candidatesFixture from "../../../../packages/video/test/fixtures/mona-candidates.json";
 import dossierFixture from "../../../../packages/video/test/fixtures/mona-dossier.json";
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
 import { OfficeFailure } from "../office";
 import { answer, failure, makeCtx, video } from "./harness";
 import { createImagesOffice } from "./images";
 import { research } from "./research";
+import { createReviewOffice } from "./review";
 import { script } from "./script";
 
 const long = (over: Parameters<typeof video>[0] = {}) => video({ length: "long", ...over });
@@ -343,5 +345,102 @@ describe("images office, long video", () => {
     expect(r).toMatchObject({ kind: "done" });
     expect(again.asked).toHaveLength(4);
     expect(downloads).toHaveLength(60);
+  });
+});
+
+describe("review office, long video", () => {
+  const jpg = new Uint8Array([1, 2, 3]);
+  const candidates = () => structuredClone(candidatesFixture);
+  /** Three chapters of the Mona Lisa's scenes, with their pictures. */
+  const longScript = (): Script => {
+    const s = structuredClone(scriptFixture) as Script;
+    const scenes = [...s.scenes.slice(0, 16), ...s.scenes.slice(-1)].map(
+      ({ beat: _, ...scene }) => scene,
+    );
+    return {
+      title: s.title,
+      question: "¿Cómo?",
+      takeaway: "Así.",
+      chapters: outline().chapters.map((c, i) => ({
+        title: c.title,
+        question: c.question,
+        start: i * 17,
+      })),
+      scenes: [...scenes, ...structuredClone(scenes), ...structuredClone(scenes)],
+      facts: s.facts,
+    };
+  };
+  const docs = () => ({
+    dossier: longDossier(),
+    images: { candidates: candidates() },
+    script: longScript(),
+  });
+  const smallFiles = () =>
+    Object.fromEntries(candidates().map((c) => [`images/${c.id}.small.jpg`, jpg]));
+  const drawing = (ctx: ReturnType<typeof makeCtx>["ctx"]) => ({
+    renderStills: async (jobs: readonly { outFile: string }[]) => {
+      for (const job of jobs)
+        await ctx.files.write(job.outFile.replace(`${ctx.mediaDir}/`, ""), jpg);
+    },
+  });
+  const none = answer({ fixes: [] });
+
+  it("checks the facts and then the frames chapter by chapter, only in 16:9", async () => {
+    const caption = answer({
+      fixes: [
+        { scene: 1, kind: "imagen", problem: "es otra sala", caption: "Otra sala del Louvre" },
+      ],
+    });
+    const { ctx, asked } = makeCtx({
+      video: long(),
+      docs: docs(),
+      files: smallFiles(),
+      answers: [none, none, none, none, caption, none],
+    });
+    const r = await createReviewOffice({ renderer: drawing(ctx) })(ctx);
+    if (r.kind !== "done") throw new Error("debía terminar");
+    expect(asked).toHaveLength(6);
+    // the first look of chapter 2 sees its scenes with the numbers of the whole video
+    const view = JSON.parse(asked[1]?.files["guion.json"] ?? "{}") as {
+      scenes: { scene: number }[];
+    };
+    expect(view.scenes[0]?.scene).toBe(18);
+    expect(JSON.parse(asked[1]?.files["dossier.json"] ?? "{}").facts[0].id).toBe("F31");
+    // the frames: one per scene of the chapter, only horizontal
+    const frames = asked[3]?.images ?? [];
+    expect(frames).toHaveLength(17);
+    expect(frames.every((f) => f.id.endsWith("-16x9"))).toBe(true);
+    expect(asked[3]?.prompt).toContain("solo en horizontal");
+    // a frame fix of chapter 2, scene 1, is scene 18 of the video
+    const script = r.documents.find((d) => d.kind === "script")?.data as Script;
+    expect(script.scenes[17]?.caption).toBe("Otra sala del Louvre");
+    expect(script.scenes[0]?.caption).not.toBe("Otra sala del Louvre");
+  });
+
+  it("after Claude's limit, does not ask again what it kept", async () => {
+    const first = makeCtx({
+      video: long(),
+      docs: docs(),
+      files: smallFiles(),
+      answers: [
+        none,
+        none,
+        none,
+        none,
+        failure({ kind: "rate_limited", message: "límite", retryAfterMs: null }),
+      ],
+    });
+    expect(await createReviewOffice({ renderer: drawing(first.ctx) })(first.ctx)).toMatchObject({
+      kind: "rate_limited",
+    });
+    const again = makeCtx({
+      video: long(),
+      docs: docs(),
+      files: Object.fromEntries(first.files),
+      answers: [none, none],
+    });
+    const r = await createReviewOffice({ renderer: drawing(again.ctx) })(again.ctx);
+    expect(r).toMatchObject({ kind: "done" });
+    expect(again.asked).toHaveLength(2);
   });
 });
