@@ -2,7 +2,7 @@
 // It runs the same worker as `index.ts` inside this process, and stops at the operator's two desks:
 // the script (before paying for the voice) and the finished video.
 //
-//   pnpm --filter @radev/video-worker video "<tema>" [--out <carpeta>]
+//   pnpm --filter @radev/video-worker video "<tema>" [--long] [--out <carpeta>]
 //   pnpm --filter @radev/video-worker video --resume <id> [--out <carpeta>]
 //
 // Without a terminal (stdin is not a TTY, or with `--no-prompt`) each desk prints what it shows and exits; the operator's
@@ -54,6 +54,7 @@ function parseArgs(argv: string[]) {
   let reject: string | undefined;
   let to: string | undefined;
   let noPrompt = false;
+  let long = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--resume") resume = argv[++i];
@@ -62,15 +63,16 @@ function parseArgs(argv: string[]) {
     else if (arg === "--reject") reject = argv[++i];
     else if (arg === "--to") to = argv[++i];
     else if (arg === "--no-prompt") noPrompt = true;
+    else if (arg === "--long") long = true;
     else if (arg && !arg.startsWith("--")) topic = arg;
   }
   if (!topic && !resume) {
     fail(
-      'Uso: pnpm --filter @radev/video-worker video "<tema>" [--out <carpeta>]\n' +
+      'Uso: pnpm --filter @radev/video-worker video "<tema>" [--long] [--out <carpeta>]\n' +
         "     pnpm --filter @radev/video-worker video --resume <id> [--out <carpeta>]",
     );
   }
-  return { topic, resume, out, approve, reject, to, noPrompt };
+  return { topic, resume, out, approve, reject, to, noPrompt, long };
 }
 
 const say = (text = "") => process.stdout.write(`${text}\n`);
@@ -302,10 +304,17 @@ async function main() {
   } else {
     const voice = await getDefaultVoice(db, "narrative", "es");
     if (!voice) fail("No hay una voz por defecto. Corré `pnpm db:seed`.");
-    const video = await createVideo(db, { topic: topic as string, voiceId: voice.id });
+    const video = await createVideo(db, {
+      topic: topic as string,
+      voiceId: voice.id,
+      // A long video (ADR 0034): chapters, only 16:9.
+      length: args.long ? "long" : "short",
+    });
     videoId = video.id;
     await worker.queue({ videoId, stage: "researching", limitAttempt: 0 }, 0);
-    say(`Video ${video.id} creado · voz ${voice.name}\nTema: ${video.topic}`);
+    say(
+      `Video ${video.id} creado${args.long ? " (largo)" : ""} · voz ${voice.name}\nTema: ${video.topic}`,
+    );
   }
 
   let shown = "";

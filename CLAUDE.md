@@ -108,7 +108,7 @@ pnpm --filter @radev/video-worker dev   # lo mismo, reiniciando al cambiar el c�
         # el panel está en /videos; sin este worker la web no gasta nada (solo encola)
 docker compose --profile video up -d --build video-worker   # el mismo worker en Docker (T13; + `web` para todo en Docker)
 docker compose stop video-worker        # UNA sola copia del worker a la vez: frenar esta antes de usar la de pnpm
-pnpm --filter @radev/video-worker video "<tema>" [--out <carpeta>]   # un video de punta a punta desde la terminal (T9)
+pnpm --filter @radev/video-worker video "<tema>" [--long] [--out <carpeta>]   # un video de punta a punta desde la terminal (T9; --long: largo, ADR 0034)
         # se frena en el guion y en el video; --resume <id> [--approve | --reject "<nota>" --to script|voice|render] [--no-prompt]
 npx vitest run packages/video packages/core apps/video-worker   # tests del módulo
 
