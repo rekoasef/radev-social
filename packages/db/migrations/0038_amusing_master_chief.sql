@@ -1,0 +1,2 @@
+ALTER TABLE "videos" ADD COLUMN "length" text DEFAULT 'short' NOT NULL;--> statement-breakpoint
+ALTER TABLE "videos" ADD CONSTRAINT "videos_length_valid" CHECK ("videos"."length" in ('short', 'long'));

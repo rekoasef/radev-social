@@ -16,6 +16,7 @@ const video = (over: Partial<Video> = {}): Video => ({
   language: "es",
   voiceId: null,
   form: null,
+  length: "short",
   contribution: null,
   stage: "researching",
   progress: null,

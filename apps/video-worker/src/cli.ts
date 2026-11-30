@@ -182,13 +182,13 @@ async function scriptDesk(db: Database, worker: VideoWorker, video: Video) {
   );
 }
 
-/** Copies the package to `<out>/<slug>/short|normal/` (the same folder the spike left). */
+/** Copies the package to `<out>/<slug>/short|normal/` (the same folder the spike left; a long one, only `normal/`). */
 async function exportPackage(video: Video, out: string): Promise<string> {
   const slug = packageSlug(video.title ?? video.topic);
   const root = join(out, slug);
   const dir = resolveMediaPath(`videos/${video.id}`);
   if (!dir) fail("No encuentro la carpeta de medios del video (¿MEDIA_DIR?).");
-  for (const f of packageFiles(slug)) {
+  for (const f of packageFiles(slug, video.length)) {
     const target = join(out, f.path);
     await mkdir(join(target, ".."), { recursive: true });
     await copyFile(join(dir, packageSource(f)), target);

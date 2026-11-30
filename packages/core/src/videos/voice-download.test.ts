@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatsFor } from "./constants";
 import { canDownload, packageFiles, packageSlug } from "./download";
 import { canReuseVoice, voiceFingerprint } from "./voice";
 
@@ -52,5 +53,15 @@ describe("download", () => {
       "mona/normal/miniatura.png",
       "mona/normal/descripcion.txt",
     ]);
+  });
+
+  it("a long video is only horizontal: only the normal folder (ADR 0034)", () => {
+    expect(packageFiles("mona", "long").map((f) => f.path)).toEqual([
+      "mona/normal/video.mp4",
+      "mona/normal/miniatura.png",
+      "mona/normal/descripcion.txt",
+    ]);
+    expect(formatsFor("short")).toEqual(["9x16", "16x9"]);
+    expect(formatsFor("long")).toEqual(["16x9"]);
   });
 });

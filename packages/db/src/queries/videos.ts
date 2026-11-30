@@ -17,6 +17,7 @@ import {
   type VideoEvent,
   type VideoFailure,
   type VideoForm,
+  type VideoLength,
   type VideoProgress,
   type VideoStage,
   WORKING_STAGES,
@@ -76,6 +77,8 @@ export type CreateVideoInput = {
   voiceId?: string | null;
   /** Null: the Script office picks the form (ADR 0030). */
   form?: VideoForm | null;
+  /** Short by default (ADR 0034). */
+  length?: VideoLength;
 };
 
 /** A new video starts at the first office (Research). The job is queued by the caller. */
@@ -88,6 +91,7 @@ export async function createVideo(db: Executor, input: CreateVideoInput): Promis
       language: input.language ?? "es",
       voiceId: input.voiceId ?? null,
       form: input.form ?? null,
+      length: input.length ?? "short",
       stage: INITIAL_STAGE,
     })
     .returning();
@@ -473,6 +477,8 @@ export async function recentScriptForms(
       and(
         ne(videos.id, options.excludeVideoId),
         ne(videos.stage, "archived"),
+        // A long video has no form: it must not count as a chronology (ADR 0034).
+        eq(videos.length, "short"),
         sql`exists (
           select 1 from ${videoDocuments}
           where ${videoDocuments.videoId} = ${videos}.id and ${videoDocuments.kind} = 'script'

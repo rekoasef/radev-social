@@ -1,4 +1,4 @@
-import { VIDEO_FORMS, VIDEO_IDEA_FOCUS_MAX, VIDEO_IDEA_MODES } from "@radev/core";
+import { VIDEO_FORMS, VIDEO_IDEA_FOCUS_MAX, VIDEO_IDEA_MODES, VIDEO_LENGTHS } from "@radev/core";
 import { z } from "zod";
 
 // What "Nuevo video" accepts.
@@ -17,6 +17,8 @@ export const newVideoSchema = z.object({
   voiceId: z.uuid("Elegí una voz."),
   /** Empty: automatic, the Script office picks it (ADR 0030). */
   form: z.union([z.literal(""), z.enum(VIDEO_FORMS, "Esa forma de contar no existe.")]),
+  /** Short or long (ADR 0034). A long video has no form of telling. */
+  length: z.enum(VIDEO_LENGTHS, "Elegí corto o largo.").default("short"),
 });
 
 /** "Proponer ideas" and "Investigar temas". */

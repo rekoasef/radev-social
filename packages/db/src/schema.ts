@@ -35,6 +35,7 @@ import {
   VIDEO_DOCUMENT_KINDS,
   VIDEO_FORMS,
   VIDEO_IDEA_MODES,
+  VIDEO_LENGTHS,
   VIDEO_STAGES,
   type VideoIdea,
   type VideoProgress,
@@ -813,6 +814,8 @@ export const videos = pgTable(
     voiceId: uuid("voice_id").references(() => voices.id, { onDelete: "restrict" }),
     /** The way of telling it the operator chose; null: the Script office picks it (ADR 0030). */
     form: text("form", { enum: VIDEO_FORMS }),
+    /** Short (~2 min, both formats) or long (chapters, only 16:9; ADR 0034). Never changes. */
+    length: text("length", { enum: VIDEO_LENGTHS }).notNull().default("short"),
     /** The operator's opinion for the video («tu aporte», ADR 0031); null: none. */
     contribution: text("contribution"),
     stage: text("stage", { enum: VIDEO_STAGES }).notNull(),
@@ -834,6 +837,7 @@ export const videos = pgTable(
     index("videos_brand_idx").on(t.brandId),
     check("videos_stage_valid", sql`${t.stage} in (${inList(VIDEO_STAGES)})`),
     check("videos_form_valid", sql`${t.form} in (${inList(VIDEO_FORMS)})`),
+    check("videos_length_valid", sql`${t.length} in (${inList(VIDEO_LENGTHS)})`),
     check("videos_pause_reason_valid", sql`${t.pauseReason} in (${inList(PAUSE_REASONS)})`),
     check("videos_pause_consistent", sql`(${t.pausedAt} is null) = (${t.pauseReason} is null)`),
   ],

@@ -30,3 +30,16 @@ export async function readJson(ctx: OfficeContext, path: string): Promise<unknow
     return undefined;
   }
 }
+
+/**
+ * A long video (ADR 0034) reaches an office that still only knows short ones: stop, saying so,
+ * instead of making a short video out of it. Removed office by office as each one learns chapters.
+ */
+export function shortOnly(ctx: OfficeContext, office: string): void {
+  if (ctx.video.length === "long") {
+    throw new OfficeFailure(
+      `${office} todavía no sabe hacer videos largos (ADR 0034, en programación). Descartá este video.`,
+      false,
+    );
+  }
+}

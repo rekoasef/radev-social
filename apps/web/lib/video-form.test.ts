@@ -7,7 +7,12 @@ const valid = { topic: "El apagón de Nueva York de 1977", brandId: "", voiceId,
 describe("newVideoSchema", () => {
   it("accepts a topic without a brand and trims it", () => {
     const r = newVideoSchema.parse({ ...valid, topic: `  ${valid.topic}  ` });
-    expect(r).toEqual(valid);
+    expect(r).toEqual({ ...valid, length: "short" });
+  });
+
+  it("is short unless told otherwise, and only short or long (ADR 0034)", () => {
+    expect(newVideoSchema.parse({ ...valid, length: "long" }).length).toBe("long");
+    expect(newVideoSchema.safeParse({ ...valid, length: "medio" }).success).toBe(false);
   });
 
   it("takes a form of telling it, or none for automatic", () => {

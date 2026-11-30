@@ -47,6 +47,20 @@ export const INITIAL_STAGE = "researching" as const satisfies VideoStage;
 export const VIDEO_FORMATS = ["9x16", "16x9"] as const;
 export type VideoFormat = (typeof VIDEO_FORMATS)[number];
 
+/** A short (~2 minutes, both formats) or a long video (5 to 8 minutes in chapters, ADR 0034). */
+export const VIDEO_LENGTHS = ["short", "long"] as const;
+export type VideoLength = (typeof VIDEO_LENGTHS)[number];
+
+export const LENGTH_LABELS = { short: "Corto", long: "Largo" } as const satisfies Record<
+  VideoLength,
+  string
+>;
+
+/** The formats a video is rendered in: a long video is only horizontal (ADR 0034). */
+export function formatsFor(length: VideoLength): readonly VideoFormat[] {
+  return length === "long" ? ["16x9"] : VIDEO_FORMATS;
+}
+
 /** What each format is for, in the panel and in the downloaded folder (`short/`, `normal/`). */
 export const VIDEO_FORMAT_FOLDERS = { "9x16": "short", "16x9": "normal" } as const satisfies Record<
   VideoFormat,

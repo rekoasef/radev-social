@@ -11,6 +11,7 @@ const video: DownloadableVideo = {
   stage: "approved",
   title: "El robo de la Mona Lisa",
   topic: "mona lisa",
+  length: "short",
 };
 const folder = `videos/${video.id}`;
 // Bigger than one chunk, so a file arrives in pieces.
@@ -62,6 +63,19 @@ describe("videoPackageResponse", () => {
       const got = Buffer.from(files[name] ?? []);
       expect(got.equals(Buffer.from(FILES[source] ?? [])), name).toBe(true);
     }
+  });
+
+  it("zips only the normal folder of a long video (ADR 0034)", async () => {
+    const files = await unzip(await videoPackageResponse({ ...video, length: "long" }));
+    const root = "el-robo-de-la-mona-lisa";
+    expect(Object.keys(files).sort()).toEqual(
+      [
+        `${root}/creditos.txt`,
+        `${root}/normal/descripcion.txt`,
+        `${root}/normal/miniatura.png`,
+        `${root}/normal/video.mp4`,
+      ].sort(),
+    );
   });
 
   it("refuses a video that is not approved", async () => {

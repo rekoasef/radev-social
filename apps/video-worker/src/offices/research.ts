@@ -1,6 +1,7 @@
 import { checkDossier, type Dossier, dossierSchema, RESEARCH_RULES } from "@radev/video";
 import type { AiAnswer } from "../ai";
 import { failedAi, type Office, OfficeFailure } from "../office";
+import { shortOnly } from "./util";
 
 // Oficina 1, Investigación: `claude -p` con búsqueda web arma el dossier (hechos con fuente). Si no
 // pasa los controles (datos de prueba, pocos sitios…), se le pide una vez que lo corrija con el dossier
@@ -25,6 +26,7 @@ const TASK = (topic: string, language: string) =>
 const list = (problems: string[]) => problems.map((p) => `- ${p}`).join("\n");
 
 export const research: Office = async (ctx) => {
+  shortOnly(ctx, "Investigación");
   let problems: string[] = [];
   /** The dossier the checks rejected, for the AI to fix instead of starting over. */
   let previous: Dossier | null = null;

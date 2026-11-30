@@ -1,6 +1,14 @@
 "use client";
 
-import { FORM_LABELS, FORM_USES, VIDEO_FORMS, type VideoForm } from "@radev/core";
+import {
+  FORM_LABELS,
+  FORM_USES,
+  LENGTH_LABELS,
+  VIDEO_FORMS,
+  VIDEO_LENGTHS,
+  type VideoForm,
+  type VideoLength,
+} from "@radev/core";
 import { Play, Square } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
 import { createVideoAction, type VideoActionState } from "@/app/(panel)/videos/actions";
@@ -9,6 +17,11 @@ import { TOPIC_MAX, TOPIC_MIN } from "@/lib/video-form";
 import type { IdeaBoard } from "@/lib/video-ideas";
 
 const idle: VideoActionState = { status: "idle" };
+
+const LENGTH_USES = {
+  short: "Unos 2 minutos, en dos formatos: Short vertical y video normal.",
+  long: "De 5 a 8 minutos, en 3 o 4 capítulos con su pregunta, solo horizontal. Tarda más y gasta unas tres veces lo de un corto.",
+} as const satisfies Record<VideoLength, string>;
 
 export type VoiceOption = {
   id: string;
@@ -32,6 +45,7 @@ export function NewVideoForm({
   const [topic, setTopic] = useState("");
   const [playing, setPlaying] = useState<string | null>(null);
   const [told, setTold] = useState<VideoForm | "">("");
+  const [size, setSize] = useState<VideoLength>("short");
   const audio = useRef<HTMLAudioElement>(null);
   const topicId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -107,6 +121,25 @@ export function NewVideoForm({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
+        <legend className="plate-text mb-2 text-ink-dim">Duración</legend>
+        <div className="segmented">
+          {VIDEO_LENGTHS.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="length"
+                value={value}
+                checked={size === value}
+                onChange={() => setSize(value)}
+              />
+              {LENGTH_LABELS[value]}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-ink-faint">{LENGTH_USES[size]}</p>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2" hidden={size === "long"}>
         <legend className="plate-text mb-2 text-ink-dim">Forma de contar</legend>
         <div className="segmented">
           {(["", ...VIDEO_FORMS] as const).map((value) => (

@@ -60,7 +60,7 @@ export async function loadDelivery(video: Video) {
   const slug = packageSlug(video.title ?? video.topic);
   const files = await Promise.all(
     [
-      ...packageFiles(slug).map((f) => ({
+      ...packageFiles(slug, video.length).map((f) => ({
         name: f.path.slice(slug.length + 1),
         source: packageSource(f),
       })),
