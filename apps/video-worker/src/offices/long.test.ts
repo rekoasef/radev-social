@@ -4,6 +4,7 @@ import {
   type ChapterDraft,
   type Dossier,
   draftDocSchema,
+  joinChapters,
   mergeDossiers,
   type Outline,
   type Script,
@@ -13,6 +14,7 @@ import dossierFixture from "../../../../packages/video/test/fixtures/mona-dossie
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
 import { OfficeFailure } from "../office";
 import { answer, failure, makeCtx, video } from "./harness";
+import { createImagesOffice } from "./images";
 import { research } from "./research";
 import { script } from "./script";
 
@@ -227,5 +229,119 @@ describe("script office, long video", () => {
   it("needs a dossier with its index", async () => {
     const { ctx } = makeCtx({ video: long(), docs: { dossier: part() } });
     await expect(script(ctx)).rejects.toBeInstanceOf(OfficeFailure);
+  });
+});
+
+describe("images office, long video", () => {
+  /** Each search finds 3 pictures of its own: every scene asks for something different. */
+  const downloads: string[] = [];
+  const deps = {
+    commons: {
+      searchFiles: async (q: string) =>
+        [0, 1, 2].map((k) => ({
+          title: `${q} ${k}`,
+          description: "d",
+          date: "1911",
+          author: "a",
+          license: "Public domain",
+          page: `https://commons/${q}/${k}`,
+          width: 1500,
+          height: 1000,
+          score: 10 - k,
+          thumb: `https://upload/${q}/${k}.jpg`,
+        })),
+      searchCategoryFiles: async () => [],
+      articleFiles: async () => [],
+      download: async (url: string) => {
+        downloads.push(url);
+        return new Uint8Array([9, 9]) as unknown as Buffer;
+      },
+    },
+    shrink: async () => new Uint8Array([1]),
+    sizeOf: () => ({ width: 1280, height: 853 }),
+  };
+  const draft = () =>
+    joinChapters(
+      { title: "El robo", question: "¿Cómo?", takeaway: "Así." },
+      outline().chapters.map((c, n) => {
+        const d = chapter();
+        d.scenes.forEach((s, i) => {
+          s.shot = { what: "algo", queries: [`c${n + 1}s${i + 1}`] };
+        });
+        return { title: c.title, question: c.question, draft: d };
+      }),
+    );
+  const keep = answer({ keep: Array.from({ length: 30 }, (_, i) => i) });
+  /** Puts candidates `first`, `first + 1`… on the 17 scenes of a chapter. */
+  const assignment = (first: number) =>
+    answer({
+      scenes: Array.from({ length: 17 }, (_, i) => ({
+        scene: i + 1,
+        image: `i${String(first + i).padStart(2, "0")}`,
+        from: { cx: 0.5, cy: 0.5, vw: 1 },
+        to: { cx: 0.5, cy: 0.45, vw: 0.6 },
+        exact: true,
+      })),
+    });
+  const docs = () => ({ dossier: longDossier(), draft: draft() });
+
+  it("finds and places the pictures chapter by chapter, never repeating one", async () => {
+    downloads.length = 0;
+    const { ctx, asked } = makeCtx({
+      video: long(),
+      docs: docs(),
+      answers: [keep, assignment(1), keep, assignment(31), keep, assignment(61)],
+    });
+    const r = await createImagesOffice(deps)(ctx);
+    if (r.kind !== "done") throw new Error("debía terminar");
+    const sheet = r.documents[0]?.data as { candidates: { id: string }[] };
+    const script = r.documents[1]?.data as Script;
+    expect(sheet.candidates).toHaveLength(90);
+    expect(script.scenes).toHaveLength(51);
+    expect(script.chapters).toHaveLength(3);
+    expect(new Set(script.scenes.map((s) => s.image)).size).toBe(51);
+    expect(downloads).toHaveLength(90);
+    // the second chapter sees its pictures and the ones the first did not use, not the used ones
+    const offered = JSON.parse(asked[3]?.files["candidatas.json"] ?? "[]") as { id: string }[];
+    const ids = offered.map((c) => c.id);
+    expect(ids).toContain("i31");
+    expect(ids).toContain("i18");
+    expect(ids).not.toContain("i01");
+    // the curator of a chapter sees only its scenes
+    expect(JSON.parse(asked[2]?.files["escenas.json"] ?? "[]")).toHaveLength(17);
+  });
+
+  it("does not let a chapter use a picture of an earlier one", async () => {
+    const { ctx, rejected } = makeCtx({
+      video: long(),
+      docs: docs(),
+      answers: [keep, assignment(1), keep, assignment(1), assignment(31), keep, assignment(61)],
+    });
+    expect(await createImagesOffice(deps)(ctx)).toMatchObject({ kind: "done" });
+    expect(rejected[0]?.problems.join()).toContain('"i01" no es una imagen candidata');
+  });
+
+  it("after Claude's limit, does not search or download the chapters it kept", async () => {
+    const first = makeCtx({
+      video: long(),
+      docs: docs(),
+      answers: [
+        keep,
+        assignment(1),
+        failure({ kind: "rate_limited", message: "límite", retryAfterMs: null }),
+      ],
+    });
+    expect(await createImagesOffice(deps)(first.ctx)).toMatchObject({ kind: "rate_limited" });
+    downloads.length = 0;
+    const again = makeCtx({
+      video: long(),
+      docs: docs(),
+      files: Object.fromEntries(first.files),
+      answers: [keep, assignment(31), keep, assignment(61)],
+    });
+    const r = await createImagesOffice(deps)(again.ctx);
+    expect(r).toMatchObject({ kind: "done" });
+    expect(again.asked).toHaveLength(4);
+    expect(downloads).toHaveLength(60);
   });
 });

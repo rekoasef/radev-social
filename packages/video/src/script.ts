@@ -497,6 +497,48 @@ function checkScenes(
   return errors;
 }
 
+/** Distinct images a chapter of a long video shows at least. */
+export const CHAPTER_IMAGES = 5;
+
+/**
+ * The images of some scenes (a video, or one chapter of a long one): candidates that exist, a framing
+ * that moves, no picture repeated while others are left, and enough different ones.
+ */
+export function checkImages(
+  scenes: ScriptScene[],
+  candidates: readonly ImageCandidate[],
+  options: { repeats?: "free"; distinct?: number } = {},
+): string[] {
+  const errors: string[] = [];
+  const ids = new Set(candidates.map((c) => c.id));
+  const used = new Map<string, number>();
+  scenes.forEach((s, i) => {
+    if (!ids.has(s.image))
+      errors.push(`scenes.${i}.image › "${s.image}" no es una imagen candidata`);
+    used.set(s.image, (used.get(s.image) ?? 0) + 1);
+    errors.push(...checkView(scenes, i));
+  });
+  for (const [id, n] of used)
+    if (n > 3) errors.push(`scenes › la imagen ${id} se usa ${n} veces (máximo 3)`);
+  // Anticitera: told «no repitas imágenes», the rewrite still repeated three with candidates to spare.
+  const unused = candidates.filter((c) => !used.has(c.id)).map((c) => c.id);
+  if (options.repeats !== "free" && unused.length > 0) {
+    for (const [id, n] of used) {
+      if (n < 2 || !ids.has(id)) continue;
+      const at = scenes.flatMap((s, i) => (s.image === id ? [i + 1] : []));
+      errors.push(
+        `scenes › la imagen ${id} se repite en las escenas ${at.join(", ")} y quedan ${unused.length} candidatas sin usar (${unused.slice(0, 8).join(", ")}${unused.length > 8 ? "…" : ""}): cada imagen va en una sola escena mientras alcancen`,
+      );
+    }
+  }
+  const distinct = options.distinct ?? 6;
+  if (used.size < distinct)
+    errors.push(
+      `scenes › solo ${used.size} imágenes distintas; usá al menos ${distinct} para que no se haga monótono`,
+    );
+  return errors;
+}
+
 /** Errores de sentido del guion (vacío = bien). Un guion con `chapters` es un video largo. */
 export function checkScript(
   g: Script,
@@ -513,36 +555,11 @@ export function checkScript(
         ...checkShortLength(g),
       ];
   const withImages = options.images !== "pending";
-  const ids = new Set(candidates.map((c) => c.id));
-  const used = new Map<string, number>();
-  const dossierNums = new Set(numbersIn(dossierText));
   if (withImages) {
-    g.scenes.forEach((s, i) => {
-      if (!ids.has(s.image))
-        errors.push(`scenes.${i}.image › "${s.image}" no es una imagen candidata`);
-      used.set(s.image, (used.get(s.image) ?? 0) + 1);
-      errors.push(...checkView(g.scenes, i));
-    });
+    const distinct = long ? CHAPTER_IMAGES * (g.chapters?.length ?? 0) : 6;
+    errors.push(...checkImages(g.scenes, candidates, { repeats: options.repeats, distinct }));
   }
-  errors.push(...checkScenes(g.scenes, dossierNums));
-  for (const [id, n] of used)
-    if (n > 3) errors.push(`scenes › la imagen ${id} se usa ${n} veces (máximo 3)`);
-  // Anticitera: told «no repitas imágenes», the rewrite still repeated three with candidates to spare.
-  const unused = candidates.filter((c) => !used.has(c.id)).map((c) => c.id);
-  if (options.repeats !== "free" && unused.length > 0) {
-    for (const [id, n] of used) {
-      if (n < 2 || !ids.has(id)) continue;
-      const scenes = g.scenes.flatMap((s, i) => (s.image === id ? [i + 1] : []));
-      errors.push(
-        `scenes › la imagen ${id} se repite en las escenas ${scenes.join(", ")} y quedan ${unused.length} candidatas sin usar (${unused.slice(0, 8).join(", ")}${unused.length > 8 ? "…" : ""}): cada imagen va en una sola escena mientras alcancen`,
-      );
-    }
-  }
-  const distinct = long ? 5 * (g.chapters?.length ?? 0) : 6;
-  if (withImages && used.size < distinct)
-    errors.push(
-      `scenes › solo ${used.size} imágenes distintas; usá al menos ${distinct} para que no se haga monótono`,
-    );
+  errors.push(...checkScenes(g.scenes, new Set(numbersIn(dossierText))));
   const last = g.scenes.at(-1);
   if (last && !last.narration.trim().endsWith("?"))
     errors.push("scenes.last › la última escena tiene que terminar con una pregunta al espectador");

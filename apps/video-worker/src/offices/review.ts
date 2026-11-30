@@ -21,7 +21,7 @@ import {
 import { drawFrames } from "../frames";
 import { failedAi, type Office, type OfficeContext, type OfficeResult } from "../office";
 import type { VideoRenderer } from "../remotion";
-import { readDocument } from "./util";
+import { readDocument, shortOnly } from "./util";
 
 // Oficina 5, Verificación de hechos. Dos miradas:
 // 1. Una IA revisa el guion contra el dossier (texto, y las imágenes enteras).
@@ -41,6 +41,7 @@ export type FrameCheck =
 export const createReviewOffice =
   (deps: ReviewDeps): Office =>
   async (ctx) => {
+    shortOnly(ctx, "Verificación");
     const dossier = await readDocument(ctx, "dossier", dossierSchema);
     const script = await readDocument(ctx, "script", scriptSchema);
     const { candidates } = await readDocument(ctx, "images", imagesDocSchema);

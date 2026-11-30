@@ -83,12 +83,13 @@ export const VIDEO_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 60 * 60,
   },
-  // Two AI steps, ~40 searches and ~35 downloads, paused between calls: can take 15 minutes.
+  // Two AI steps, ~40 searches and ~35 downloads, paused between calls: can take 15 minutes. A long
+  // video does that for each chapter (each kept when done).
   [VIDEO_JOBS.images]: {
     retryLimit: 1,
     retryDelay: 120,
     retryBackoff: true,
-    expireInSeconds: 45 * 60,
+    expireInSeconds: 120 * 60,
   },
   // Up to 4 internal tries of 10 min; a long video, that for each chapter (each kept when done).
   [VIDEO_JOBS.script]: {

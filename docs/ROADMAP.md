@@ -170,7 +170,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
   - [x] L0 Diseño: ADR 0034
   - [x] L1 `videos.length` (migración `0038`), selector en «Nuevo video», formatos según el largo
   - [ ] L2 Investigación (índice + un dossier por capítulo) y Guion por capítulo: programada, falta mostrarle al operador el guion de un tema real
-  - [ ] L3 Imágenes por capítulo, sin repetir en todo el video
+  - [ ] L3 Imágenes por capítulo, sin repetir en todo el video: programada, falta probarla con un video real
   - [ ] L4 Verificación por capítulo y escritorio del guion agrupado
   - [ ] L5 Voz por capítulo (IA y propia)
   - [ ] L6 Render 16:9 con cartel de capítulo, Publicación, descarga y escritorio del video
