@@ -22,7 +22,8 @@ import { readDocument } from "./util";
 // (son del caso mismo, entran siempre); después la IA propone consultas, el código busca en Wikimedia Commons (licencias
 // libres, con pausas), la IA elige por texto entre ~240 resultados y se bajan las elegidas, cada una
 // con una copia chica para que la IA las mire sin gastar de más. Bajar es idempotente: lo que ya
-// está en disco no se vuelve a pedir (un reintento no repite el trabajo).
+// está en disco y salió de la misma dirección no se vuelve a pedir (`i07` es el séptimo de una
+// selección, no siempre la misma imagen).
 
 /** The script AI looks at every candidate: more costs tokens without helping. */
 const MAX_CANDIDATES = 46;
@@ -87,14 +88,23 @@ export const createImagesOffice =
     for (const [i, hit] of chosen.entries()) {
       const id = imageId(i + 1);
       const file = `images/${id}.${thumbExtension(hit.thumb)}`;
-      let bytes = await ctx.files.read(file);
+      // The id is only a position in this run's selection: a file left by an earlier run (a retry,
+      // a video sent back) is reused only if it came from the same address.
+      const source = new TextEncoder().encode(hit.thumb);
+      const sourceFile = `${file}.source`;
+      const saved = await ctx.files.read(sourceFile);
+      const same = saved !== undefined && Buffer.from(saved).equals(source);
+      let bytes = same ? await ctx.files.read(file) : undefined;
+      const reused = bytes !== undefined;
       if (!bytes) {
         bytes = await deps.commons.download(hit.thumb);
         await ctx.files.write(file, bytes);
       }
-      if (!(await ctx.files.read(smallImagePath(id)))) {
+      if (!reused || !(await ctx.files.read(smallImagePath(id)))) {
         await ctx.files.write(smallImagePath(id), await deps.shrink(bytes));
       }
+      // Last: if the run is cut before this, the next one downloads the picture again.
+      if (!reused) await ctx.files.write(sourceFile, source);
       candidates.push(candidateFromHit(hit, id, file, deps.sizeOf(bytes)));
     }
     ctx.log.info("images ready", { candidates: candidates.length });

@@ -64,6 +64,13 @@ En el video de tecnología, la devolución con nota «no repitas imágenes» igu
 - **Imágenes:** el código no deja que la IA repita una imagen mientras queden candidatas sin usar (Guion y Verificación). Si no alcanzan, se repite lo mínimo (máximo 3 veces). El operador puede repetir desde el escritorio.
 - **Verificación:** al cambiar la narración, las palabras resaltadas que ya no se dicen dejan de resaltarse; la corrección se aplica.
 
+## Tutankamón (2026-11-30)
+
+| # | Error | Causa | Arreglo |
+|---|---|---|---|
+| 1 | Fotos que no coincidían con su descripción ni con la narración (10 de 40) | La etapa de imágenes se cortó y se repitió con otra selección; un archivo ya guardado con el mismo `id` no se volvía a bajar | Junto a cada foto se guarda su dirección (`.source`) y solo se reutiliza si coincide |
+| 2 | Miniatura «DIJO ALGO / DISTINTO»: no se entendía de qué era | Las instrucciones pedían una incógnita y prohibían la etiqueta | Una línea nombra el tema y la otra es la incógnita (`PROMPT_VERSION` 5) |
+
 ## Lo que todavía no se controla
 
 - **Homónimos:** el código compara nombres, no personas (en el ejemplo de la Mona Lisa, un Giovanni Poggi de 1770). Queda como regla para la IA.

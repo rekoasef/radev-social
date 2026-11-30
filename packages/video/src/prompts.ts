@@ -1,6 +1,6 @@
 // Instrucciones (prompts de sistema) de cada oficina con IA. Van versionadas con el código: si
 // cambian, sube `PROMPT_VERSION` (entra en la clave de la caché de los documentos).
-export const PROMPT_VERSION = 4;
+export const PROMPT_VERSION = 5;
 
 /** Oficina de Guion. */
 export const SCRIPT_RULES = `# Guionista de documentales cortos (imágenes reales + gráficos)
@@ -139,7 +139,8 @@ Para un video documental corto de historias reales (voz en off, imágenes de arc
   - **Imagen** (entre las usadas): del caso real, nunca un reemplazo (otro avión, otro objeto o lugar). En este orden: una **cara** que mira; el **objeto o documento** protagonista de cerca; la escena del hecho. Evitá paisajes, edificios genéricos, cielos y fotos de lejos. Alto contraste y un solo protagonista que se entienda del tamaño de una estampilla.
   - **Nunca la cara de un sospechoso, un testigo o alguien que no sea el protagonista confirmado**: con una pregunta o una acusación al lado, lo señala como culpable.
   - **Encuadre**: \`cx\`, \`cy\` sobre el protagonista y \`vw\` entre 0,35 y 0,7: que llene el cuadro, sin cielo, pared ni fondo liso. Tiene que funcionar en vertical y en horizontal.
-  - **Texto**: 2 líneas (3 solo si hace falta) de **hasta 10 caracteres cada una** (menos letras = más grandes), máximo 5 palabras. Una incógnita, una contradicción o una cifra del caso que obligue a mirar («SALTÓ Y / SE ESFUMÓ», «200.000 / PERDIDOS»), nunca una etiqueta descriptiva. No repitas el título.
+  - **Texto**: 2 líneas (3 solo si hace falta) de **hasta 10 caracteres cada una** (menos letras = más grandes), máximo 5 palabras. **Se tiene que entender de qué trata sin leer el título**: una línea es el nombre propio del tema (la persona, el objeto o el lugar que cualquiera reconoce: «TUTANKAMÓN», «MONA LISA») y otra la incógnita, la contradicción o la cifra que obliga a mirar («¿MALDICIÓN?», «SE ESFUMÓ»). La pregunta tiene que ser una que el video conteste. Si el nombre no entra en 10 caracteres, puede llegar a 14. Nunca una frase que sola no diga nada («DIJO ALGO / DISTINTO»).
+    - La imagen muestra eso mismo que nombrás, cuando exista entre las usadas.
   - \`accent\`: la palabra más fuerte, copiada igual que en las líneas (va resaltada). \`kicker\`: etiqueta corta (hasta 18 caracteres: «CASO REAL», el año).`;
 
 /** Oficina de Imágenes, paso 1: las consultas de búsqueda para Commons. */

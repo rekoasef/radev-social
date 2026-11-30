@@ -217,6 +217,18 @@ describe("images office", () => {
     expect(r.documents[0]?.generationRunId).toBe("run-cur");
   });
 
+  it("overwrites the files an earlier run left under the same ids", async () => {
+    const old = new Uint8Array([7]);
+    const { ctx, files } = makeCtx({
+      docs: { dossier: dossier() },
+      answers: [answer(queries), answer(keep)],
+      files: { "images/i01.jpg": old, "images/i01.small.jpg": old },
+    });
+    await createImagesOffice(deps)(ctx);
+    expect(files.get("images/i01.jpg")).toEqual(new Uint8Array([9, 9]));
+    expect(files.get("images/i01.small.jpg")).toEqual(new Uint8Array([1]));
+  });
+
   it("puts the images of the dossier's Wikipedia article first, even if the curator skips them", async () => {
     const asked: string[] = [];
     const caseHits = [0, 1].map((i) => ({
@@ -256,25 +268,15 @@ describe("images office", () => {
   });
 
   it("does not download again what is already on disk (a retry is cheap)", async () => {
-    downloads.length = 0;
-    const existing = Object.fromEntries(
-      Array.from({ length: 30 }, (_, i) => [
-        `images/i${String(i + 1).padStart(2, "0")}.jpg`,
-        jpg,
-      ]).concat(
-        Array.from({ length: 30 }, (_, i) => [
-          `images/i${String(i + 1).padStart(2, "0")}.small.jpg`,
-          jpg,
-        ]),
-      ),
-    );
-    const { ctx } = makeCtx({
+    const { ctx, files } = makeCtx({
       docs: { dossier: dossier() },
-      answers: [answer(queries), answer(keep)],
-      files: existing,
+      answers: [answer(queries), answer(keep), answer(queries), answer(keep)],
     });
     await createImagesOffice(deps)(ctx);
+    downloads.length = 0;
+    await createImagesOffice(deps)(ctx);
     expect(downloads).toHaveLength(0);
+    expect(files.get("images/i01.jpg")).toEqual(new Uint8Array([9, 9]));
   });
 
   it("returns Claude's limit from either AI step", async () => {
