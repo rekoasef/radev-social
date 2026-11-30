@@ -12,6 +12,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { usePhoneFit } from "./placement";
 
 export const FPS = 30;
 export const C = {
@@ -303,8 +304,9 @@ export function Phone({
   transform: string;
   children: ReactNode;
 }) {
+  const phoneFit = usePhoneFit();
   return (
-    <div style={{ position: "absolute", inset: 0, perspective: 2200 }}>
+    <div style={{ position: "absolute", inset: 0, perspective: 2200, ...phoneFit }}>
       <div
         style={{
           position: "absolute",

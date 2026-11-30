@@ -20,6 +20,7 @@ import {
   useT,
   type Word,
 } from "./kit";
+import { type Placement, PlacementProvider, Stage } from "./placement";
 import voice from "./voice-presupuestos.json";
 
 export const DURATION = Math.round(24.2 * FPS);
@@ -413,7 +414,7 @@ function NextMonth() {
               padding: "44px 56px",
               background: "rgba(23,22,32,0.95)",
               border: `2px solid ${C.line}`,
-              transform: `translateX(${(1 - p) * (i % 2 ? 1100 : -1100)}px)`,
+              transform: `translateX(${(1 - p) * (i % 2 ? 1400 : -1400)}px)`,
               fontFamily: TEXT,
             }}
           >
@@ -440,26 +441,34 @@ function NextMonth() {
   );
 }
 
-export function Presupuestos() {
+export function Presupuestos({ placement = "organic" }: { placement?: Placement }) {
   const t = useT();
   const alert = ramp(t, 12.75, 13.0) * (1 - ramp(t, 14.4, 14.9));
   const close = S[6] as Word[];
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       <Background alert={alert} />
-      <Hook />
-      <Form />
-      <Filling />
-      <NextMonth />
-      <Close
-        at={17.25}
-        words={close.slice(
-          1,
-          close.findIndex((w) => w.word === "Probalo"),
-        )}
-        cta={20.18}
-      />
-      <BrandBar from={2.3} to={17.2} />
+      <PlacementProvider value={placement}>
+        <Stage part="body">
+          <Hook />
+          <Form />
+          <Filling />
+          <NextMonth />
+        </Stage>
+        <Stage part="close">
+          <Close
+            at={17.25}
+            words={close.slice(
+              1,
+              close.findIndex((w) => w.word === "Probalo"),
+            )}
+            cta={20.18}
+          />
+        </Stage>
+        <Stage part="body">
+          <BrandBar from={2.3} to={17.2} />
+        </Stage>
+      </PlacementProvider>
       <Audio src={staticFile("voice-presupuestos.mp3")} />
       <Audio
         src={staticFile("bed-presupuestos.wav")}

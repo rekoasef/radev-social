@@ -1,0 +1,14 @@
+Anuncios de Meta (Lumus)
+
+QUE ARCHIVO VA EN CADA UBICACION
+- Reels e historias: aviso-reels.mp4 / presupuestos-reels.mp4 (9:16, sin nada importante donde Meta tapa)
+- Feed de Instagram y Facebook: aviso-feed.mp4 / presupuestos-feed.mp4 (4:5)
+- aviso.mp4 y presupuestos.mp4 son para publicar sin pagar.
+
+ENLACE DE CADA ANUNCIO (copiar entero en "URL del sitio web"; con esto Lumus sabe de que anuncio vino cada registro)
+General:      https://www.gestorlumus.site/?utm_source=meta&utm_medium=pago&utm_campaign=prueba-1&utm_content=general-23s
+Presupuestos: https://www.gestorlumus.site/?utm_source=meta&utm_medium=pago&utm_campaign=prueba-1&utm_content=presupuestos-24s
+
+Donde se mira: panel de admin de Lumus, registros por anuncio ("meta · general-23s").
+Boton sugerido: Registrarte. El texto de cada anuncio es el de aviso.txt / presupuestos.txt,
+cambiando "El link esta en el perfil" por "Toca el boton".

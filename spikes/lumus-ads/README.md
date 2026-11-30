@@ -9,11 +9,16 @@ Videos verticales de 24 s hechos con Remotion: pantallas reales de la app, motio
 
 `src/kit.tsx` tiene las escenas comunes (fondo, subtítulos, celular, cierre); hoy lo usa Presupuestos.
 
+## Anuncios pagos
+
+`src/placement.tsx` acomoda el mismo video para Reels (zonas que Meta tapa) y para el feed 4:5. Los enlaces con UTM están en `publicar/anuncios.txt`: Lumus guarda de qué anuncio vino cada registro. **Sin píxel de Meta**, por decisión del dueño del 2026-11-04 (`src/lib/analytics/attribution.ts` en el repo de Lumus).
+
 ## Rehacer
 
 ```
 pnpm setup                 # tipografías, orbe y música (Python con numpy)
 pnpm render [aviso|presupuestos]            # out/<nombre>.mp4 y publicar/<nombre>-portada.png
+pnpm render aviso-reels                     # para anuncios: -reels (9:16) o -feed (4:5); sin nombre, las seis
 pnpm render aviso --stills 2 9.5            # cuadros sueltos para revisar
 ```
 

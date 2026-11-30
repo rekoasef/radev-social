@@ -1,4 +1,4 @@
-// pnpm render [aviso|presupuestos]  → out/<name>.mp4 and publicar/<name>-portada.png
+// pnpm render [aviso|presupuestos][-reels|-feed]  → out/<name>.mp4 (without a name, the six)
 // pnpm render <name> --stills 2 9.5 → frames at those seconds in out/stills/
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,8 @@ import { openBrowser, renderMedia, renderStill, selectComposition } from "@remot
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [only, flag, ...seconds] = process.argv.slice(2);
-const names = only ? [only] : ["aviso", "presupuestos"];
+const all = ["aviso", "presupuestos"].flatMap((n) => [n, `${n}-reels`, `${n}-feed`]);
+const names = only ? [only] : all;
 const serveUrl = await bundle({
   entryPoint: join(root, "src/entry.tsx"),
   publicDir: join(root, "public"),
@@ -41,12 +42,15 @@ for (const name of names) {
     outputLocation: join(root, `out/${name}.mp4`),
     puppeteerInstance: browser,
   });
-  await renderStill({
-    composition: await pick(`cover-${name}`),
-    serveUrl,
-    output: join(root, `publicar/${name}-portada.png`),
-    puppeteerInstance: browser,
-  });
+  // covers only for the organic ones
+  if (!name.includes("-")) {
+    await renderStill({
+      composition: await pick(`cover-${name}`),
+      serveUrl,
+      output: join(root, `publicar/${name}-portada.png`),
+      puppeteerInstance: browser,
+    });
+  }
   console.log(`${name} listo`);
 }
 await browser.close({ silent: true });

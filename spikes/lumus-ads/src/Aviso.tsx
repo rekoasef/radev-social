@@ -12,6 +12,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { type Placement, PlacementProvider, Stage, usePhoneFit } from "./placement";
 import voice from "./voice.json";
 
 export const FPS = 30;
@@ -371,6 +372,7 @@ function Tap({ x, y, at }: { x: number; y: number; at: number }) {
 
 function PhoneScene() {
   const t = useT();
+  const phoneFit = usePhoneFit();
   const rise = pop(t, 2.3, 16, 90);
   const sheet = ramp(t, 3.2, 3.65);
   const screen =
@@ -391,7 +393,7 @@ function PhoneScene() {
   return (
     <Scene from={2.3} to={6.25}>
       <Headline first={11} last={20} accent={[12, 17]} size={82} top={170} />
-      <div style={{ position: "absolute", inset: 0, perspective: 2200 }}>
+      <div style={{ position: "absolute", inset: 0, perspective: 2200, ...phoneFit }}>
         <div
           style={{
             position: "absolute",
@@ -723,7 +725,7 @@ function Wallets() {
                 boxShadow: usd
                   ? `0 0 ${110 * usd}px rgba(45,212,191,0.5)`
                   : "0 30px 60px rgba(0,0,0,0.55)",
-                transform: `translateX(${side * (1 - p) * 1100}px) rotateY(${side * ((1 - p) * 55 + 4)}deg) scale(${1 + usd * 0.06})`,
+                transform: `translateX(${side * (1 - p) * 1400}px) rotateY(${side * ((1 - p) * 55 + 4)}deg) scale(${1 + usd * 0.06})`,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
@@ -861,52 +863,58 @@ function Close() {
   );
 }
 
-export function Aviso({ music = true }: { music?: boolean }) {
+export function Aviso({ placement = "organic" }: { placement?: Placement }) {
   const t = useT();
   const brand = ramp(t, 2.4, 2.9) * (1 - ramp(t, 14.9, 15.2));
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       <Background />
-      <Hook />
-      <PhoneScene />
-      <Donut />
-      <Budget />
-      <Wallets />
-      <Close />
-      <div
-        style={{
-          position: "absolute",
-          top: 70,
-          width: "100%",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 16,
-          opacity: brand,
-        }}
-      >
-        <Img src={staticFile("lumus-orb.png")} style={{ width: 70, height: 70 }} />
-        <div
-          style={{
-            fontFamily: DISPLAY,
-            fontWeight: 600,
-            fontSize: 36,
-            letterSpacing: "0.18em",
-            color: "#e4dfff",
-          }}
-        >
-          LUMUS
-        </div>
-      </div>
+      <PlacementProvider value={placement}>
+        <Stage part="body">
+          <Hook />
+          <PhoneScene />
+          <Donut />
+          <Budget />
+          <Wallets />
+        </Stage>
+        <Stage part="close">
+          <Close />
+        </Stage>
+        <Stage part="body">
+          <div
+            style={{
+              position: "absolute",
+              top: 70,
+              width: "100%",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 16,
+              opacity: brand,
+            }}
+          >
+            <Img src={staticFile("lumus-orb.png")} style={{ width: 70, height: 70 }} />
+            <div
+              style={{
+                fontFamily: DISPLAY,
+                fontWeight: 600,
+                fontSize: 36,
+                letterSpacing: "0.18em",
+                color: "#e4dfff",
+              }}
+            >
+              LUMUS
+            </div>
+          </div>
+        </Stage>
+      </PlacementProvider>
       <Audio src={staticFile("voice.mp3")} />
-      {music ? (
-        <Audio
-          src={staticFile("bed.wav")}
-          volume={(f) =>
-            f / FPS < 20.8 ? 0.34 : interpolate(f / FPS, [20.8, 21.4], [0.34, 0.7], clamp)
-          }
-        />
-      ) : null}
+      <Audio
+        src={staticFile("bed.wav")}
+        volume={(f) =>
+          f / FPS < 20.8 ? 0.34 : interpolate(f / FPS, [20.8, 21.4], [0.34, 0.7], clamp)
+        }
+      />
     </AbsoluteFill>
   );
 }
