@@ -70,6 +70,9 @@ En el video de tecnología, la devolución con nota «no repitas imágenes» igu
 |---|---|---|---|
 | 1 | Fotos que no coincidían con su descripción ni con la narración (10 de 40) | La etapa de imágenes se cortó y se repitió con otra selección; un archivo ya guardado con el mismo `id` no se volvía a bajar | Junto a cada foto se guarda su dirección (`.source`) y solo se reutiliza si coincide |
 | 2 | Miniatura «DIJO ALGO / DISTINTO»: no se entendía de qué era | Las instrucciones pedían una incógnita y prohibían la etiqueta | Una línea nombra el tema y la otra es la incógnita (`PROMPT_VERSION` 5) |
+| 3 | «Lo que se ve» no seguía a lo que se decía | Las imágenes se buscaban antes de que existiera el guion | Primero el guion y después las imágenes, escena por escena (ADR 0032) |
+| 4 | Se terminaba de ver sin haber aprendido casi nada | «Un dato por escena» y el tema entero en 2 minutos | Una pregunta por video, 2 o 3 ideas encadenadas (`question`, `takeaway`) |
+| 5 | «TUTANKAMÓN» cortado en la miniatura | El tamaño del texto se calculaba con un ancho promedio por letra | Ancho estimado por letra |
 
 ## Lo que todavía no se controla
 

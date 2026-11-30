@@ -33,8 +33,8 @@ export type ReportRow = {
 const OFFICES: { office: string; who: string; stage: WorkingStage; task: string | null }[] = [
   { office: "1 Investigación", who: "Claude", stage: "researching", task: "video.research" },
   { office: "2 Fuentes", who: "Código + Claude", stage: "checking_sources", task: "video.sources" },
-  { office: "3 Imágenes", who: "Claude + Commons", stage: "finding_images", task: "video.images" },
-  { office: "4 Guion", who: "Claude", stage: "scripting", task: "video.script" },
+  { office: "3 Guion", who: "Claude", stage: "scripting", task: "video.script" },
+  { office: "4 Imágenes", who: "Claude + Commons", stage: "finding_images", task: "video.images" },
   { office: "5 Verificación", who: "Claude", stage: "checking_facts", task: "video.review" },
   { office: "6 Locución", who: "ElevenLabs", stage: "voicing", task: null },
   { office: "7 Render", who: "Remotion", stage: "rendering", task: null },

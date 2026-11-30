@@ -461,14 +461,14 @@ Alcance, tareas y criterio de aceptación: `docs/RADEV-STUDIO-REVISION.md` §7. 
 - **Formato documental**: imágenes de archivo de Wikimedia Commons con licencia libre, zoom lento, gráficos animados, subtítulos karaoke y voz de ElevenLabs (ADR 0027). Cada video dura 1,5–2,5 min y sale en **dos formatos**: Short (9:16) y normal (16:9).
 - **Oficinas**: una línea de montaje fija. Cada oficina es una cola de pg-boss del `video-worker` que lee el documento vigente de la anterior y guarda el suyo en `video_documents`, validado con Zod (regla 4):
   ```
-  Investigación → Fuentes → Imágenes → Guion → Verificación de hechos → [operador: guion]
+  Investigación → Fuentes → Guion → Imágenes → Verificación de hechos → [operador: guion]
     → Locución → Render → Publicación → [operador: video] → Descarga (ZIP)
   ```
 - **Etapas**: máquina de estados en `packages/core/src/videos`; solo `transitionVideo` escribe la etapa (regla 2). Pausa y falla van como condición aparte, no como etapas.
 - **Dónde corre**: en la notebook (`video-worker` + web local + Postgres local). El servidor no hace video. El backup es el paquete que el operador descarga y sube a Drive.
 - **IA**:
   - `video.research` usa WebSearch y WebFetch, la misma excepción que `ideas.research` (ADR 0005).
-  - `video.script` y `video.review` reciben las imágenes como visión (ADR 0024).
+  - `video.images` y `video.review` reciben las imágenes como visión (ADR 0024).
   - Todo número que se ve o se dice tiene que estar en el dossier (regla 9, controlado en código).
   - Corre un solo `claude -p` a la vez dentro del `video-worker`.
 - **Render**: Remotion renderiza el video entero (sin clips por escena) con un Chrome propio, en las dos medidas. Lo usa solo el `video-worker`; la web nunca renderiza (regla 5).
@@ -503,8 +503,9 @@ Alcance, tareas y criterio de aceptación: `docs/RADEV-STUDIO-REVISION.md` §7. 
 | Oficina | Esfuerzo | Turnos | Tiempo máx. | Intentos internos |
 |---|---|---|---|---|
 | Investigación | low | 40 (WebSearch + WebFetch) | 15 min | 2 (un dossier con datos de prueba se pide de nuevo) |
-| Imágenes (consultas y curaduría) | low | 2 | 5 min | 1 cada paso |
-| Guion | low | 3 | 10 min | 3 (con los errores de `checkScript`; las imágenes solo en el primero) |
+| Guion | low | 3 | 10 min | 4 (con los errores de `checkDraft`) |
+| Imágenes (curaduría por texto) | low | 2 | 5 min | 1 |
+| Imágenes (elegir mirando) | low | 3 | 10 min | 3 (con los errores de `checkScript`; las imágenes en todos) |
 | Verificación de hechos | medium | 5 | 8 min | 1 |
 
 Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claude-code` pasa como `--effort`. Medido en V0-8: con `low` un guion tarda 28–88 s; sin él, ~181 s.
@@ -512,13 +513,13 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 **Las oficinas de T7:**
 - **Investigación:** `RESEARCH_RULES` (pasa a `packages/video/prompts.ts`) + `task.json` con el tema y para qué es (video de 1,5–2,5 min, 20–30 hechos). El resultado pasa por `dossierSchema` y `checkDossier`.
 - **Fuentes:** solo código. Baja cada URL del dossier (20 s de tiempo máximo, User-Agent genérico), saca el texto y mide cuánto del `excerpt` está en la página (grupos de 5 palabras) y si están los números. Deja `sources`: por hecho, `textual`, `casi`, `no está` o `sin página`. **En V1 es informativo:** el operador lo ve en su escritorio. Después de 5 videos se decide si los hechos no verificados dejan de pasar al guion. Las funciones puras van en `packages/video/sources.ts`.
-- **Imágenes:**
-  1. La IA propone las consultas.
-  2. `buildPool` arma el conjunto.
-  3. La IA elige (`curatedHits`).
-  4. Se baja cada imagen a `media/videos/<id>/images/iNN.jpg`, con una copia de 640 px (`.small.jpg`, ffmpeg) para que la IA las mire sin gastar de más.
-  5. Queda el documento `images` con `{ candidates }`.
-- **Guion:** el dossier compacto, las candidatas (texto e imágenes chicas) y, si hubo un rechazo, la nota del operador (`rejection_note`) con el guion anterior. Pasa por `scriptSchema` y `checkScript`, con hasta 3 intentos. Las palabras de `highlight` se normalizan. Queda el documento `script` y se pone el `title` del video.
+- **Guion (ADR 0032):** recibe solo el dossier compacto y, si hubo un rechazo, la nota del operador con el guion anterior. Declara la pregunta que contesta (`question`), lo que se aprende (`takeaway`) y, en cada escena, qué se tiene que ver (`shot`). Pasa por `draftSchema` y `checkDraft`, con hasta 4 intentos. Las palabras de `highlight` se normalizan. Queda el documento `draft` y se pone el `title` del video.
+- **Imágenes (ADR 0032):**
+  1. `buildScenePools` busca en Commons lo que pide cada escena, más las imágenes de los artículos de Wikipedia del caso.
+  2. La IA elige por texto qué bajar (`curatedHits`).
+  3. Se baja cada imagen a `media/videos/<id>/images/iNN.jpg`, con una copia de 640 px (`.small.jpg`, ffmpeg) y su dirección (`.source`). Una imagen que ya está en la hoja conserva su `id`.
+  4. La IA, mirando las imágenes, pone una en cada escena con su encuadre (`assignmentSchema`); el código arma el guion (`applyAssignment`) y lo controla con `checkScript`.
+  5. Quedan los documentos `images` (`{ candidates }`) y `script`.
 - **Formas de contar (ADR 0030):** el guion declara `form` (`cronologia`, `misterio`, `contraste`, `despues`) y cada escena su `beat`. La oficina usa `videos.form`; sin ella, una devolución conserva la forma del guion rechazado (sin forma = `cronologia`) y un guion nuevo no repite las de los 2 últimos videos con guion (`recentScriptForms`). Los controles están en `packages/video/src/forms.ts`; los que dependen de la elección o de los carteles `nombre` corren solo en Guion, para que la Verificación pueda sacar un cartel engañoso.
 - **«Tu aporte» (ADR 0031):** el operador lo escribe en el escritorio del guion y viaja con la devolución (`videos.contribution`). El guion lo pone en 1 o 2 escenas con `beat: "aporte"` (ni la primera ni la última, en primera persona, sin datos fuera del dossier), que no cuentan en las proporciones de la forma. La Verificación las recibe marcadas como opinión y una corrección que les saque la primera persona se descarta. El código dibuja el cartel «Opinión» en el video y en el cuadro (arriba a la izquierda en 9:16, abajo a la izquierda en 16:9).
 - **Verificación de hechos:** `reviewSchema` y `applyFixes`. Deja el documento `review` (lo aplicado y lo rechazado) y una versión nueva de `script` si algo cambió.

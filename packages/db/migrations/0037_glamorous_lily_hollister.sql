@@ -1,0 +1,6 @@
+ALTER TABLE "usage_events" DROP CONSTRAINT "usage_events_office_valid";--> statement-breakpoint
+ALTER TABLE "video_documents" DROP CONSTRAINT "video_documents_kind_valid";--> statement-breakpoint
+ALTER TABLE "videos" DROP CONSTRAINT "videos_stage_valid";--> statement-breakpoint
+ALTER TABLE "usage_events" ADD CONSTRAINT "usage_events_office_valid" CHECK ("usage_events"."office" in ('researching', 'checking_sources', 'scripting', 'finding_images', 'checking_facts', 'voicing', 'rendering', 'packaging'));--> statement-breakpoint
+ALTER TABLE "video_documents" ADD CONSTRAINT "video_documents_kind_valid" CHECK ("video_documents"."kind" in ('dossier', 'sources', 'draft', 'images', 'script', 'review', 'voice', 'render', 'package'));--> statement-breakpoint
+ALTER TABLE "videos" ADD CONSTRAINT "videos_stage_valid" CHECK ("videos"."stage" in ('researching', 'checking_sources', 'scripting', 'finding_images', 'checking_facts', 'script_review', 'voicing', 'rendering', 'packaging', 'in_review', 'approved', 'archived'));

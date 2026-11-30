@@ -22,6 +22,18 @@ const goodScript = () => {
   });
   return s;
 };
+/** The same story before its images (ADR 0032). */
+const goodDraft = (from: Script = goodScript()) => ({
+  title: from.title,
+  form: from.form ?? "cronologia",
+  question: "¿Cómo salió el cuadro del museo?",
+  takeaway: "Salió porque nadie controlaba a quien trabajaba adentro.",
+  facts: from.facts,
+  scenes: from.scenes.map((scene) => {
+    const { image: _, from: __, to: ___, exact: ____, caption: _____, whole: ______, ...t } = scene;
+    return { ...t, shot: { what: "El Louvre", queries: [`Louvre ${scene.image}`] } };
+  }),
+});
 const jpg = new Uint8Array([1, 2, 3]);
 const smallFiles = () =>
   Object.fromEntries(candidates().map((c) => [`images/${c.id}.small.jpg`, jpg]));
@@ -183,9 +195,12 @@ describe("images office", () => {
   const downloads: string[] = [];
   const deps = {
     commons: {
-      searchFiles: async () => hits,
+      // Each scene's search finds its own handful, so together they cover the whole list.
+      searchFiles: async (q: string) => {
+        const start = (((Number(q.match(/\d+/)?.[0]) || 1) - 1) * 5) % 33;
+        return hits.slice(start, start + 8);
+      },
       searchCategoryFiles: async () => [],
-      fileByTitle: async () => null,
       articleFiles: async () => [],
       download: async (url: string) => {
         downloads.push(url);
@@ -195,33 +210,59 @@ describe("images office", () => {
     shrink: async () => new Uint8Array([1]),
     sizeOf: () => ({ width: 1280, height: 853 }),
   };
-  const queries = { queries: Array.from({ length: 10 }, (_, i) => `consulta ${i}`) };
   const keep = { keep: Array.from({ length: 30 }, (_, i) => i) };
-
-  it("searches, curates, downloads with a small copy and leaves the candidates", async () => {
-    downloads.length = 0;
-    const { ctx, files, asked } = makeCtx({
-      docs: { dossier: dossier() },
-      answers: [answer(queries), answer(keep, "run-cur")],
-    });
-    const r = await createImagesOffice(deps)(ctx);
+  /** The same pictures the fixture's script puts on each scene, renamed to the sheet's ids. */
+  const assignment = () => ({
+    scenes: goodScript().scenes.map((scene, i) => ({
+      scene: i + 1,
+      image: `i${String(i + 1).padStart(2, "0")}`,
+      from: scene.from,
+      to: scene.to,
+      exact: true,
+    })),
+  });
+  const withDraft = () => ({ dossier: dossier(), draft: goodDraft() });
+  const answers = () => [answer(keep, "run-cur"), answer(assignment(), "run-img")];
+  const found = (r: Awaited<ReturnType<ReturnType<typeof createImagesOffice>>>) => {
     if (r.kind !== "done") throw new Error("debía terminar");
     const doc = r.documents[0]?.data as {
-      candidates: { id: string; file: string; width: number }[];
+      candidates: { id: string; file: string; width: number; page: string }[];
     };
+    return { doc, script: r.documents[1]?.data as Script, documents: r.documents };
+  };
+
+  it("searches what each scene shows, downloads, and leaves the sheet and the script", async () => {
+    downloads.length = 0;
+    const { ctx, files, asked } = makeCtx({ docs: withDraft(), answers: answers() });
+    const { doc, script: written, documents } = found(await createImagesOffice(deps)(ctx));
     expect(doc.candidates).toHaveLength(30);
     expect(doc.candidates[0]).toMatchObject({ id: "i01", file: "images/i01.jpg", width: 1280 });
     expect(files.has("images/i01.jpg") && files.has("images/i01.small.jpg")).toBe(true);
     expect(downloads).toHaveLength(30);
-    expect(asked.map((a) => a.task)).toEqual(["video.images", "video.images"]);
-    expect(r.documents[0]?.generationRunId).toBe("run-cur");
+    expect(documents.map((d) => d.kind)).toEqual(["images", "script"]);
+    expect(written.scenes[0]).toMatchObject({ image: "i01", shot: { what: "El Louvre" } });
+    expect(asked[0]?.files["escenas.json"]).toContain("results");
+    expect(asked[1]?.images).toHaveLength(30);
+  });
+
+  it("asks again, showing the pictures, when the choice does not pass the checks", async () => {
+    const bad = assignment();
+    bad.scenes[0]!.image = "i99";
+    const { ctx, asked, rejected } = makeCtx({
+      docs: withDraft(),
+      answers: [answer(keep), answer(bad, "run-bad"), answer(assignment())],
+    });
+    await expect(createImagesOffice(deps)(ctx)).resolves.toMatchObject({ kind: "done" });
+    expect(rejected).toEqual([{ runId: "run-bad", problems: expect.any(Array) }]);
+    expect(asked[2]?.prompt).toContain("i99");
+    expect(asked[2]?.images).toHaveLength(30);
   });
 
   it("overwrites the files an earlier run left under the same ids", async () => {
     const old = new Uint8Array([7]);
     const { ctx, files } = makeCtx({
-      docs: { dossier: dossier() },
-      answers: [answer(queries), answer(keep)],
+      docs: withDraft(),
+      answers: answers(),
       files: { "images/i01.jpg": old, "images/i01.small.jpg": old },
     });
     await createImagesOffice(deps)(ctx);
@@ -229,8 +270,46 @@ describe("images office", () => {
     expect(files.get("images/i01.small.jpg")).toEqual(new Uint8Array([1]));
   });
 
+  it("does not download again what is already on disk (a retry is cheap)", async () => {
+    const { ctx } = makeCtx({ docs: withDraft(), answers: [...answers(), ...answers()] });
+    await createImagesOffice(deps)(ctx);
+    downloads.length = 0;
+    await createImagesOffice(deps)(ctx);
+    expect(downloads).toHaveLength(0);
+  });
+
+  it("keeps the ids of the pictures already on the sheet, and the ones not chosen again", async () => {
+    const mine = {
+      id: "i07",
+      title: "La que sumé yo",
+      description: "d",
+      date: "1911",
+      author: "a",
+      license: "Public domain",
+      page: "https://commons/mia",
+      file: "images/i07.jpg",
+      width: 900,
+      height: 600,
+    };
+    const kept = { ...mine, id: "i03", page: "https://commons/p0", file: "images/i03.jpg" };
+    const shifted = assignment();
+    shifted.scenes.forEach((a2, i) => {
+      a2.image = i === 0 ? "i03" : `i${String(i + 8).padStart(2, "0")}`;
+    });
+    const { ctx } = makeCtx({
+      docs: { ...withDraft(), images: { candidates: [kept, mine] } },
+      answers: [answer(keep), answer(shifted)],
+    });
+    const { doc } = found(await createImagesOffice(deps)(ctx));
+    expect(doc.candidates.find((c) => c.page === "https://commons/p0")?.id).toBe("i03");
+    // The new ones take ids above the highest one on the sheet.
+    const fresh = doc.candidates.filter((c) => !["i03", "i07"].includes(c.id));
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(Math.min(...fresh.map((c) => Number(c.id.slice(1))))).toBe(8);
+    expect(doc.candidates.at(-1)).toMatchObject({ id: "i07", page: "https://commons/mia" });
+  });
+
   it("puts the images of the dossier's Wikipedia article first, even if the curator skips them", async () => {
-    const asked: string[] = [];
     const caseHits = [0, 1].map((i) => ({
       ...hits[0]!,
       title: `Retrato robot ${i}`,
@@ -240,75 +319,55 @@ describe("images office", () => {
     }));
     const withArticle = {
       ...deps,
-      commons: {
-        ...deps.commons,
-        articleFiles: async (url: string) => {
-          asked.push(url);
-          return caseHits;
-        },
-      },
+      commons: { ...deps.commons, articleFiles: async () => caseHits },
     };
     const d = dossier();
-    for (const fact of d.facts) fact.url = "https://en.wikipedia.org/wiki/Caso";
+    d.facts[0] = { ...d.facts[0]!, url: "https://en.wikipedia.org/wiki/Caso" };
     const { ctx } = makeCtx({
-      docs: { dossier: d },
-      // the curator keeps only search results (the pool puts the article's first: n 0 and 1)
-      answers: [answer(queries), answer({ keep: Array.from({ length: 30 }, (_, i) => i + 2) })],
+      docs: { dossier: d, draft: goodDraft() },
+      answers: answers(),
     });
-    const r = await createImagesOffice(withArticle)(ctx);
-    if (r.kind !== "done") throw new Error("debía terminar");
-    const doc = r.documents[0]?.data as { candidates: { title: string; article?: string }[] };
-    expect(asked).toEqual(["https://en.wikipedia.org/wiki/Caso"]);
-    expect(doc.candidates.slice(0, 2).map((c) => c.title)).toEqual([
-      "Retrato robot 0",
-      "Retrato robot 1",
+    const { doc } = found(await createImagesOffice(withArticle)(ctx));
+    expect(doc.candidates.slice(0, 2).map((c) => c.page)).toEqual([
+      "https://commons/case0",
+      "https://commons/case1",
     ]);
-    expect(doc.candidates[0]?.article).toBe("https://en.wikipedia.org/wiki/Caso");
-    expect(doc.candidates).toHaveLength(32);
-  });
-
-  it("does not download again what is already on disk (a retry is cheap)", async () => {
-    const { ctx, files } = makeCtx({
-      docs: { dossier: dossier() },
-      answers: [answer(queries), answer(keep), answer(queries), answer(keep)],
-    });
-    await createImagesOffice(deps)(ctx);
-    downloads.length = 0;
-    await createImagesOffice(deps)(ctx);
-    expect(downloads).toHaveLength(0);
-    expect(files.get("images/i01.jpg")).toEqual(new Uint8Array([9, 9]));
   });
 
   it("returns Claude's limit from either AI step", async () => {
     const limit = failure({ kind: "rate_limited", message: "l", retryAfterMs: null });
-    const { ctx } = makeCtx({ docs: { dossier: dossier() }, answers: [answer(queries), limit] });
-    expect(await createImagesOffice(deps)(ctx)).toEqual({
-      kind: "rate_limited",
-      retryAfterMs: null,
-    });
+    for (const list of [[limit], [answer(keep), limit]]) {
+      const { ctx } = makeCtx({ docs: withDraft(), answers: list });
+      await expect(createImagesOffice(deps)(ctx)).resolves.toEqual({
+        kind: "rate_limited",
+        retryAfterMs: null,
+      });
+    }
   });
 });
 
 describe("script office", () => {
-  it("leaves a valid script and sets the title, looking at the images", async () => {
-    const { ctx, asked } = makeCtx({ docs, answers: [answer(goodScript())], files: smallFiles() });
+  it("leaves a draft and sets the title, without any image", async () => {
+    const { ctx, asked } = makeCtx({
+      docs: { dossier: dossier() },
+      answers: [answer(goodDraft())],
+    });
     const r = await script(ctx);
     expect(r).toMatchObject({
       kind: "done",
       title: goodScript().title,
-      documents: [{ kind: "script" }],
+      documents: [{ kind: "draft" }],
     });
-    expect(asked[0]?.images?.length).toBe(candidates().length);
+    expect(asked[0]?.images).toBeUndefined();
     expect(asked[0]?.effort).toBe("low");
   });
 
-  it("asks for a fix with the errors, without sending the images again", async () => {
-    const bad = goodScript();
+  it("asks for a fix with the errors", async () => {
+    const bad = goodDraft();
     bad.scenes[3]!.narration += " Eran 7777 personas.";
     const { ctx, asked, rejected, progressed } = makeCtx({
       docs,
-      answers: [answer(bad), answer(goodScript(), "run-2")],
-      files: smallFiles(),
+      answers: [answer(bad), answer(goodDraft(), "run-2")],
     });
     const r = await script(ctx);
     // The studio sees the second try and why; the history keeps the problems of the first run.
@@ -322,12 +381,11 @@ describe("script office", () => {
   });
 
   it("fails after 4 bad scripts", async () => {
-    const bad = goodScript();
+    const bad = goodDraft();
     bad.scenes[3]!.narration += " Eran 7777 personas.";
     const { ctx } = makeCtx({
       docs,
       answers: [answer(bad), answer(bad), answer(bad), answer(bad)],
-      files: smallFiles(),
     });
     await expect(script(ctx)).rejects.toThrow(/4 intentos/);
   });
@@ -337,8 +395,7 @@ describe("script office", () => {
     const { ctx, asked } = makeCtx({
       video: v,
       docs,
-      answers: [answer(goodScript())],
-      files: smallFiles(),
+      answers: [answer(goodDraft())],
     });
     await script(ctx);
     expect(asked[0]?.prompt).toContain("la escena 3 usa la foto equivocada");
@@ -349,13 +406,7 @@ describe("script office", () => {
     const { ctx, asked } = makeCtx({
       docs,
       recentForms: ["cronologia"],
-      answers: [
-        answer(goodScript()),
-        answer(goodScript()),
-        answer(goodScript()),
-        answer(goodScript()),
-      ],
-      files: smallFiles(),
+      answers: [answer(goodDraft()), answer(goodDraft()), answer(goodDraft()), answer(goodDraft())],
     });
     await expect(script(ctx)).rejects.toThrow(/ya se usó en los últimos videos/);
     expect(asked[0]?.prompt).toContain("entre: `misterio`, `contraste`, `despues`.");
@@ -366,8 +417,7 @@ describe("script office", () => {
       video: video({ form: "cronologia" }),
       docs,
       recentForms: ["cronologia"],
-      answers: [answer(goodScript())],
-      files: smallFiles(),
+      answers: [answer(goodDraft())],
     });
     await expect(script(ctx)).resolves.toMatchObject({ kind: "done" });
     expect(asked[0]?.prompt).toContain("La forma de contar de este video es `cronologia`.");
@@ -378,15 +428,14 @@ describe("script office", () => {
       video: video({ rejectionNote: "acortá el final" }),
       docs: { ...docs, script: structuredClone(scriptFixture) },
       recentForms: ["cronologia"],
-      answers: [answer(goodScript())],
-      files: smallFiles(),
+      answers: [answer(goodDraft())],
     });
     await expect(script(ctx)).resolves.toMatchObject({ kind: "done" });
     expect(asked[0]?.prompt).toContain("La forma de contar de este video es `cronologia`.");
   });
 
   it("without a rejection it sends no previous script", async () => {
-    const { ctx, asked } = makeCtx({ docs, answers: [answer(goodScript())], files: smallFiles() });
+    const { ctx, asked } = makeCtx({ docs, answers: [answer(goodDraft())] });
     await script(ctx);
     expect(asked[0]?.files["anterior.json"]).toBeUndefined();
   });
@@ -406,8 +455,7 @@ describe("script office: «tu aporte»", () => {
     const { ctx, asked } = makeCtx({
       video: told,
       docs,
-      answers: [answer(opinion())],
-      files: smallFiles(),
+      answers: [answer(goodDraft(opinion()))],
     });
     await expect(script(ctx)).resolves.toMatchObject({ kind: "done" });
     expect(asked[0]?.prompt).toContain("«nadie miraba nada»");
@@ -417,8 +465,7 @@ describe("script office: «tu aporte»", () => {
     const { ctx, asked } = makeCtx({
       video: told,
       docs,
-      answers: [answer(goodScript()), answer(opinion(), "run-2")],
-      files: smallFiles(),
+      answers: [answer(goodDraft()), answer(goodDraft(opinion()), "run-2")],
     });
     await expect(script(ctx)).resolves.toMatchObject({ kind: "done" });
     expect(asked[1]?.prompt).toContain("el aporte del operador va en 1 o 2 escenas");
@@ -429,8 +476,7 @@ describe("script office: «tu aporte»", () => {
     const { ctx, asked } = makeCtx({
       video: video({ rejectionNote: "Sacá mi aporte." }),
       docs: { ...docs, script: opinion() },
-      answers: [answer(goodScript())],
-      files: smallFiles(),
+      answers: [answer(goodDraft())],
     });
     await expect(script(ctx)).resolves.toMatchObject({ kind: "done" });
     expect(asked[0]?.prompt).toContain("sacó su aporte");

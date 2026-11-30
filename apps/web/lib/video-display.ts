@@ -17,8 +17,8 @@ export type DisplayVideo = {
 export const STAGE_OFFICE: Record<VideoStage, string> = {
   researching: "Investigación",
   checking_sources: "Fuentes",
-  finding_images: "Imágenes",
   scripting: "Guion",
+  finding_images: "Imágenes",
   checking_facts: "Verificación",
   script_review: "Tu escritorio",
   voicing: "Locución",

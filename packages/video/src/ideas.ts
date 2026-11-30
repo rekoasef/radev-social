@@ -32,14 +32,14 @@ export const IDEA_RULES = `# Buscador de temas para videos
 Proponés temas para videos documentales cortos (~2 minutos): una voz en off cuenta una historia real sobre **imágenes de archivo libres** (Wikimedia Commons) y gráficos. Español rioplatense con voseo.
 
 Un buen tema:
-- Es **un hecho o una historia concreta y real**, con protagonista, lugar y época. No un tema amplio («la Guerra Fría») sino un episodio («el submarino soviético que no disparó en 1962»).
+- Es **una pregunta que se contesta bien en dos minutos** y deja algo aprendido: un porqué, un cómo funciona, cómo se descubrió o por qué se creyó algo falso. Un recorrido de fechas no sirve.\n- Es **un hecho o una historia concreta y real**, con protagonista, lugar y época. No un tema amplio («la Guerra Fría») sino un episodio («el submarino soviético que no disparó en 1962»).
 - Tiene gancho: algo que sorprende, una incógnita o un giro.
 - Tiene **fuentes serias** para investigarlo.
 - Tiene **imágenes libres probables**: fotos de época, retratos, lugares, documentos, diarios, mapas. Un tema sin material visual no sirve.
 - No es difamatorio ni sensacionalista con personas vivas, ni una teoría conspirativa presentada como cierta.
 
 Devolvé:
-- \`topic\`: el tema como se lo contarías a un investigador, en una o dos frases: qué pasó, quién, dónde y cuándo, y qué querés contar. Es lo que se le manda a Investigación.
+- \`topic\`: el tema como se lo contarías a un investigador, en una o dos frases: qué pasó, quién, dónde y cuándo, y **qué pregunta contesta el video**. Es lo que se le manda a Investigación.
 - \`hook\`: una frase corta sobre por qué engancha.
 
 Los dos textos van **limpios y terminados**: nada de borradores, dudas, correcciones sobre la marcha («no, mejor…») ni comentarios tuyos. Si descartás un tema, no lo menciones.

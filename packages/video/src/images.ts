@@ -58,14 +58,9 @@ export const creditLine = (c: ImageCandidate) =>
 import { z } from "zod";
 import type { CommonsHit } from "./commons";
 
-/** Las consultas de búsqueda (de 1 a 3 palabras; ver IMAGE_QUERY_RULES). */
-export const imageQueriesSchema = z.object({
-  queries: z.array(z.string().min(3).max(60)).min(10).max(34),
-});
-
 /** Los números (`n`) de los resultados que elige la curaduría. */
 export const imageCurationSchema = z.object({
-  keep: z.array(z.number().int().min(0)).min(24).max(46),
+  keep: z.array(z.number().int().min(0)).min(8).max(46),
 });
 
 /** Lo que la IA curadora ve de cada resultado: barato, solo texto. */

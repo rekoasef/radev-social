@@ -18,9 +18,9 @@ type Transition = {
 /** Where each working stage leads when its office finishes. */
 export const OFFICE_NEXT = {
   researching: "checking_sources",
-  checking_sources: "finding_images",
-  finding_images: "scripting",
-  scripting: "checking_facts",
+  checking_sources: "scripting",
+  scripting: "finding_images",
+  finding_images: "checking_facts",
   checking_facts: "script_review",
   voicing: "rendering",
   rendering: "packaging",
@@ -32,7 +32,7 @@ export const VIDEO_TRANSITIONS = {
   officeDone: { from: WORKING_STAGES, to: null, label: "terminar la oficina" },
   /** First desk: the script is good, the voice can be paid for (rule: no voice without it). */
   approveScript: { from: ["script_review"], to: "voicing", label: "aprobar el guion" },
-  /** Back to the Script office with the operator's note; the dossier and images stay. */
+  /** Back to the Script office with the operator's note; the dossier stays, images are matched again. */
   rejectScript: {
     from: ["script_review"],
     to: "scripting",
@@ -79,8 +79,8 @@ export const VIDEO_TRANSITIONS = {
     from: [
       "researching",
       "checking_sources",
-      "finding_images",
       "scripting",
+      "finding_images",
       "checking_facts",
       "script_review",
       "voicing",

@@ -8,8 +8,8 @@
 export const VIDEO_STAGES = [
   "researching",
   "checking_sources",
-  "finding_images",
   "scripting",
+  "finding_images",
   "checking_facts",
   "script_review",
   "voicing",
@@ -25,8 +25,8 @@ export type VideoStage = (typeof VIDEO_STAGES)[number];
 export const WORKING_STAGES = [
   "researching",
   "checking_sources",
-  "finding_images",
   "scripting",
+  "finding_images",
   "checking_facts",
   "voicing",
   "rendering",
@@ -57,6 +57,7 @@ export const VIDEO_FORMAT_FOLDERS = { "9x16": "short", "16x9": "normal" } as con
 export const VIDEO_DOCUMENT_KINDS = [
   "dossier",
   "sources",
+  "draft",
   "images",
   "script",
   "review",
@@ -74,8 +75,9 @@ export type DocumentOrigin = (typeof DOCUMENT_ORIGINS)[number];
 export const OFFICE_DOCUMENT = {
   researching: "dossier",
   checking_sources: "sources",
+  // The script before its images; Images completes it into `script` (ADR 0032).
+  scripting: "draft",
   finding_images: "images",
-  scripting: "script",
   checking_facts: "review",
   voicing: "voice",
   rendering: "render",

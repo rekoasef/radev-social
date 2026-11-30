@@ -37,8 +37,8 @@ function wide(): Layout {
     boxes: {
       researching: row(0),
       checking_sources: row(1),
-      finding_images: row(2),
-      scripting: row(3),
+      scripting: row(2),
+      finding_images: row(3),
       checking_facts: row(4),
       lobby: { x: 8, y: 284, w: 220, h: 188 },
       desk: { x: 286, y: 284, w: 764, h: 188 },
@@ -70,8 +70,8 @@ function narrow(): Layout {
     boxes: {
       researching: left(8, 176),
       checking_sources: rightHalf(8, 176),
-      finding_images: left(216, 176),
-      scripting: rightHalf(216, 176),
+      scripting: left(216, 176),
+      finding_images: rightHalf(216, 176),
       checking_facts: full(424, 150),
       desk: full(606, 180),
       voicing: left(818, 150),

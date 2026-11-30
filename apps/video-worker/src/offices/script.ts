@@ -1,15 +1,12 @@
-import type { TaskImage } from "@radev/ai";
 import { VIDEO_FORMS, type VideoForm } from "@radev/core";
 import {
-  aiScriptSchema,
-  checkScript,
+  checkDraft,
   compactDossier,
+  type Draft,
   dossierSchema,
-  dropNameCards,
-  imagesDocSchema,
+  draftSchema,
   SCRIPT_RULES,
   type Script,
-  smallImagePath,
   sourcesSchema,
   tidyScript,
   usableDossier,
@@ -17,49 +14,24 @@ import {
 import { failedAi, type Office, OfficeFailure } from "../office";
 import { readDocument } from "./util";
 
-// Oficina 4, Guion: la IA mira las imágenes y escribe el guion solo con el dossier. El código lo
-// controla (números del dossier, palabras de enganche, variedad…) y le pide hasta 4 veces que
-// corrija. Después de un rechazo del operador recibe su nota y el guion anterior.
+// Oficina 3, Guion (ADR 0032): la IA escribe solo con el dossier y dice qué se tiene que ver en cada
+// escena; las imágenes las busca después la oficina de Imágenes. El código controla el texto (números
+// del dossier, palabras de enganche, forma…) y le pide hasta 4 veces que corrija. Después de un
+// rechazo del operador recibe su nota y el guion anterior.
 
 const MAX_ATTEMPTS = 4;
 
 export const script: Office = async (ctx) => {
   const dossier = await readDocument(ctx, "dossier", dossierSchema);
-  const { candidates } = await readDocument(ctx, "images", imagesDocSchema);
   // Without the facts their own page does not back (Fuentes, stage 4).
   const sources = sourcesSchema.safeParse(await ctx.document("sources"));
   const usable = usableDossier(dossier, sources.success ? sources.data : null);
   if (usable.dropped.length)
     ctx.log.info("facts left out: not on their page", { ids: usable.dropped });
   const { text, json } = compactDossier(usable.dossier, { excerpts: true });
-  const brief = JSON.stringify(
-    candidates.map((c) => ({
-      id: c.id,
-      title: c.title,
-      description: c.description,
-      date: c.date,
-      author: c.author,
-      license: c.license,
-      size: `${c.width}x${c.height}`,
-      ...(c.article ? { delCaso: true } : {}),
-    })),
-  );
-  const images: TaskImage[] = [];
-  for (const c of candidates) {
-    const data = await ctx.files.read(smallImagePath(c.id));
-    if (data) {
-      images.push({
-        id: c.id,
-        note: `${c.title} (${c.date || "s/f"}), ${c.width}x${c.height}`,
-        mime: "image/jpeg",
-        data,
-      });
-    }
-  }
-
   // After a rejection: the operator's note and the script he rejected.
   const rejected = ctx.video.rejectionNote
-    ? ((await ctx.document("script")) as Script | null)
+    ? (((await ctx.document("script")) ?? (await ctx.document("draft"))) as Script | null)
     : null;
   const rejection = ctx.video.rejectionNote && rejected ? ctx.video.rejectionNote : null;
 
@@ -79,7 +51,7 @@ export const script: Office = async (ctx) => {
       : "";
   const orders = `${formOrder}${opinionOrder}`;
 
-  let previous: Script | undefined = rejection ? (rejected ?? undefined) : undefined;
+  let previous: Draft | Script | undefined = rejection ? (rejected ?? undefined) : undefined;
   let problems: string[] = [];
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const first = attempt === 1;
@@ -87,7 +59,7 @@ export const script: Office = async (ctx) => {
     const answer = await ctx.ai.run(ctx.video, {
       task: "video.script",
       prompt: first
-        ? `Escribí el guion del video con \`dossier.json\`, \`candidatas.json\` y las imágenes. Devolvé el objeto que pide el schema. ${orders}${
+        ? `Escribí el guion del video con \`dossier.json\`. Devolvé el objeto que pide el schema. ${orders}${
             rejection
               ? ` El operador rechazó el guion anterior (\`anterior.json\`) y pidió esto: «${rejection}». Reescribilo resolviendo eso y manteniendo lo que estaba bien.`
               : ""
@@ -96,12 +68,9 @@ export const script: Office = async (ctx) => {
       files: {
         "CLAUDE.md": SCRIPT_RULES,
         "dossier.json": json,
-        "candidatas.json": brief,
         ...(previous ? { "anterior.json": JSON.stringify(previous) } : {}),
       },
-      // the images go only the first time: the corrections are text
-      ...(first ? { images } : {}),
-      schema: aiScriptSchema,
+      schema: draftSchema,
       effort: "low",
       maxTurns: 3,
       timeoutMs: 10 * 60_000,
@@ -113,19 +82,17 @@ export const script: Office = async (ctx) => {
       }
       return failedAi(answer.error, "El guion");
     }
-    const draft = tidyScript(answer.data);
-    problems = checkScript(draft, candidates, text, {
+    const draft: Draft = tidyScript<Draft>(answer.data);
+    problems = checkDraft(draft, text, {
       form: request,
       contribution: Boolean(contribution),
     });
     if (problems.length === 0) {
-      const { script: clean, dropped } = dropNameCards(draft, candidates);
-      if (dropped.length) ctx.log.warn("name cards the image does not back", { dropped });
       return {
         kind: "done",
-        title: clean.title,
+        title: draft.title,
         documents: [
-          { kind: "script", data: clean, origin: "office", generationRunId: answer.runId },
+          { kind: "draft", data: draft, origin: "office", generationRunId: answer.runId },
         ],
       };
     }

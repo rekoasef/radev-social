@@ -79,6 +79,19 @@ export const viewSchema = z
   .strict();
 export type View = z.infer<typeof viewSchema>;
 
+/** What a scene has to show, written before any image is searched (ADR 0032). */
+export const shotSchema = z
+  .object({
+    what: short(120).describe("Qué se tiene que ver mientras se dice esta escena."),
+    queries: z
+      .array(z.string().min(3).max(60))
+      .min(1)
+      .max(3)
+      .describe("Búsquedas para Wikimedia Commons, de 1 a 3 palabras cada una."),
+  })
+  .strict();
+export type Shot = z.infer<typeof shotSchema>;
+
 export const scriptSceneSchema = z
   .object({
     narration: z.string().min(10).max(260),
@@ -113,36 +126,49 @@ export const scriptSceneSchema = z
     tail: z.number().min(0).max(3).optional(),
     // Optional so that scripts written before the forms still parse (ADR 0030).
     beat: z.enum(VIDEO_BEATS).optional().describe("El papel de la escena en la forma de contar."),
+    // Optional so that scripts written before ADR 0032 still parse.
+    shot: shotSchema.optional(),
   })
   .strict();
 export type ScriptScene = z.infer<typeof scriptSceneSchema>;
+
+const factsSchema = z
+  .array(z.object({ claim: short(200), source: short(200) }).strict())
+  .max(40)
+  .describe("Cada dato o cifra de la narración y el `id` del dossier de donde sale (F1, F2…).");
 
 export const scriptSchema = z
   .object({
     title: short(80),
     form: z.enum(VIDEO_FORMS).optional().describe("La forma de contar del video."),
+    // Optional so that scripts written before ADR 0032 still parse.
+    question: short(160).optional(),
+    takeaway: short(220).optional(),
     scenes: z.array(scriptSceneSchema).min(10).max(26),
-    facts: z
-      .array(z.object({ claim: short(200), source: short(200) }).strict())
-      .max(40)
-      .describe("Cada dato o cifra de la narración y el `id` del dossier de donde sale (F1, F2…)."),
+    facts: factsSchema,
   })
   .strict();
 export type Script = z.infer<typeof scriptSchema>;
 
-/** What the Script office asks the AI for: the same script, declaring `exact` in every scene. */
-export const aiScriptSchema = scriptSchema.extend({
-  form: z.enum(VIDEO_FORMS).describe("La forma de contar del video."),
-  scenes: z
-    .array(
-      scriptSceneSchema.extend({
-        exact: z.boolean().describe("Ver la regla de imágenes."),
-        beat: z.enum(VIDEO_BEATS).describe("El papel de la escena en la forma de contar."),
-      }),
-    )
-    .min(10)
-    .max(26),
-});
+const draftSceneSchema = scriptSceneSchema
+  .omit({ image: true, from: true, to: true, exact: true, caption: true, whole: true })
+  .extend({
+    shot: shotSchema,
+    beat: z.enum(VIDEO_BEATS).describe("El papel de la escena en la forma de contar."),
+  });
+
+/** What the Script office asks the AI for: the script without images (document `draft`). */
+export const draftSchema = z
+  .object({
+    title: short(80),
+    form: z.enum(VIDEO_FORMS).describe("La forma de contar del video."),
+    question: short(160).describe("La ÚNICA pregunta que este video contesta."),
+    takeaway: short(220).describe("En una frase: qué sabe quien lo mira que antes no sabía."),
+    scenes: z.array(draftSceneSchema).min(10).max(26),
+    facts: factsSchema,
+  })
+  .strict();
+export type Draft = z.infer<typeof draftSchema>;
 
 export type CheckOptions = {
   /**
@@ -157,6 +183,8 @@ export type CheckOptions = {
    * carries it; false: it carries none. Absent: whatever the script already has.
    */
   contribution?: boolean;
+  /** The draft has no images yet: only what is said and drawn on screen is checked. */
+  images?: "pending";
 };
 
 // «creo» with its accent rules out «creó»; «mí» rules out «mi hermano».
@@ -188,6 +216,48 @@ function checkContribution(g: Script, expected: boolean | undefined): string[] {
   return errors;
 }
 
+/** The framing of a scene against the one before, and the caption of a stand-in image. */
+function checkView(scenes: ScriptScene[], i: number): string[] {
+  const errors: string[] = [];
+  const s = scenes[i];
+  if (!s) return errors;
+  const at = `scenes.${i}`;
+  const prev = scenes[i - 1];
+  if (prev && prev.image === s.image) {
+    const far =
+      Math.abs(prev.to.cx - s.from.cx) + Math.abs(prev.to.cy - s.from.cy) > 0.3 ||
+      Math.abs(prev.to.vw - s.from.vw) > 0.3;
+    if (!far)
+      errors.push(
+        `${at}.from › misma imagen que la escena anterior con el mismo encuadre: cambiá de imagen o de zona`,
+      );
+  }
+  if (
+    Math.abs(s.from.cx - s.to.cx) + Math.abs(s.from.cy - s.to.cy) + Math.abs(s.from.vw - s.to.vw) <
+    0.08
+  ) {
+    errors.push(`${at} › from y to casi iguales: tiene que haber un zoom o paneo`);
+  }
+  if (s.exact === false && !s.caption) {
+    errors.push(
+      `${at}.caption › la imagen no es exactamente lo que se nombra: el pie tiene que decir qué es`,
+    );
+  }
+  return errors;
+}
+
+const NO_VIEW = { cx: 0.5, cy: 0.5, vw: 1 };
+
+/** The checks of a draft: everything that does not depend on the images. */
+export function checkDraft(
+  draft: Draft,
+  dossierText: string,
+  options: Omit<CheckOptions, "images"> = {},
+): string[] {
+  const scenes = draft.scenes.map((s) => ({ ...s, image: "i00", from: NO_VIEW, to: NO_VIEW }));
+  return checkScript({ ...draft, scenes }, [], dossierText, { ...options, images: "pending" });
+}
+
 /** Errores de sentido del guion (vacío = bien). */
 export function checkScript(
   g: Script,
@@ -199,6 +269,7 @@ export function checkScript(
     ...checkForm(g, options.form),
     ...checkContribution(g, options.contribution),
   ];
+  const withImages = options.images !== "pending";
   const ids = new Set(candidates.map((c) => c.id));
   const used = new Map<string, number>();
   const dossierNums = new Set(numbersIn(dossierText));
@@ -220,30 +291,10 @@ export function checkScript(
   }
   g.scenes.forEach((s, i) => {
     const at = `scenes.${i}`;
-    if (!ids.has(s.image)) errors.push(`${at}.image › "${s.image}" no es una imagen candidata`);
-    used.set(s.image, (used.get(s.image) ?? 0) + 1);
-    const prev = g.scenes[i - 1];
-    if (prev && prev.image === s.image) {
-      const far =
-        Math.abs(prev.to.cx - s.from.cx) + Math.abs(prev.to.cy - s.from.cy) > 0.3 ||
-        Math.abs(prev.to.vw - s.from.vw) > 0.3;
-      if (!far)
-        errors.push(
-          `${at}.from › misma imagen que la escena anterior con el mismo encuadre: cambiá de imagen o de zona`,
-        );
-    }
-    if (
-      Math.abs(s.from.cx - s.to.cx) +
-        Math.abs(s.from.cy - s.to.cy) +
-        Math.abs(s.from.vw - s.to.vw) <
-      0.08
-    ) {
-      errors.push(`${at} › from y to casi iguales: tiene que haber un zoom o paneo`);
-    }
-    if (s.exact === false && !s.caption) {
-      errors.push(
-        `${at}.caption › la imagen no es exactamente lo que se nombra: el pie tiene que decir qué es`,
-      );
+    if (withImages) {
+      if (!ids.has(s.image)) errors.push(`${at}.image › "${s.image}" no es una imagen candidata`);
+      used.set(s.image, (used.get(s.image) ?? 0) + 1);
+      errors.push(...checkView(g.scenes, i));
     }
     const words = narrationWords(s.narration);
     const cue = (c: Cue | undefined, path: string) => {
@@ -305,7 +356,7 @@ export function checkScript(
       );
     }
   }
-  if (used.size < 6)
+  if (withImages && used.size < 6)
     errors.push(
       `scenes › solo ${used.size} imágenes distintas; usá al menos 6 para que no se haga monótono`,
     );
@@ -335,7 +386,9 @@ export function dropUnspokenHighlights(scene: { narration: string; highlight?: s
  * `highlight` son palabras sueltas: la IA a veces manda frases. Se parten en palabras (de más de 2
  * letras, sin repetir, máximo 4). No modifica el guion que recibe.
  */
-export function normalizeHighlights(script: Script): Script {
+export function normalizeHighlights<T extends { scenes: { highlight?: string[] }[] }>(
+  script: T,
+): T {
   return {
     ...script,
     scenes: script.scenes.map((s) =>
@@ -356,10 +409,13 @@ export function normalizeHighlights(script: Script): Script {
  * etiqueta de una cifra que repite la unidad («200.000 dólares · dólares exigidos») pierde la palabra
  * repetida. No modifica el guion que recibe.
  */
-export function tidyScript(script: Script): Script {
+export function tidyScript<T extends { scenes: { highlight?: string[]; graphics: Graphic[] }[] }>(
+  script: T,
+): T {
+  const normalized = normalizeHighlights(script);
   return {
-    ...normalizeHighlights(script),
-    scenes: normalizeHighlights(script).scenes.map((s) => ({
+    ...normalized,
+    scenes: normalized.scenes.map((s) => ({
       ...s,
       graphics: s.graphics.map((g) => {
         if (g.kind !== "cifra" || !g.unit) return g;

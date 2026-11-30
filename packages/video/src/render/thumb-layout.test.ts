@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thumbImageBox, thumbTextSize } from "./thumb-layout";
+import { lineWidth, thumbImageBox, thumbTextSize } from "./thumb-layout";
 
 describe("thumbImageBox", () => {
   it("keeps a landscape photo in the top part of the vertical thumbnail", () => {
@@ -22,7 +22,13 @@ describe("thumbTextSize", () => {
     const short = thumbTextSize({ format: "9x16", lines: ["EL ROBO"], width: 960 });
     const long = thumbTextSize({ format: "9x16", lines: ["EL ROBO", "DESAPARECIDO"], width: 960 });
     expect(long).toBeLessThan(short);
-    expect(long * 0.61 * 12).toBeLessThanOrEqual(960);
+    expect(long * lineWidth("DESAPARECIDO")).toBeLessThanOrEqual(960);
+  });
+
+  it("gives wide letters more room than narrow ones", () => {
+    const size = (line: string) => thumbTextSize({ format: "16x9", lines: [line], width: 1168 });
+    expect(size("TUTANKAMÓN")).toBeLessThan(size("ILLIMITILI"));
+    expect(size("TUTANKAMÓN") * lineWidth("TUTANKAMÓN")).toBeLessThanOrEqual(1168);
   });
 
   it("is capped so three lines fit in the horizontal one", () => {

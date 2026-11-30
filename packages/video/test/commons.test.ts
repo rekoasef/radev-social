@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addHit,
-  buildPool,
+  buildScenePools,
   CATEGORY_QUERIES,
   COMMONS_USER_AGENT,
   CommonsError,
@@ -15,7 +15,7 @@ import {
   dossierArticles,
   imageCurationSchema,
   imageId,
-  imageQueriesSchema,
+  PER_SCENE,
   parseHit,
   rankHits,
   stripHtml,
@@ -234,7 +234,7 @@ describe("createCommonsClient", () => {
   });
 });
 
-describe("buildPool", () => {
+describe("buildScenePools", () => {
   const fake = () => {
     const log: string[] = [];
     return {
@@ -248,44 +248,39 @@ describe("buildPool", () => {
           log.push(`cats:${q}`);
           return [hit(`https://c/cat-${q}`, 13)];
         },
-        async fileByTitle(t: string) {
-          log.push(`pin:${t}`);
-          return t === "missing.jpg" ? null : hit(`https://c/pin-${t}`, 100);
-        },
         async articleFiles() {
           return [];
         },
       },
     };
   };
-  const queries = Array.from({ length: 12 }, (_, i) => `q${i}`);
 
-  it("searches categories only for the first 10 queries (the central fact)", async () => {
+  it("says which results came from each scene's searches", async () => {
+    const { client: c } = fake();
+    const { pool, byScene } = await buildScenePools(c, { sceneQueries: [["tomb"], ["cairo"]] });
+    const pages = (scene: number) => byScene[scene]?.map((n) => pool[n]?.page);
+    expect(pages(0)).toContain("https://c/tomb");
+    expect(pages(0)).not.toContain("https://c/cairo");
+    expect(pages(1)).toContain("https://c/cairo");
+    expect(new Set(pool.map((h) => h.page)).size).toBe(pool.length);
+  });
+
+  it("searches categories for the first query of the first scenes, and each query once", async () => {
     const { client: c, log } = fake();
-    await buildPool(c, { queries });
+    const sceneQueries = Array.from({ length: 12 }, (_, i) => [`q${i}`, "same"]);
+    await buildScenePools(c, { sceneQueries });
     expect(log.filter((l) => l.startsWith("cats:"))).toHaveLength(CATEGORY_QUERIES);
-    expect(log).not.toContain("cats:q10");
+    expect(log.filter((l) => l === "files:same")).toHaveLength(1);
   });
 
-  it("puts what several queries found on top, and the pinned images first of all", async () => {
+  it("keeps only the best results of each scene", async () => {
     const { client: c } = fake();
-    const pool = await buildPool(c, {
-      queries: queries.slice(0, 3),
-      pins: ["boy.jpg", "missing.jpg"],
-    });
-    expect(pool[0]?.page).toBe("https://c/pin-boy.jpg");
-    expect(pool[1]?.page).toBe("https://c/shared");
-    expect(pool.some((h) => h.page.includes("missing"))).toBe(false);
-  });
-
-  it("reports its progress in Spanish", async () => {
-    const { client: c } = fake();
-    const messages: string[] = [];
-    await buildPool(c, { queries: ["q0"], pins: ["missing.jpg"] }, (m) => messages.push(m));
-    expect(messages).toEqual([
-      "«q0»: 2 nuevas + 1 de categorías",
-      "fijada «missing.jpg»: no existe o no sirve (licencia o tamaño)",
-    ]);
+    const many = Array.from({ length: 20 }, (_, i) => hit(`https://c/n${i}`, i));
+    const { byScene } = await buildScenePools(
+      { ...c, searchFiles: async () => many },
+      { sceneQueries: [["x"]] },
+    );
+    expect(byScene[0]).toHaveLength(PER_SCENE);
   });
 });
 
@@ -308,10 +303,6 @@ describe("curation", () => {
   });
 
   it("validates what the AI returns", () => {
-    expect(imageQueriesSchema.safeParse({ queries: Array(10).fill("Mona Lisa") }).success).toBe(
-      true,
-    );
-    expect(imageQueriesSchema.safeParse({ queries: ["x"] }).success).toBe(false);
     expect(
       imageCurationSchema.safeParse({ keep: Array.from({ length: 30 }, (_, i) => i) }).success,
     ).toBe(true);
@@ -389,17 +380,16 @@ describe("the case's Wikipedia article (stage 3)", () => {
 
   it("puts the article's images first in the pool, and goes on if it cannot read it", async () => {
     const fromArticle = { ...hit("case", 200), article: "a" };
-    const pool = await buildPool(
+    const { pool } = await buildScenePools(
       {
         searchFiles: async () => [hit("search", 20)],
         searchCategoryFiles: async () => [],
-        fileByTitle: async () => null,
-        articleFiles: async (url) => {
+        articleFiles: async (url: string) => {
           if (url === "broken") throw new Error("429");
           return [fromArticle];
         },
       },
-      { queries: ["x"], articles: ["broken", "a"] },
+      { sceneQueries: [["x"]], articles: ["broken", "a"] },
     );
     expect(pool.map((h) => h.page)).toEqual(["case", "search"]);
   });

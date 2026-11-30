@@ -177,7 +177,9 @@ async function scriptDesk(db: Database, worker: VideoWorker, video: Video) {
   const out = await transitionVideo(db, video.id, "rejectScript", { note });
   if (!out.ok) fail(out.reason);
   await worker.queue({ videoId: video.id, stage: "scripting", limitAttempt: 0 }, 0);
-  say("Guion rechazado → vuelve a Guion con tu nota (sin repetir investigación ni imágenes).");
+  say(
+    "Guion rechazado → vuelve a Guion con tu nota (sin repetir la investigación; las imágenes se vuelven a elegir).",
+  );
 }
 
 /** Copies the package to `<out>/<slug>/short|normal/` (the same folder the spike left). */

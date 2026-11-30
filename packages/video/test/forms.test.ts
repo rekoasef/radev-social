@@ -1,6 +1,6 @@
 import type { VideoBeat, VideoForm } from "@radev/core";
 import { describe, expect, it } from "vitest";
-import { aiScriptSchema, checkForm, checkScript, compactDossier, type FormedScript } from "../src";
+import { checkForm, checkScript, compactDossier, draftSchema, type FormedScript } from "../src";
 import { monaCandidates, monaDossier, monaScript } from "./fixtures";
 
 /** A script as the checks see it: the roles in order, with `cards` carrying a name card. */
@@ -116,7 +116,7 @@ describe("which form", () => {
     expect(checkScript(old, monaCandidates(), dossierText, { form: {} }).join()).toContain(
       "falta la forma",
     );
-    expect(aiScriptSchema.safeParse(old).success).toBe(false);
+    expect(draftSchema.safeParse(old).success).toBe(false);
   });
 });
 

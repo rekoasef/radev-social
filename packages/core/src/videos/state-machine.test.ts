@@ -48,8 +48,8 @@ describe("video state machine: the assembly line", () => {
     expect(path).toEqual([
       "researching",
       "checking_sources",
-      "finding_images",
       "scripting",
+      "finding_images",
       "checking_facts",
       "script_review",
     ]);

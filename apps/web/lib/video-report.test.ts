@@ -23,8 +23,8 @@ describe("videoReport", () => {
   });
 
   it("adds up every run of an office, failed ones included", () => {
-    expect(rows[3]).toMatchObject({
-      office: "4 Guion",
+    expect(rows[2]).toMatchObject({
+      office: "3 Guion",
       spent: "≈ USD 0,50",
       ms: 120_000,
       notes: "2 corridas · 1 con error",
@@ -33,7 +33,7 @@ describe("videoReport", () => {
 
   it("shows the voice in credits and leaves unmeasured times empty", () => {
     expect(rows[5]).toMatchObject({ spent: "1.917 créditos", ms: 12_000 });
-    expect(rows[2]).toMatchObject({ spent: "—", ms: null, notes: "34 candidatas" });
+    expect(rows[3]).toMatchObject({ spent: "—", ms: null, notes: "34 candidatas" });
   });
 
   it("totals the API-equivalent cost, time and voice", () => {
@@ -51,7 +51,7 @@ describe("videoReport", () => {
       usage: [],
       notes: {},
     });
-    expect(old.rows[3]?.spent).toBe("—");
+    expect(old.rows[2]?.spent).toBe("—");
     expect(old.total.spent).toBe("—");
   });
 });

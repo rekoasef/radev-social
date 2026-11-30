@@ -334,51 +334,63 @@ export const CATEGORY_QUERIES = 10;
 
 export type PoolProgress = (message: string) => void;
 
+/** Cuántos resultados de cada escena mira la curaduría. */
+export const PER_SCENE = 8;
+
 /**
- * El conjunto de resultados para curar: primero las imágenes de los artículos de Wikipedia del caso,
- * después cada consulta suma archivos (y, las primeras 10, también los
- * de sus categorías), las imágenes fijadas entran con bonus 100. Devuelve los 240 mejores.
+ * Los resultados buscados escena por escena (ADR 0032): primero las imágenes de los artículos del
+ * caso y después las búsquedas de cada escena. `byScene` dice qué números del conjunto salieron de
+ * las búsquedas de cada una (las `PER_SCENE` mejores).
  */
-export async function buildPool(
-  client: Pick<
-    CommonsClient,
-    "searchFiles" | "searchCategoryFiles" | "fileByTitle" | "articleFiles"
-  >,
-  input: {
-    queries: readonly string[];
-    pins?: readonly string[];
-    /** Wikipedia articles of the case: their images go first. */
-    articles?: readonly string[];
-  },
+export async function buildScenePools(
+  client: Pick<CommonsClient, "searchFiles" | "searchCategoryFiles" | "articleFiles">,
+  input: { sceneQueries: readonly (readonly string[])[]; articles?: readonly string[] },
   progress: PoolProgress = () => {},
-): Promise<CommonsHit[]> {
+): Promise<{ pool: CommonsHit[]; byScene: number[][] }> {
   const hits = new Map<string, CommonsHit>();
   for (const url of input.articles ?? []) {
-    let found = 0;
     try {
-      for (const hit of await client.articleFiles(url)) if (addHit(hits, hit)) found++;
+      for (const hit of await client.articleFiles(url)) addHit(hits, hit);
     } catch (error) {
-      // Without the article the office still has the searches.
       progress(`artículo ${url}: no se pudo leer (${String(error).slice(0, 80)})`);
-      continue;
     }
-    progress(`artículo ${url}: ${found} imágenes libres`);
   }
-  for (const [n, q] of input.queries.entries()) {
-    let found = 0;
-    for (const hit of await client.searchFiles(q)) if (addHit(hits, hit)) found++;
-    let fromCats = 0;
-    if (n < CATEGORY_QUERIES) {
-      for (const hit of await client.searchCategoryFiles(q)) if (addHit(hits, hit)) fromCats++;
+  const fromArticles = [...hits.keys()];
+
+  const searched = new Map<string, string[]>();
+  const search = async (q: string, categories: boolean) => {
+    const done = searched.get(q);
+    if (done) return done;
+    const found = await client.searchFiles(q);
+    if (categories) found.push(...(await client.searchCategoryFiles(q)));
+    for (const hit of found) addHit(hits, hit);
+    const pages = [...new Set(found.map((h) => h.page))];
+    searched.set(q, pages);
+    progress(`«${q}»: ${pages.length} resultados`);
+    return pages;
+  };
+
+  const scenePages: string[][] = [];
+  for (const [i, queries] of input.sceneQueries.entries()) {
+    const pages = new Set<string>();
+    for (const [n, q] of queries.entries()) {
+      for (const page of await search(q, n === 0 && i < CATEGORY_QUERIES)) pages.add(page);
     }
-    progress(`«${q}»: ${found} nuevas${fromCats ? ` + ${fromCats} de categorías` : ""}`);
+    const score = (page: string) => hits.get(page)?.score ?? 0;
+    scenePages.push(
+      [...pages]
+        .filter((p) => hits.has(p))
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, PER_SCENE),
+    );
   }
-  for (const title of input.pins ?? []) {
-    const hit = await client.fileByTitle(title);
-    if (hit) addHit(hits, hit);
-    progress(`fijada «${title}»: ${hit ? "ok" : "no existe o no sirve (licencia o tamaño)"}`);
-  }
-  return rankHits(hits.values());
+
+  const order = [...new Set([...fromArticles, ...scenePages.flat()])];
+  const index = new Map(order.map((page, n) => [page, n]));
+  return {
+    pool: order.flatMap((page) => hits.get(page) ?? []),
+    byScene: scenePages.map((pages) => pages.map((p) => index.get(p) as number)),
+  };
 }
 
 /** Una candidata a partir de un resultado: el id lo da el orden y el archivo, la oficina. */

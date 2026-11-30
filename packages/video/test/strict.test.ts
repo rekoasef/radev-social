@@ -1,7 +1,7 @@
 // The controls added after the first real video (docs/VIDEO-CALIDAD.md).
 import { describe, expect, it } from "vitest";
 import {
-  aiScriptSchema,
+  assignmentSchema,
   checkPublication,
   checkScript,
   compactDossier,
@@ -26,7 +26,16 @@ describe("exact: an image that is not the thing narrated", () => {
   });
 
   it("is required from the AI, but not from scripts already stored", () => {
-    expect(aiScriptSchema.safeParse(monaScript()).success).toBe(false);
+    const scenes = monaScript().scenes.map((s, i) => ({
+      scene: i + 1,
+      image: s.image,
+      from: s.from,
+      to: s.to,
+    }));
+    expect(assignmentSchema.safeParse({ scenes }).success).toBe(false);
+    expect(
+      assignmentSchema.safeParse({ scenes: scenes.map((s) => ({ ...s, exact: true })) }).success,
+    ).toBe(true);
     expect(checkScript(monaScript(), candidates, dossierText)).toEqual([]);
   });
 

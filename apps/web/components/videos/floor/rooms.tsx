@@ -22,8 +22,8 @@ export type Door = ["top" | "bottom" | "left" | "right", number];
 export const OFFICE_NAME: Record<WorkingStage, { n: number; name: string }> = {
   researching: { n: 1, name: "Investigación" },
   checking_sources: { n: 2, name: "Fuentes" },
-  finding_images: { n: 3, name: "Imágenes" },
-  scripting: { n: 4, name: "Guion" },
+  scripting: { n: 3, name: "Guion" },
+  finding_images: { n: 4, name: "Imágenes" },
   checking_facts: { n: 5, name: "Verificación" },
   voicing: { n: 6, name: "Locución" },
   rendering: { n: 7, name: "Render" },
