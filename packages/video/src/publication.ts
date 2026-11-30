@@ -34,6 +34,14 @@ export const publicationSchema = z
   .strict();
 export type Publication = z.infer<typeof publicationSchema>;
 
+/** What the AI proposes for a long video: everything but the chapters, which are the script's. */
+export const longPublicationSchema = publicationSchema.omit({ chapters: true });
+
+/** The chapters of a long video's description: the script's own, where each one starts (ADR 0034). */
+export function scriptChapters(script: Script): Publication["chapters"] {
+  return (script.chapters ?? []).map((c) => ({ scene: c.start + 1, title: c.title.slice(0, 40) }));
+}
+
 export const FPS = 30;
 
 /** Segundo en que empieza cada escena: voz (cuadros) más la cola de cada una. */

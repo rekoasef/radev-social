@@ -80,7 +80,7 @@ export async function loadDelivery(video: Video) {
     formats: render.data.formats.map((f) => ({
       format: f.format,
       src: `${base}/${f.file}`,
-      poster: `${base}/${pack.data.thumbnails[f.format]}`,
+      poster: `${base}/${pack.data.thumbnails[f.format] ?? pack.data.thumbnails["16x9"]}`,
       width: f.width,
       height: f.height,
       bytes: f.bytes,

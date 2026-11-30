@@ -41,6 +41,8 @@ export type Shot = {
   opinion?: boolean;
   /** Cola después de la voz, en segundos. */
   tail?: number;
+  /** La primera escena de un capítulo de un video largo lleva su cartel (ADR 0034). */
+  chapter?: { n: number; title: string };
 };
 export type PhotoVideoProps = { voices: SceneVoice[]; shots: Shot[]; format?: PhotoFormat };
 
@@ -207,8 +209,77 @@ function PhotoScene({
         t={frame / fps}
         graphicTime={() => frame / fps}
       />
+      {shot.chapter && <ChapterCard chapter={shot.chapter} t={frame / fps} format={format} />}
       {voice.audio ? <Audio src={staticFile(voice.audio)} /> : null}
     </AbsoluteFill>
+  );
+}
+
+/** When the chapter card shows, in seconds of its first scene. */
+export const CHAPTER_CARD = { from: 0.3, until: 3.8, fade: 0.4 } as const;
+
+/**
+ * The chapter's card (ADR 0034): number and title, top right in 16:9, where no graphic goes (they
+ * take the left column). Over the first seconds of the chapter, without adding time.
+ */
+export function ChapterCard({
+  chapter,
+  t,
+  format,
+}: {
+  chapter: { n: number; title: string };
+  t: number;
+  format: PhotoFormat;
+}) {
+  const { from, until, fade } = CHAPTER_CARD;
+  const k = interpolate(t, [from, from + fade, until - fade, until], [0, 1, 1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  if (k <= 0) return null;
+  const wide = format === "16x9";
+  return (
+    <div
+      style={{
+        position: "absolute",
+        right: wide ? 80 : 70,
+        top: wide ? 190 : 420,
+        ...(wide ? { maxWidth: 640 } : { left: 70 }),
+        opacity: k,
+        transform: `translateX(${(1 - k) * 40}px)`,
+        background: "rgba(16,13,10,0.82)",
+        borderRight: "10px solid #E3B04B",
+        borderRadius: 18,
+        padding: wide ? "22px 32px" : "26px 36px",
+        textAlign: "right",
+        fontFamily: "'Inter Tight Variable', sans-serif",
+        boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
+      }}
+    >
+      <div
+        style={{
+          color: "#E3B04B",
+          fontSize: wide ? 26 : 32,
+          fontWeight: 800,
+          letterSpacing: "0.14em",
+          textTransform: "uppercase",
+        }}
+      >
+        Capítulo {chapter.n}
+      </div>
+      <div
+        style={{
+          color: "#F1E8D4",
+          fontSize: wide ? 52 : 64,
+          fontWeight: 800,
+          lineHeight: 1.05,
+          marginTop: 6,
+          textWrap: "balance",
+        }}
+      >
+        {chapter.title}
+      </div>
+    </div>
   );
 }
 

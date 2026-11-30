@@ -66,7 +66,10 @@ export function VideoDesk({
               {(
                 [
                   ["Normal · con capítulos", delivery.descriptions.normal],
-                  ["Short · #Shorts", delivery.descriptions.short],
+                  // A long video has no Short (ADR 0034).
+                  ...(delivery.descriptions.short
+                    ? [["Short · #Shorts", delivery.descriptions.short] as const]
+                    : []),
                 ] as const
               ).map(([label, text]) => (
                 <article key={label} className="rounded-md border border-bezel bg-panel">

@@ -5,11 +5,15 @@ import {
   buildShortDescription,
   checkPublication,
   dossierSchema,
+  frameFormatsFor,
   imagesDocSchema,
+  longPublicationSchema,
   type PackageDoc,
   PUBLICATION_RULES,
+  type Publication,
   publicationSchema,
   sceneStarts,
+  scriptChapters,
   scriptSchema,
   smallImagePath,
   thumbnailProps,
@@ -63,16 +67,19 @@ export const createPackageOffice =
       })),
     };
 
+    // A long video (ADR 0034): the chapters are the script's, only 16:9.
+    const long = script.chapters !== undefined;
+    const formats = frameFormatsFor(script);
     let problems: string[] = [];
     let previous: unknown;
-    let publication: ReturnType<typeof publicationSchema.parse> | undefined;
+    let publication: Publication | undefined;
     let runId: string | undefined;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !publication; attempt++) {
       const answer = await ctx.ai.run(ctx.video, {
         task: "video.package",
         prompt:
           attempt === 1
-            ? "Preparás la publicación con `guion.json`, `dossier.json` y las imágenes. Devolvé el objeto que pide el schema."
+            ? `Preparás la publicación con \`guion.json\`, \`dossier.json\` y las imágenes. Devolvé el objeto que pide el schema.${long ? " Es un video largo (5 a 8 minutos), solo horizontal: los capítulos los pone el código con los del guion, y la miniatura es solo horizontal." : ""}`
             : `Lo anterior (\`anterior.json\`) tiene errores; devolvé todo corregido:\n${problems.map((p) => `- ${p}`).join("\n")}`,
         files: {
           "CLAUDE.md": PUBLICATION_RULES,
@@ -81,7 +88,7 @@ export const createPackageOffice =
           ...(previous ? { "anterior.json": JSON.stringify(previous) } : {}),
         },
         ...(attempt === 1 ? { images } : {}),
-        schema: publicationSchema,
+        schema: long ? longPublicationSchema : publicationSchema,
         effort: "low",
         maxTurns: 4,
         timeoutMs: 6 * 60_000,
@@ -94,9 +101,14 @@ export const createPackageOffice =
         return failedAi(answer.error, "La publicación");
       }
       previous = answer.data;
-      problems = checkPublication(answer.data, script, starts);
+      const data: Partial<Publication> & Omit<Publication, "chapters"> = answer.data;
+      const proposed: Publication = {
+        ...data,
+        chapters: long ? scriptChapters(script) : (data.chapters ?? []),
+      };
+      problems = checkPublication(proposed, script, starts);
       if (problems.length === 0) {
-        publication = answer.data;
+        publication = proposed;
         runId = answer.runId;
       }
     }
@@ -113,16 +125,18 @@ export const createPackageOffice =
       ownVoice: voice.model === "own",
     };
     const normal = buildDescription(input);
-    const short = buildShortDescription(input);
+    const short = long ? undefined : buildShortDescription(input);
     const credits = buildCredits(script, candidates);
     await ctx.files.write("package/descripcion.txt", new TextEncoder().encode(normal));
-    await ctx.files.write("package/descripcion-short.txt", new TextEncoder().encode(short));
+    if (short) {
+      await ctx.files.write("package/descripcion-short.txt", new TextEncoder().encode(short));
+    }
     await ctx.files.write("package/creditos.txt", new TextEncoder().encode(credits));
 
     const thumb = candidates.find((c) => c.id === publication.thumbnail.image);
     if (!thumb) throw new OfficeFailure("La miniatura usa una imagen que no existe.", false);
     await deps.renderer.renderStills(
-      (["9x16", "16x9"] as const).map((format) => ({
+      formats.map((format) => ({
         props: thumbnailProps(publication, thumb, format === "16x9" ? "16x9" : "9x16"),
         publicDir: ctx.mediaDir,
         outFile: `${ctx.mediaDir}/package/miniatura-${format}.png`,
@@ -134,7 +148,10 @@ export const createPackageOffice =
       descriptionNormal: normal,
       descriptionShort: short,
       credits,
-      thumbnails: { "9x16": "package/miniatura-9x16.png", "16x9": "package/miniatura-16x9.png" },
+      thumbnails: {
+        ...(long ? {} : { "9x16": "package/miniatura-9x16.png" }),
+        "16x9": "package/miniatura-16x9.png",
+      },
     };
     return {
       kind: "done",

@@ -115,11 +115,12 @@ export const VIDEO_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 15 * 60,
   },
+  // A long video (ADR 0034): up to 8 minutes in 16:9, ~18 minutes.
   [VIDEO_JOBS.render]: {
     retryLimit: 1,
     retryDelay: 60,
     retryBackoff: true,
-    expireInSeconds: 40 * 60,
+    expireInSeconds: 90 * 60,
   },
   [VIDEO_JOBS.package]: {
     retryLimit: 1,

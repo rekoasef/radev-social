@@ -14,10 +14,13 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import candidatesFixture from "../../../../packages/video/test/fixtures/mona-candidates.json";
 import dossierFixture from "../../../../packages/video/test/fixtures/mona-dossier.json";
+import publicationFixture from "../../../../packages/video/test/fixtures/mona-publication.json";
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
 import { OfficeFailure } from "../office";
 import { answer, failure, makeCtx, video } from "./harness";
 import { createImagesOffice } from "./images";
+import { createPackageOffice } from "./package";
+import { createRenderOffice } from "./render";
 import { research } from "./research";
 import { createReviewOffice } from "./review";
 import { script } from "./script";
@@ -605,5 +608,119 @@ describe("voice office, long video", () => {
       documents: [{ data: { voiceId: "own", characters: 0 } }],
     });
     expect(all.files.has("voice/c2/full.wav")).toBe(true);
+  });
+});
+
+describe("render and package offices, long video", () => {
+  const longScript = (): Script => {
+    const s = structuredClone(scriptFixture) as Script;
+    const scenes = [...s.scenes.slice(0, 16), ...s.scenes.slice(-1)].map(
+      ({ beat: _, ...scene }) => scene,
+    );
+    return {
+      title: s.title,
+      chapters: outline().chapters.map((c, i) => ({
+        title: c.title,
+        question: c.question,
+        start: i * 17,
+      })),
+      scenes: [...scenes, ...structuredClone(scenes), ...structuredClone(scenes)],
+      facts: s.facts,
+    };
+  };
+  const voice = {
+    fingerprint: "f",
+    voiceId: "v",
+    model: "m",
+    speed: null,
+    characters: 1,
+    fps: 30,
+    totalFrames: 51 * 90,
+    full: "voice/c1/full.mp3",
+    scenes: Array.from({ length: 51 }, (_, i) => ({
+      index: i,
+      frames: 90,
+      text: "t",
+      audio: `voice/c${Math.floor(i / 17) + 1}/s${i % 17}.wav`,
+      words: `voice/c${Math.floor(i / 17) + 1}/s${i % 17}.words.json`,
+    })),
+  };
+  const docs = () => ({
+    script: longScript(),
+    dossier: longDossier(),
+    images: { candidates: structuredClone(candidatesFixture) },
+    voice,
+  });
+  const wordFiles = () =>
+    Object.fromEntries(
+      voice.scenes.map((s) => [
+        s.words,
+        new TextEncoder().encode('[{"word":"hola","start":0,"end":0.3}]'),
+      ]),
+    );
+
+  it("renders only 16:9, with each chapter's card on its first scene", async () => {
+    const jobs: { props: { format: string; shots: { chapter?: unknown }[] } }[] = [];
+    const frames = voice.totalFrames + Math.round((longScript().scenes.at(-1)?.tail ?? 0) * 30) * 3;
+    const { ctx } = makeCtx({
+      video: long({ stage: "rendering" }),
+      docs: docs(),
+      files: wordFiles(),
+    });
+    const r = await createRenderOffice({
+      renderer: {
+        renderStills: async () => {},
+        renderAll: async (j) => {
+          jobs.push(...(j as unknown as typeof jobs));
+          return j.map(() => 1000);
+        },
+      },
+      probe: async () => ({ seconds: frames / 30, width: 1920, height: 1080, bytes: 900_000_000 }),
+    })(ctx);
+    expect(jobs.map((j) => j.props.format)).toEqual(["16x9"]);
+    const shots = jobs[0]?.props.shots ?? [];
+    expect(shots[0]?.chapter).toEqual({ n: 1, title: "La pared vacía" });
+    expect(shots[17]?.chapter).toEqual({ n: 2, title: "Los sospechosos" });
+    expect(shots[1]?.chapter).toBeUndefined();
+    expect(r).toMatchObject({ kind: "done" });
+  });
+
+  it("takes the chapters from the script, one description and one thumbnail", async () => {
+    const { chapters: _, ...proposed } = structuredClone(publicationFixture);
+    const stills: { props: { format: string } }[] = [];
+    const small = Object.fromEntries(
+      candidatesFixture.map((c) => [`images/${c.id}.small.jpg`, new Uint8Array([1])]),
+    );
+    const { ctx, asked, files } = makeCtx({
+      video: long({ stage: "packaging" }),
+      docs: docs(),
+      files: small,
+      answers: [answer(proposed)],
+    });
+    const out = await createPackageOffice({
+      renderer: {
+        renderStills: async (j) => {
+          stills.push(...(j as unknown as typeof stills));
+        },
+      },
+    })(ctx);
+    if (out.kind !== "done") throw new Error("debía terminar");
+    const doc = out.documents[0]?.data as {
+      publication: { chapters: { scene: number; title: string }[] };
+      descriptionShort?: string;
+      descriptionNormal: string;
+      thumbnails: Record<string, string>;
+    };
+    expect(doc.publication.chapters).toEqual([
+      { scene: 1, title: "La pared vacía" },
+      { scene: 18, title: "Los sospechosos" },
+      { scene: 35, title: "La vuelta" },
+    ]);
+    expect(doc.descriptionNormal).toContain("Los sospechosos");
+    expect(doc.descriptionShort).toBeUndefined();
+    expect(files.has("package/descripcion-short.txt")).toBe(false);
+    expect(Object.keys(doc.thumbnails)).toEqual(["16x9"]);
+    expect(stills.map((j) => j.props.format)).toEqual(["16x9"]);
+    expect(asked[0]?.prompt).toContain("video largo");
   });
 });

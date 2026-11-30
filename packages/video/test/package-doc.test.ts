@@ -43,7 +43,18 @@ describe("packageDocSchema", () => {
       thumbnails: { "9x16": "package/x.png", "16x9": "package/y.png" },
     };
     expect(packageDocSchema.safeParse(doc).success).toBe(true);
-    const { descriptionShort: _d, ...bad } = doc;
+    const { descriptionNormal: _d, ...bad } = doc;
     expect(packageDocSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it("a long video has no Short: only the normal description and thumbnail (ADR 0034)", () => {
+    const long = {
+      publication: pub,
+      descriptionNormal: "a",
+      credits: "c",
+      thumbnails: { "16x9": "package/y.png" },
+    };
+    expect(packageDocSchema.safeParse(long).success).toBe(true);
+    expect(packageDocSchema.safeParse({ ...long, thumbnails: {} }).success).toBe(false);
   });
 });

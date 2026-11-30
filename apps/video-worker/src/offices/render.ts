@@ -1,7 +1,7 @@
 import {
   checkRenderQuality,
+  frameFormatsFor,
   imagesDocSchema,
-  RENDER_FORMATS,
   type RenderDoc,
   scriptSchema,
   shortCredit,
@@ -16,7 +16,7 @@ import type { RenderJob, VideoRenderer } from "../remotion";
 import { readDocument } from "./util";
 
 // Oficina 7, Render: Remotion renderiza el video ENTERO en los dos formatos (Short 9:16 y normal
-// 16:9) con las imágenes, la voz y los gráficos del guion, y el control de calidad mira largo y
+// 16:9; un largo, solo 16:9 con el cartel de cada capítulo, ADR 0034) con las imágenes, la voz y los gráficos del guion, y el control de calidad mira largo y
 // medidas de cada MP4. Las imágenes y el audio se leen directo de la carpeta del video.
 
 export type RenderDeps = {
@@ -47,6 +47,11 @@ export const createRenderOffice =
         frames: scene.frames,
       });
     }
+    // A long video (ADR 0034): only 16:9, and each chapter's card on its first scene.
+    const formats = frameFormatsFor(script);
+    const starts = new Map(
+      (script.chapters ?? []).map((c, n) => [c.start, { n: n + 1, title: c.title }]),
+    );
     const shots: PhotoVideoProps["shots"] = script.scenes.map((s, i) => {
       const c = candidates.find((x) => x.id === s.image);
       if (!c)
@@ -66,6 +71,7 @@ export const createRenderOffice =
         graphics: s.graphics,
         ...(s.beat === "aporte" ? { opinion: true } : {}),
         tail: s.tail,
+        ...(starts.has(i) ? { chapter: starts.get(i) } : {}),
       };
     });
 
@@ -73,12 +79,12 @@ export const createRenderOffice =
       voice.scenes.map((s) => s.frames),
       script.scenes.map((s) => s.tail),
     );
-    const jobs: RenderJob[] = RENDER_FORMATS.map((format) => ({
+    const jobs: RenderJob[] = formats.map((format) => ({
       props: { voices, shots, format },
       publicDir: ctx.mediaDir,
       outFile: `${ctx.mediaDir}/render/video-${format}.mp4`,
     }));
-    ctx.log.info("rendering both formats", { frames: expectedFrames });
+    ctx.log.info("rendering", { frames: expectedFrames, formats });
     // Remotion reports every frame: saved every 2 % of the format being rendered.
     let last = "";
     const times = await deps.renderer.renderAll(jobs, (index, fraction) => {
@@ -93,7 +99,7 @@ export const createRenderOffice =
 
     const doc: RenderDoc = { fps: 30, totalFrames: expectedFrames, formats: [] };
     const problems: string[] = [];
-    for (const [i, format] of RENDER_FORMATS.entries()) {
+    for (const [i, format] of formats.entries()) {
       const job = jobs[i];
       if (!job) continue;
       const probe = await deps.probe(job.outFile);

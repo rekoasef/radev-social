@@ -9,11 +9,11 @@ export const packageDocSchema = z.object({
   publication: publicationSchema,
   /** La descripción del video normal (16:9): con capítulos y todos los créditos. */
   descriptionNormal: z.string(),
-  /** La del Short (9:16): sin capítulos, con #Shorts. */
-  descriptionShort: z.string(),
+  /** La del Short (9:16): sin capítulos, con #Shorts. Un largo no tiene Short (ADR 0034). */
+  descriptionShort: z.string().optional(),
   credits: z.string(),
-  /** Relativo a la carpeta del video. */
-  thumbnails: z.object({ "9x16": z.string(), "16x9": z.string() }),
+  /** Relativo a la carpeta del video. Un largo tiene solo la de 16:9. */
+  thumbnails: z.object({ "9x16": z.string().optional(), "16x9": z.string() }),
 });
 export type PackageDoc = z.infer<typeof packageDocSchema>;
 
