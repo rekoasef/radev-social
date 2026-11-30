@@ -13,7 +13,7 @@ import {
   type Draft,
   dossierArticles,
   dossierSchema,
-  draftSchema,
+  draftDocSchema,
   dropNameCards,
   IMAGE_ASSIGN_RULES,
   IMAGE_CURATOR_RULES,
@@ -28,7 +28,7 @@ import {
   usableDossier,
 } from "@radev/video";
 import { failedAi, type Office, type OfficeContext, OfficeFailure } from "../office";
-import { readDocument } from "./util";
+import { readDocument, shortOnly } from "./util";
 
 // Oficina 4, Imágenes (ADR 0032): con el guion ya escrito, el código busca en Wikimedia Commons lo
 // que cada escena tiene que mostrar (más las imágenes de los artículos de Wikipedia del caso), la
@@ -52,7 +52,8 @@ export type ImagesDeps = {
 export const createImagesOffice =
   (deps: ImagesDeps): Office =>
   async (ctx) => {
-    const draft = await readDocument(ctx, "draft", draftSchema);
+    shortOnly(ctx, "Imágenes");
+    const draft = await readDocument(ctx, "draft", draftDocSchema);
     const dossier = await readDocument(ctx, "dossier", dossierSchema);
     const sources = sourcesSchema.safeParse(await ctx.document("sources"));
     const { text } = compactDossier(

@@ -70,6 +70,19 @@ import { dbStore } from "./store";
 import { fillVoicePreviews } from "./voices";
 import { listen } from "./whisper";
 
+/**
+ * `createQueue` leaves a queue that already exists as it was created (pg-boss: ON CONFLICT DO
+ * NOTHING): the options of the code are applied on every start, so a longer time limit gets there.
+ */
+async function ensureQueue(
+  boss: PgBoss,
+  name: string,
+  options: (typeof VIDEO_QUEUE_OPTIONS)[keyof typeof VIDEO_QUEUE_OPTIONS],
+): Promise<void> {
+  await boss.createQueue(name, options);
+  await boss.updateQueue(name, options);
+}
+
 const log = createLogger({ service: "video-worker" });
 
 export const SHUTDOWN_TIMEOUT_MS = 30_000;
@@ -155,7 +168,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
   for (const stage of WORKING_STAGES) {
     const name = OFFICE_JOB[stage];
     const options = VIDEO_QUEUE_OPTIONS[name];
-    await boss.createQueue(name, options);
+    await ensureQueue(boss, name, options);
     // One video at a time per office. The AI offices also share the lock (one `claude -p` at all).
     await boss.work(
       name,
@@ -181,7 +194,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
   }
 
   // The script desk's "add an image from Commons". Its result is the job's output.
-  await boss.createQueue(VIDEO_JOBS.pin, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.pin]);
+  await ensureQueue(boss, VIDEO_JOBS.pin, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.pin]);
   await boss.work(VIDEO_JOBS.pin, { batchSize: 1 }, async ([job]) => {
     if (!job) return;
     const data = job.data as VideoPinJob;
@@ -209,7 +222,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
   });
 
   // The operator's own recording (ADR 0033).
-  await boss.createQueue(VIDEO_JOBS.recording, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recording]);
+  await ensureQueue(boss, VIDEO_JOBS.recording, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recording]);
   await boss.work(VIDEO_JOBS.recording, { batchSize: 1 }, async ([job]) => {
     if (!job) return;
     const data = job.data as VideoRecordingJob;
@@ -229,7 +242,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
   });
 
   // The script desk's edits: the frames of the changed scenes are drawn again.
-  await boss.createQueue(VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
+  await ensureQueue(boss, VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
   await boss.work(VIDEO_JOBS.frames, { batchSize: 1 }, async ([job]) => {
     if (!job) return;
     const { videoId } = job.data as VideoFramesJob;
@@ -278,7 +291,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       ...requests.flatMap((r) => r.ideas.map((idea) => idea.topic)),
     ].slice(0, 150);
   };
-  await boss.createQueue(VIDEO_JOBS.ideas, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.ideas]);
+  await ensureQueue(boss, VIDEO_JOBS.ideas, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.ideas]);
   await boss.work(VIDEO_JOBS.ideas, { batchSize: 1 }, async ([job]) => {
     if (!job) return;
     await proposeIdeas(
@@ -298,7 +311,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
 
   // The sweep: a video at a working stage with no activity for a while lost its job (the send after
   // the commit failed, or the process was killed): queue it again. Doing it twice is harmless.
-  await boss.createQueue(VIDEO_JOBS.sweep, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.sweep]);
+  await ensureQueue(boss, VIDEO_JOBS.sweep, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.sweep]);
   await boss.schedule(VIDEO_JOBS.sweep, VIDEO_SWEEP_CRON);
   await boss.work(VIDEO_JOBS.sweep, { batchSize: 1 }, async () => {
     const stuck = await listStuckVideos(db, new Date(Date.now() - STUCK_AFTER_MS));

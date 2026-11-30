@@ -18,6 +18,7 @@ Multiplicar todo por cuatro y hacerlo en una sola llamada no sirve. La IA rinde 
 
 - `videos.length`: `short` (por defecto, lo de hoy) o `long`. Se elige en «Nuevo video» y no cambia después. Migración `0038`, que solo agrega la columna.
 - **El corto no cambia en nada.** Sus tests de hoy lo controlan.
+- El corto conserva sus límites aunque los schemas guardados crezcan para el largo (escenas, hechos del dossier y del guion): lo que se le pide a la IA del corto es igual que antes y `checkScript` controla las 10 a 26 escenas.
 
 ### 2. Qué es un largo
 
@@ -26,7 +27,7 @@ Multiplicar todo por cuatro y hacerlo en una sola llamada no sirve. La IA rinde 
 | Formatos | Short 9:16 + normal 16:9 | **Solo 16:9** |
 | Capítulos | — | **3 o 4**, cada uno con título y pregunta |
 | Narración | 1.300–1.950 caracteres | **4.500–7.000** (≈ 5 a 8 min) |
-| Escenas | 10–26 | 30–64 en total; **10–18 por capítulo**, con 1.100–2.100 caracteres cada uno |
+| Escenas | 10–26 | 30–72 en total; **10–18 por capítulo**, con 1.100–2.100 caracteres cada uno (con 3 capítulos, 1.500–2.100; con 4, 1.125–1.750: así el total siempre cae entre 4.500 y 7.000) |
 | Formas de contar (0030) | Sí | **No** (los capítulos con su pregunta ya le dan la estructura) |
 | Aporte (0031) | 1 o 2 escenas | 2 a 4 escenas, **como mucho una por capítulo** |
 | Voz | Una toma | **Una toma por capítulo** (IA) o **una grabación por capítulo** (propia) |
@@ -71,7 +72,7 @@ Usan las mismas transiciones que el corto. Devolver el guion con una nota hace q
 
 ### 8. Tiempos de las colas
 
-Suben a lo que necesita un largo: Investigación y Imágenes hasta 2 horas y Render hasta 1,5 horas. Un trabajo colgado de un corto se nota más tarde; a cambio, un reintento de un largo sigue desde el último capítulo guardado.
+Suben a lo que necesita un largo: Investigación, Guion e Imágenes hasta 2 horas, Fuentes 1 hora y Render 1,5 horas. pg-boss no cambia una cola que ya existe (`createQueue` no hace nada si está): el `video-worker` aplica las opciones del código en cada arranque (`updateQueue`). Un trabajo colgado de un corto se nota más tarde; a cambio, un reintento de un largo sigue desde el último capítulo guardado.
 
 ## Instrucciones del guionista largo (resumen; el texto va en `prompts.ts`)
 

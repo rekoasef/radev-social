@@ -68,18 +68,20 @@ export const VIDEO_SWEEP_CRON = "*/10 * * * *";
 /** Queue settings, the same wherever the queue is created. Times in seconds. */
 export const VIDEO_QUEUE_OPTIONS = {
   // Web search with up to 40 turns, 15 min per try, and a second try for a dossier with test data.
+  // A long video (ADR 0034): the index and one research per chapter, each kept when it is done.
   [VIDEO_JOBS.research]: {
     retryLimit: 1,
     retryDelay: 120,
     retryBackoff: true,
-    expireInSeconds: 40 * 60,
+    expireInSeconds: 120 * 60,
   },
-  // Downloads every page of the dossier, 20 s each at most.
+  // Downloads every page of the dossier, 20 s each at most, and an AI reads what is missing: a long
+  // video has about four times the pages.
   [VIDEO_JOBS.sources]: {
     retryLimit: 2,
     retryDelay: 60,
     retryBackoff: true,
-    expireInSeconds: 15 * 60,
+    expireInSeconds: 60 * 60,
   },
   // Two AI steps, ~40 searches and ~35 downloads, paused between calls: can take 15 minutes.
   [VIDEO_JOBS.images]: {
@@ -88,12 +90,12 @@ export const VIDEO_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 45 * 60,
   },
-  // Up to 3 internal tries of 10 min.
+  // Up to 4 internal tries of 10 min; a long video, that for each chapter (each kept when done).
   [VIDEO_JOBS.script]: {
     retryLimit: 1,
     retryDelay: 60,
     retryBackoff: true,
-    expireInSeconds: 35 * 60,
+    expireInSeconds: 120 * 60,
   },
   [VIDEO_JOBS.review]: {
     retryLimit: 1,
