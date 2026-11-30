@@ -1,7 +1,7 @@
 # ADR 0033 — La voz del operador y los videos largos
 
 - Fecha: 2026-11-30
-- Estado: aceptada (pedido del operador). Parte 1 (la voz) programada; parte 2 (los largos) pendiente.
+- Estado: aceptada (pedido del operador). Parte 1 (la voz) programada; parte 2 (los largos) detallada en el ADR 0034.
 - Amplía los ADR 0027 (voz) y 0029 (oficinas).
 
 ## Contexto
@@ -18,7 +18,7 @@ El operador quiere sumar un video largo por semana. Con la voz de ElevenLabs (30
 4. `alignRecording` empareja eso con las palabras del guion. Con menos del 60 % reconocido, o una escena sin ninguna palabra, no se puede aprobar.
 5. Locución corta la grabación por escena igual que la de ElevenLabs (volumen a −14 LUFS, sin el silencio del principio y del final). La descripción no menciona una voz de IA.
 
-### Parte 2: los largos (pendiente)
+### Parte 2: los largos (detalle en el ADR 0034)
 
 Elegir corto o largo al crear el video; el largo es solo horizontal, con 3 o 4 capítulos y **un audio por capítulo**.
 

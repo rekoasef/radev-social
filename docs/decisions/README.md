@@ -36,4 +36,5 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0030 | Formas de contar los videos (cronología, misterio, contraste, qué pasó después) | aceptada (ampliada por 0031) |
 | 0031 | «Tu aporte»: la opinión del operador dentro del video | aceptada |
 | 0032 | Primero el guion, después las imágenes; una pregunta por video | aceptada |
-| 0033 | La voz del operador y los videos largos | aceptada (los largos, pendientes) |
+| 0033 | La voz del operador y los videos largos | aceptada (los largos, en 0034) |
+| 0034 | Videos largos, hechos capítulo por capítulo | aceptada |
