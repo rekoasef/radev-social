@@ -1,0 +1,307 @@
+{
+  "texts": [
+    "Fin de mes. ¿Y en qué se te fue el sueldo?",
+    "Con Lumus, anotás cada gasto en segundos, desde el celular.",
+    "Y ves en qué se va, categoría por categoría.",
+    "Ponés un tope, y te muestra cuando te pasaste.",
+    "Todas tus billeteras, en pesos y en dólares.",
+    "Lumus. Tu plata, por fin clara. Probalo treinta días gratis, sin tarjeta."
+  ],
+  "words": [
+    {
+      "word": "Fin",
+      "start": 0,
+      "end": 0.16
+    },
+    {
+      "word": "de",
+      "start": 0.213,
+      "end": 0.32
+    },
+    {
+      "word": "mes.",
+      "start": 0.4,
+      "end": 0.72
+    },
+    {
+      "word": "¿Y",
+      "start": 0.84,
+      "end": 1.04
+    },
+    {
+      "word": "en",
+      "start": 1.067,
+      "end": 1.12
+    },
+    {
+      "word": "qué",
+      "start": 1.16,
+      "end": 1.28
+    },
+    {
+      "word": "se",
+      "start": 1.333,
+      "end": 1.44
+    },
+    {
+      "word": "te",
+      "start": 1.467,
+      "end": 1.52
+    },
+    {
+      "word": "fue",
+      "start": 1.56,
+      "end": 1.68
+    },
+    {
+      "word": "el",
+      "start": 1.707,
+      "end": 1.76
+    },
+    {
+      "word": "sueldo?",
+      "start": 1.813,
+      "end": 2.24
+    },
+    {
+      "word": "Con",
+      "start": 2.36,
+      "end": 2.72
+    },
+    {
+      "word": "Lumus,",
+      "start": 2.8,
+      "end": 3.36
+    },
+    {
+      "word": "anotás",
+      "start": 3.413,
+      "end": 3.84
+    },
+    {
+      "word": "cada",
+      "start": 3.888,
+      "end": 4.08
+    },
+    {
+      "word": "gasto",
+      "start": 4.16,
+      "end": 4.4
+    },
+    {
+      "word": "en",
+      "start": 4.453,
+      "end": 4.56
+    },
+    {
+      "word": "segundos,",
+      "start": 4.622,
+      "end": 5.28
+    },
+    {
+      "word": "desde",
+      "start": 5.32,
+      "end": 5.52
+    },
+    {
+      "word": "el",
+      "start": 5.547,
+      "end": 5.6
+    },
+    {
+      "word": "celular.",
+      "start": 5.65,
+      "end": 6.08
+    },
+    {
+      "word": "Y",
+      "start": 6.28,
+      "end": 6.48
+    },
+    {
+      "word": "ves",
+      "start": 6.54,
+      "end": 6.72
+    },
+    {
+      "word": "en",
+      "start": 6.773,
+      "end": 6.88
+    },
+    {
+      "word": "qué",
+      "start": 6.92,
+      "end": 7.04
+    },
+    {
+      "word": "se",
+      "start": 7.093,
+      "end": 7.2
+    },
+    {
+      "word": "va,",
+      "start": 7.253,
+      "end": 7.6
+    },
+    {
+      "word": "categoría",
+      "start": 7.65,
+      "end": 8.16
+    },
+    {
+      "word": "por",
+      "start": 8.2,
+      "end": 8.32
+    },
+    {
+      "word": "categoría.",
+      "start": 8.37,
+      "end": 9.2
+    },
+    {
+      "word": "Ponés",
+      "start": 9.26,
+      "end": 9.52
+    },
+    {
+      "word": "un",
+      "start": 9.547,
+      "end": 9.6
+    },
+    {
+      "word": "tope,",
+      "start": 9.68,
+      "end": 10.08
+    },
+    {
+      "word": "y",
+      "start": 10.2,
+      "end": 10.32
+    },
+    {
+      "word": "te",
+      "start": 10.373,
+      "end": 10.48
+    },
+    {
+      "word": "muestra",
+      "start": 10.53,
+      "end": 10.88
+    },
+    {
+      "word": "cuando",
+      "start": 10.937,
+      "end": 11.28
+    },
+    {
+      "word": "te",
+      "start": 11.333,
+      "end": 11.44
+    },
+    {
+      "word": "pasaste.",
+      "start": 11.5,
+      "end": 12.24
+    },
+    {
+      "word": "Todas",
+      "start": 12.3,
+      "end": 12.56
+    },
+    {
+      "word": "tus",
+      "start": 12.6,
+      "end": 12.72
+    },
+    {
+      "word": "billeteras,",
+      "start": 12.76,
+      "end": 13.52
+    },
+    {
+      "word": "en",
+      "start": 13.573,
+      "end": 13.68
+    },
+    {
+      "word": "pesos",
+      "start": 13.76,
+      "end": 14.16
+    },
+    {
+      "word": "y",
+      "start": 14.24,
+      "end": 14.32
+    },
+    {
+      "word": "en",
+      "start": 14.373,
+      "end": 14.48
+    },
+    {
+      "word": "dólares.",
+      "start": 14.533,
+      "end": 15.04
+    },
+    {
+      "word": "Lumus.",
+      "start": 15.16,
+      "end": 15.84
+    },
+    {
+      "word": "Tu",
+      "start": 15.947,
+      "end": 16.16
+    },
+    {
+      "word": "plata,",
+      "start": 16.227,
+      "end": 16.88
+    },
+    {
+      "word": "por",
+      "start": 16.92,
+      "end": 17.04
+    },
+    {
+      "word": "fin",
+      "start": 17.12,
+      "end": 17.36
+    },
+    {
+      "word": "clara.",
+      "start": 17.44,
+      "end": 17.84
+    },
+    {
+      "word": "Probalo",
+      "start": 17.936,
+      "end": 18.48
+    },
+    {
+      "word": "treinta",
+      "start": 18.54,
+      "end": 18.88
+    },
+    {
+      "word": "días",
+      "start": 18.944,
+      "end": 19.2
+    },
+    {
+      "word": "gratis,",
+      "start": 19.269,
+      "end": 19.84
+    },
+    {
+      "word": "sin",
+      "start": 19.88,
+      "end": 20
+    },
+    {
+      "word": "tarjeta.",
+      "start": 20.06,
+      "end": 20.64
+    }
+  ]
+}

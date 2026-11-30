@@ -1,0 +1,7 @@
+# Audio y material copiado: no van al repo (`pnpm setup` rehace lo que se puede).
+public/*.mp3
+public/*.wav
+public/*.woff2
+public/lumus-orb.png
+out/
+publicar/*.png
