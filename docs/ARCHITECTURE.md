@@ -6,7 +6,7 @@
 
 - **web**: lo que el operador ve y toca (panel, marcas, editor, calendario, revisión) y la ruta interna de render.
 - **worker**: lo que trabaja solo en los carruseles (generar con IA, renderizar, publicar, sincronizar métricas).
-- **video-worker** (RAdev Studio, ADR 0029): una cola por oficina del video. Corre en la notebook, no en el servidor (§14).
+- **video-worker** (RAdev Studio, ADR 0029): una cola por oficina del video. Corre en el servidor, con baja prioridad de CPU (ADR 0035, §14).
 
 Postgres es la única fuente de verdad **y** el canal de comunicación: la web encola jobs (pg-boss), el worker los ejecuta. Sin llamadas HTTP de la web al worker, sin Redis, sin microservicios.
 
@@ -57,7 +57,7 @@ Los registros DNS se crean donde estén los nameservers del dominio (Hostinger o
        + contenedor de backup: pg_dump + assets a R2/B2 (capa gratuita)
 ```
 
-- El `video-worker` **no** está en esta topología: corre en la notebook del operador (V1, ADR 0029); el servidor sigue solo con los carruseles. El backup de un video es el paquete que el operador descarga y sube a Drive.
+- El `video-worker` también corre acá (ADR 0035): `cpu_shares: 256` (cede ante los demás) y tope de 6 GB de memoria (el servidor no tiene swap). El backup a B2 no sube `media/videos/`: el backup de un video es el paquete que el operador descarga y sube a Drive.
 - `web` se construye con `output: "standalone"`.
 - `worker` incluye Node, Chromium (Playwright) y Claude Code CLI.
 - Postgres **no** publica puertos; solo accesible en la red de Docker.
@@ -99,7 +99,7 @@ packages/
     types.ts                interfaz PublisherAdapter
     manual/ tiktok/
   video/                    (V1 de video, §14) schemas de las oficinas, controles, prompts, Commons, Remotion
-apps/video-worker/          (V1 de video, §14) un job por oficina; corre en la notebook
+apps/video-worker/          (V1 de video, §14) un job por oficina; corre en el servidor
 seeds/brands/<slug>/        voice.md, pricing.md, cases.md, assets/ — datos iniciales
 ```
 
@@ -420,7 +420,7 @@ MEDIA_DIR, MEDIA_BASE_URL        # MEDIA_DIR vacío = <repo>/media (local)
 TOKEN_ENCRYPTION_KEY
 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET   (F5)
-ELEVENLABS_API_KEY               # voz del video (ADR 0027); solo la usa el video-worker, en la notebook
+ELEVENLABS_API_KEY               # voz del video (ADR 0027); solo la usa el video-worker
 BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_BUCKET, BACKUP_S3_KEY, BACKUP_S3_SECRET, BACKUP_PASSPHRASE (cifra los volcados; ver infra/backup/README.md)
 ```
 
@@ -465,7 +465,7 @@ Alcance, tareas y criterio de aceptación: `docs/RADEV-STUDIO-REVISION.md` §7. 
     → Locución → Render → Publicación → [operador: video] → Descarga (ZIP)
   ```
 - **Etapas**: máquina de estados en `packages/core/src/videos`; solo `transitionVideo` escribe la etapa (regla 2). Pausa y falla van como condición aparte, no como etapas.
-- **Dónde corre**: en la notebook (`video-worker` + web local + Postgres local). El servidor no hace video. El backup es el paquete que el operador descarga y sube a Drive.
+- **Dónde corre**: en el servidor desde el 2026-12-03 (ADR 0035; antes, en la notebook). Un corto en los dos formatos tarda ~17 min de render ahí (7,4 en la PC de la fábrica). En local sigue el perfil `video` para desarrollar. El backup es el paquete que el operador descarga y sube a Drive.
 - **IA**:
   - `video.research` usa WebSearch y WebFetch, la misma excepción que `ideas.research` (ADR 0005).
   - `video.images` y `video.review` reciben las imágenes como visión (ADR 0024).
@@ -545,7 +545,7 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 
 **Lo que no está en el proceso:**
 - Avisos por Telegram: fuera de V1.
-- El candado entre procesos: el worker social corre en el servidor y este en la notebook; comparten la suscripción, pero no la base. Si `pnpm dev` levanta los dos en local, pueden coincidir dos `claude -p`, y está aceptado.
+- El candado entre procesos: el worker social y este corren en el servidor como dos procesos y comparten la suscripción; pueden coincidir dos `claude -p` (igual que con `pnpm dev` en local), y está aceptado.
 - El logger es una copia del de `apps/worker`: los apps no se importan entre sí (regla 1). Si aparece un tercer uso, pasa a un paquete.
 
 **Tests.** El corredor recibe sus dependencias (el almacén de videos, el ruteo, el envío de jobs y el reloj), así se prueba con dobles en memoria: regla 8, pausa por límite, falla en el último intento, encolado de la siguiente oficina y candado de IA. Cada oficina se prueba con un `router` falso y respuestas guardadas. La prueba de punta a punta con Claude de verdad es T9.

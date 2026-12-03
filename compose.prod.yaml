@@ -29,6 +29,19 @@ services:
   worker:
     logging: *logging
 
+  # RAdev Studio en el servidor (ADR 0035): arranca siempre, sin el perfil `video` de local.
+  video-worker:
+    profiles: !reset []
+    # Baja prioridad, no un tope: usa los 2 núcleos cuando están libres y cede ante web, worker y
+    # Postgres (1024 cada uno). Un tope por debajo de 2 núcleos rompe el render: Remotion dibuja
+    # 2 cuadros a la vez (`concurrency: 2` en remotion.ts) y con menos de 2 núcleos se niega.
+    cpu_shares: 256
+    # El servidor no tiene swap: si el render se pasa, muere este contenedor y no Postgres.
+    # Medido el 2026-12-03: 2,4 GB en el render de un corto en los dos formatos.
+    mem_limit: 6g
+    memswap_limit: 6g
+    logging: *logging
+
   caddy:
     image: caddy:2
     environment:

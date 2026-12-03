@@ -45,7 +45,7 @@ TypeScript (strict) · Next.js App Router · Tailwind · shadcn/ui · Postgres +
 ```
 apps/web            Next.js: panel, gestión de marcas, editor, calendario, /render (interno), auth
 apps/worker         Jobs de pg-boss: generación, render, publicación, métricas
-apps/video-worker   RAdev Studio: una cola de pg-boss por oficina del video (corre en la notebook)
+apps/video-worker   RAdev Studio: una cola de pg-boss por oficina del video (corre en el servidor, ADR 0035)
 packages/core       Dominio puro: tipos, máquina de estados, reglas. Sin dependencias de infra
 packages/db         Schema Drizzle, migraciones, queries, seed
 packages/slides     SlideFrame, presets de estilo, plantillas, schemas Zod del contenido y de los temas
@@ -102,7 +102,8 @@ pnpm capture --check "/render/preview/lumus/flow?variant=extreme" -
                     # control del render (desbordes, zonas seguras); falla si hay problemas.
                     # "-" como salida no guarda captura
 
-# Video: RAdev Studio V1
+# Video: RAdev Studio V1. En producción el video-worker corre en el servidor (ADR 0035) y arranca con deploy.sh;
+# lo de abajo es para desarrollar en local, contra la base local
 pnpm --filter @radev/video-worker start # worker del video: una cola por oficina, usa la base local. Para producir videos: no se reinicia solo
 pnpm --filter @radev/video-worker dev   # lo mismo, reiniciando al cambiar el código (`pnpm dev` también lo levanta)
         # el panel está en /videos; sin este worker la web no gasta nada (solo encola)

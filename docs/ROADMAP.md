@@ -176,6 +176,10 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
   - [ ] L6 Render 16:9 con cartel de capítulo, Publicación, descarga y escritorio del video: programada (cartel verificado con un render real), falta la prueba real
   - [ ] L7 Prueba real: un largo de punta a punta
 - [ ] «Tu aporte» (ADR 0031): la opinión del operador, escrita en el escritorio del guion, en 1 o 2 escenas en primera persona con el cartel «Opinión»; sin datos nuevos y revisada por la Verificación
+- [ ] El video en el servidor (ADR 0035): `video-worker` en producción con baja prioridad de CPU y 6 GB de tope, backup sin `media/videos/`
+  - [x] Prueba de carga: un render real en el servidor (17 min un corto en los dos formatos, 2,4 GB)
+  - [x] Configuración de producción, backup y límite de la caché de construcción
+  - [ ] Deploy y un video real de punta a punta en el servidor
 
 ## Después de la v1
 

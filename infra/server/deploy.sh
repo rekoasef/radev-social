@@ -26,8 +26,10 @@ after=$(git rev-parse --short HEAD)
 echo "== Build y arranque (el primer build tarda varios minutos)"
 compose up -d --build --remove-orphans
 
-echo "== Limpieza de imágenes viejas"
+echo "== Limpieza de imágenes viejas y caché de construcción"
 docker image prune -f >/dev/null && echo "OK"
+# La caché acelera el próximo build, pero nunca se borra sola: llegó a 68 GB (2026-12-03).
+docker builder prune -f --max-used-space 10gb >/dev/null && echo "Caché de construcción: hasta 10 GB."
 
 echo "== Estado"
 compose ps --format 'table {{.Service}}\t{{.Status}}'

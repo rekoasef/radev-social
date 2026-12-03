@@ -8,7 +8,15 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-11-27, PC de la fábrica)
+> ### ▶ Retomar acá (última sesión: 2026-12-03, PC de la fábrica)
+>
+> **▶ El video pasa al servidor (ADR 0035, 2026-12-03, PC de la fábrica; rama `feat/video-server`, sale de `feat/lumus-ads`).** Motivo: `C:` de la fábrica llegó a 5 GB libres. Prueba de carga: la oficina de Render de producción con Anticitera (1:45, dos formatos) tardó **17 min** en el servidor (7,4 en la fábrica), 2,4 GB de memoria, el panel sin enterarse e imagen igual (SSIM 0,988). Hecho:
+> - `compose.prod.yaml`: `video-worker` siempre arriba en producción, `cpu_shares: 256` (cede ante los demás) y 6 GB de tope (sin swap). Un tope de CPU menor a 2 núcleos rompe el render (`concurrency: 2`).
+> - Backup a B2 sin `media/videos/` (~100 MB por video); `deploy.sh` deja la caché de construcción en 10 GB (había 68 GB, borrados con el OK del operador).
+> - Aprobado por el operador: pasar a `main` todo hasta `feat/lumus-ads` (formas, aporte, guion primero, su voz, largos en pausa y avisos de Lumus), copiar `ELEVENLABS_API_KEY` al servidor y no migrar los videos de la base de la fábrica.
+> - **Falta:** un video real de punta a punta en el servidor (Claude, voz y render con la base de producción).
+> - Lint en rojo desde el 2026-11-25 por `spikes/video-v0` (código viejo de la spike); el resto pasa. 1.439 tests en verde.
+> - PC de la fábrica: Docker purgado y restaurado (ver `docs/ENVIRONMENTS.md`); `C:` pasó de 5 a 44 GB libres.
 >
 > **▶ Avisos de Lumus (2026-11-30, PC de la fábrica; rama `feat/lumus-ads`, sale de `feat/video-long`).** El operador aprobó el estilo («me encantó») y quiere una serie (funciones, situaciones, con/sin Lumus, gente). Videos verticales de 24 s con Remotion: pantallas reales de la app (Lumus local con datos inventados), motion graphics, voz Carlos Pro y música propia por código.
 > - **Listos para publicar:** el general y presupuestos, en `spikes/lumus-ads/` (cómo rehacerlos: su `README.md`), con texto y portada en `publicar/`. Copia en `Descargas\lumus-aviso\publicar\`. Los audios de la voz no están en git.

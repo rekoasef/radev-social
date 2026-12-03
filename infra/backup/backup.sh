@@ -33,7 +33,10 @@ remote_size=$(rclone size "$DB_REMOTE/$name" --json 2>/dev/null | sed -E 's/.*"b
 if [ -d "$MEDIA_DIR" ]; then
   log "Media (solo lo nuevo)…"
   # copy, no sync: lo borrado en el servidor sigue en el backup (los nombres nunca se repiten).
-  rclone copy "$MEDIA_DIR" "$MEDIA_REMOTE" --quiet --exclude '.*' || fail "no se pudo subir media/"
+  # Sin videos/ (ADR 0035): ~100 MB por video llenarían la capa gratis; su backup es el paquete
+  # que el operador descarga y sube a Drive.
+  rclone copy "$MEDIA_DIR" "$MEDIA_REMOTE" --quiet --exclude '.*' --exclude 'videos/**' \
+    || fail "no se pudo subir media/"
 fi
 
 log "Borrando volcados de más de ${KEEP_DAYS} días…"

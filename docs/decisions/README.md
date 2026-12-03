@@ -32,9 +32,10 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0026 | Composiciones por slide, escenas a sangre e imagen del medio | aceptada |
 | 0027 | Voces del video con ElevenLabs (pago) y voz elegida por video | aceptada |
 | 0028 | Escenarios del video armados con piezas, a medida de cada historia | reemplazada por 0029 |
-| 0029 | Video documental producido por oficinas, en dos formatos | aceptada (ampliada por 0030) |
+| 0029 | Video documental producido por oficinas, en dos formatos | aceptada (ampliada por 0030; el punto 6, por 0035) |
 | 0030 | Formas de contar los videos (cronología, misterio, contraste, qué pasó después) | aceptada (ampliada por 0031) |
 | 0031 | «Tu aporte»: la opinión del operador dentro del video | aceptada |
 | 0032 | Primero el guion, después las imágenes; una pregunta por video | aceptada |
 | 0033 | La voz del operador y los videos largos | aceptada (los largos, en 0034) |
 | 0034 | Videos largos, hechos capítulo por capítulo | aceptada |
+| 0035 | RAdev Studio corre en el servidor | aceptada |

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "RAdev Studio: un job de pg-boss por oficina del video (ADR 0029, docs/ARCHITECTURE.md §14.1). Corre en la notebook.",
+  "description": "RAdev Studio: un job de pg-boss por oficina del video (ADR 0029, docs/ARCHITECTURE.md §14.1). Corre en el servidor (ADR 0035).",
   "scripts": {
     "dev": "node ../../scripts/with-root-env.mjs tsx watch src/index.ts",
     "start": "node ../../scripts/with-root-env.mjs tsx src/index.ts",

@@ -30,4 +30,3 @@ export async function readJson(ctx: OfficeContext, path: string): Promise<unknow
     return undefined;
   }
 }
-
