@@ -14,7 +14,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - `compose.prod.yaml`: `video-worker` siempre arriba en producción, `cpu_shares: 256` (cede ante los demás) y 6 GB de tope (sin swap). Un tope de CPU menor a 2 núcleos rompe el render (`concurrency: 2`).
 > - Backup a B2 sin `media/videos/` (~100 MB por video); `deploy.sh` deja la caché de construcción en 10 GB (había 68 GB, borrados con el OK del operador).
 > - Aprobado por el operador: pasar a `main` todo hasta `feat/lumus-ads` (formas, aporte, guion primero, su voz, largos en pausa y avisos de Lumus), copiar `ELEVENLABS_API_KEY` al servidor y no migrar los videos de la base de la fábrica.
-> - **Falta:** un video real de punta a punta en el servidor (Claude, voz y render con la base de producción).
+> - **En `main` y en producción desde el 2026-12-03** (`d243260`, fast-forward de las tres ramas de video; deploy desde la fábrica): 39 migraciones (entraron `0035`–`0038`; producción no tenía videos), `video-worker` arriba con `cpu_shares=256` y 6 GB, `ELEVENLABS_API_KEY` copiada al `.env` del servidor. Los archivos de la prueba de carga, borrados.
+> - **Falta:** un video real de punta a punta en el servidor, desde `https://app.gestorlumus.site/videos` (Claude, voz y render con la base de producción). En local, el `video-worker` ya no hace falta.
 > - Lint en rojo desde el 2026-11-25 por `spikes/video-v0` (código viejo de la spike); el resto pasa. 1.439 tests en verde.
 > - PC de la fábrica: Docker purgado y restaurado (ver `docs/ENVIRONMENTS.md`); `C:` pasó de 5 a 44 GB libres.
 >
