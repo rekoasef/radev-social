@@ -10,12 +10,25 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-03, PC de la fábrica)
 >
+> **▶ PRÓXIMO: recreaciones con IA para una escena (plan aprobado por el operador el 2026-12-03; rama `feat/video-recreations`, sale de `main`, sin cambios todavía).** Pedido: cuando la narración habla de algo que ninguna imagen muestra (ej. «un cuchillo con sangre en el suelo»), el escritorio da un **prompt para crear la imagen a mano en ChatGPT** y deja **subirla y ponerla en esa escena**.
+> - **Reglas aprobadas (van al ADR 0036):** (1) toda imagen subida lleva en pantalla el crédito **«Recreación con IA»** (mismo lugar que el de Commons) y la descripción lo aclara; la descarga recuerda tildar en YouTube «contenido alterado o sintético». (2) El prompt pide objetos, lugares y ambientes, **nunca la cara de una persona real** (sería un deepfake). (3) El prompt sale solo de la narración y la época del video: genérico, sin texto, sin detalles nuevos.
+> - **Decisiones del operador:** el prompt lo arma **una plantilla en código** (costo cero, sin tokens de Claude; ChatGPT interpreta la narración). **Solo en el escritorio del guion** por ahora (antes de pagar voz y render); en el escritorio del video, después.
+> - **Plan:**
+>   1. ADR 0036 con las reglas.
+>   2. `packages/video`: `recreationPrompt(…)` con el tema del video, época y lugar del dossier, la narración de la escena y de las vecinas, y el estilo («foto documental de archivo, horizontal 3:2, lo importante al centro» para que sirva en 9:16 y 16:9). Candidata con marca `recreation` en `imagesDocSchema` (`packages/video/src/images.ts`): cambia `shortCredit` y `creditLine` (y la descripción de Publicación). Tests.
+>   3. Web, escritorio del guion: en cada escena «Prompt para recrear» (con copiar) y «Subir imagen» (JPG/PNG/WebP, Zod); al subirla queda puesta en esa escena (por `editScene`, como `editSceneAction` en `apps/web/app/(panel)/videos/desk-actions.ts`).
+>   4. `video-worker`: un job como `video.pin` (`apps/video-worker/src/pin.ts`, registrado en `start.ts`; tipos en `packages/core/src/videos/jobs.ts`; encolado en `apps/web/lib/jobs.ts`): achica la imagen y suma la candidata (nueva versión de `images`, `origin: "operator"`). La web solo guarda el archivo y encola (regla 5). **Copiar cómo la web recibe y guarda el audio de «Tu voz»** (ADR 0033), que ya sube un archivo a `media/`: era lo que estaba por leer al frenar.
+>   5. Publicación: aviso de recreaciones en la descripción y recordatorio en la descarga.
+>
+> **▶ El video en el servidor: hecho y probado.** El operador hizo un video de punta a punta desde el panel de producción el 2026-12-03 y anduvo bien.
+>
 > **▶ El video pasa al servidor (ADR 0035, 2026-12-03, PC de la fábrica; rama `feat/video-server`, sale de `feat/lumus-ads`).** Motivo: `C:` de la fábrica llegó a 5 GB libres. Prueba de carga: la oficina de Render de producción con Anticitera (1:45, dos formatos) tardó **17 min** en el servidor (7,4 en la fábrica), 2,4 GB de memoria, el panel sin enterarse e imagen igual (SSIM 0,988). Hecho:
 > - `compose.prod.yaml`: `video-worker` siempre arriba en producción, `cpu_shares: 256` (cede ante los demás) y 6 GB de tope (sin swap). Un tope de CPU menor a 2 núcleos rompe el render (`concurrency: 2`).
 > - Backup a B2 sin `media/videos/` (~100 MB por video); `deploy.sh` deja la caché de construcción en 10 GB (había 68 GB, borrados con el OK del operador).
 > - Aprobado por el operador: pasar a `main` todo hasta `feat/lumus-ads` (formas, aporte, guion primero, su voz, largos en pausa y avisos de Lumus), copiar `ELEVENLABS_API_KEY` al servidor y no migrar los videos de la base de la fábrica.
 > - **En `main` y en producción desde el 2026-12-03** (`d243260`, fast-forward de las tres ramas de video; deploy desde la fábrica): 39 migraciones (entraron `0035`–`0038`; producción no tenía videos), `video-worker` arriba con `cpu_shares=256` y 6 GB, `ELEVENLABS_API_KEY` copiada al `.env` del servidor. Los archivos de la prueba de carga, borrados.
-> - **Falta:** un video real de punta a punta en el servidor, desde `https://app.gestorlumus.site/videos` (Claude, voz y render con la base de producción). En local, el `video-worker` ya no hace falta.
+> - **Probado de punta a punta por el operador el 2026-12-03** desde `https://app.gestorlumus.site/videos`. En local, el `video-worker` ya no hace falta.
+> - Ofrecido y sin respuesta: sacar `spikes/video-v0` del lint (`biome.json`) para que `pnpm lint` vuelva a verde.
 > - Lint en rojo desde el 2026-11-25 por `spikes/video-v0` (código viejo de la spike); el resto pasa. 1.439 tests en verde.
 > - PC de la fábrica: Docker purgado y restaurado (ver `docs/ENVIRONMENTS.md`); `C:` pasó de 5 a 44 GB libres.
 >
