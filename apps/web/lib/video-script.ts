@@ -8,6 +8,7 @@ import {
   narrationWords,
   numbersIn,
   type Review,
+  recreationPrompt,
   type Script,
   type SourceResult,
   type SourcesDoc,
@@ -46,6 +47,8 @@ export type ImageView = {
   license: string;
   page: string;
   src: string;
+  /** Made with AI by the operator (ADR 0036). */
+  recreation: boolean;
 };
 
 export type SceneView = {
@@ -66,6 +69,8 @@ export type SceneView = {
   unverified: boolean;
   /** The scene as it will come out (null: not drawn yet, or the scene changed since). */
   frames: { short: string | null; normal: string | null } | null;
+  /** The prompt to make its image by hand in ChatGPT (ADR 0036). */
+  recreationPrompt: string;
 };
 
 export type ChapterView = {
@@ -168,6 +173,8 @@ export const unverifiedResult = (result: SourceResult | null) =>
 
 export function scriptDesk(input: {
   videoId: string;
+  /** The video's topic, for the prompts of the recreations. */
+  topic: string;
   script: Script;
   images: ImagesDoc;
   dossier: Dossier;
@@ -191,6 +198,7 @@ export function scriptDesk(input: {
     license: c.license,
     page: c.page,
     src: `/media/videos/${input.videoId}/${smallImagePath(c.id)}`,
+    recreation: c.recreation === true,
   }));
   const imageById = new Map(images.map((i) => [i.id, i]));
   const results = new Map(input.sources?.facts.map((f) => [f.id, f.result]));
@@ -251,6 +259,12 @@ export function scriptDesk(input: {
         : null,
       unverified: mine.some((f) => unverifiedResult(f.result)),
       frames: input.frames?.get(n) ?? null,
+      recreationPrompt: recreationPrompt({
+        topic: input.topic,
+        summary: dossier.summary,
+        narrations,
+        scene: i,
+      }),
     };
   });
 

@@ -14,6 +14,8 @@ export const VIDEO_JOBS = {
   package: "video.package",
   /** Adds a Commons image the operator asked for (script desk). Not an office. */
   pin: "video.pin",
+  /** Adds an image the operator made with AI for one scene (ADR 0036). Not an office. */
+  recreation: "video.recreation",
   recording: "video.recording",
   /** "Proponer ideas" and "Investigar temas" of a new video. */
   ideas: "video.ideas",
@@ -59,6 +61,11 @@ export type VideoPinJob = { videoId: string; title: string };
 export type VideoPinResult =
   | { ok: true; imageId: string; message: string }
   | { ok: false; message: string };
+
+/** An image the operator uploaded for a scene (ADR 0036); `file`, relative to the video's folder. */
+export type VideoRecreationJob = { videoId: string; file: string };
+/** Like a pin: the new image's id, for the desk to put it on its scene. */
+export type VideoRecreationResult = VideoPinResult;
 
 /** Every 10 minutes. */
 export type VideoIdeasJob = { requestId: string };
@@ -130,6 +137,8 @@ export const VIDEO_QUEUE_OPTIONS = {
   },
   // One search and one download, with Commons' pauses and retries.
   [VIDEO_JOBS.pin]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 10 * 60 },
+  // Reads a file already on disk and makes its small copy.
+  [VIDEO_JOBS.recreation]: { retryLimit: 1, retryDelay: 20, expireInSeconds: 5 * 60 },
   // Whisper on the CPU: a few minutes for a long recording.
   [VIDEO_JOBS.recording]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 30 * 60 },
   // A research is up to 10 minutes, and it may wait for the office that holds the AI lock.

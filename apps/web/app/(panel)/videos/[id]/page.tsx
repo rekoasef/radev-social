@@ -34,7 +34,9 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
   const documents = video.stage === "script_review" ? await loadScriptDocuments(video.id) : null;
   const finished = video.stage === "in_review" || video.stage === "approved";
   const delivery = finished ? await loadDelivery(video) : null;
-  const desk = documents ? scriptDesk({ videoId: video.id, ...documents }) : null;
+  const desk = documents
+    ? scriptDesk({ videoId: video.id, topic: video.topic, ...documents })
+    : null;
   // Only while a drawing is on its way: without the worker the page would refresh forever.
   const drawing =
     desk !== null && desk.framesPending > 0 && (await framesQueued(video.id).catch(() => false));

@@ -17,12 +17,14 @@ import {
   clock,
   dossierSchema,
   imagesDocSchema,
+  isRecreation,
   packageDocSchema,
   renderDocSchema,
   reviewSchema,
   sceneStarts,
   scriptSchema,
   sourcesSchema,
+  usedImages,
   voiceDocSchema,
 } from "@radev/video";
 import { db } from "./db";
@@ -33,11 +35,12 @@ import { videoReport } from "./video-report";
 export async function loadDelivery(video: Video) {
   const document = (kind: Parameters<typeof getCurrentVideoDocument>[2]) =>
     getCurrentVideoDocument(db, video.id, kind);
-  const [packageDoc, renderDoc, scriptDoc, voiceDoc, runs, usage] = await Promise.all([
+  const [packageDoc, renderDoc, scriptDoc, voiceDoc, imagesDoc, runs, usage] = await Promise.all([
     document("package"),
     document("render"),
     document("script"),
     document("voice"),
+    document("images"),
     listVideoRuns(db, video.id),
     listUsageEvents(db, video.id),
   ]);
@@ -54,6 +57,11 @@ export async function loadDelivery(video: Video) {
     script.data.scenes.map((s) => s.tail),
   );
   const seconds = render.data.totalFrames / render.data.fps;
+  // Scenes made with AI (ADR 0036): YouTube asks to declare them when uploading.
+  const images = imagesDocSchema.safeParse(imagesDoc?.data);
+  const recreations = images.success
+    ? usedImages(script.data, images.data.candidates).filter(isRecreation).length
+    : 0;
   const base = `/media/videos/${video.id}`;
 
   // The folder of the ZIP with the size of each file (null: it is missing).
@@ -92,6 +100,7 @@ export async function loadDelivery(video: Video) {
     descriptions: { normal: pack.data.descriptionNormal, short: pack.data.descriptionShort },
     slug,
     files,
+    recreations,
     report: videoReport({ runs, usage, notes: await officeNotes(video.id) }),
   };
 }

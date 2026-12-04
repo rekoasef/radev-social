@@ -28,6 +28,7 @@ import {
   type VideoPinJob,
   type VideoPinResult,
   type VideoRecordingJob,
+  type VideoRecreationJob,
   videoFramesKey,
   videoOfficeKey,
   WORKING_STAGES,
@@ -70,6 +71,7 @@ function boss(): Promise<PgBoss> {
       await client.createQueue(name, VIDEO_QUEUE_OPTIONS[name]);
     }
     await client.createQueue(VIDEO_JOBS.pin, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.pin]);
+    await client.createQueue(VIDEO_JOBS.recreation, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recreation]);
     await client.createQueue(VIDEO_JOBS.ideas, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.ideas]);
     await client.createQueue(VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
     return client;
@@ -222,6 +224,12 @@ export async function queuePinImage(videoId: string, title: string): Promise<str
   return (await boss()).send(VIDEO_JOBS.pin, data);
 }
 
+/** Asks the video-worker to add an image the operator made with AI (ADR 0036). Returns the job's id. */
+export async function queueRecreation(videoId: string, file: string): Promise<string | null> {
+  const data: VideoRecreationJob = { videoId, file };
+  return (await boss()).send(VIDEO_JOBS.recreation, data);
+}
+
 /** Queues drawing the frames of the scenes that changed (the video-worker draws what is missing). */
 export async function queueVideoFrames(videoId: string): Promise<void> {
   const data: VideoFramesJob = { videoId };
@@ -244,9 +252,13 @@ export async function queueVideoIdeas(requestId: string): Promise<void> {
 
 export type PinStatus = { state: "waiting" } | { state: "done"; result: VideoPinResult };
 
-/** How a pin request went, from pg-boss (the job's output). */
-export async function pinStatus(videoId: string, jobId: string): Promise<PinStatus> {
-  const [job] = await (await boss()).findJobs<VideoPinJob>(VIDEO_JOBS.pin, { id: jobId });
+/** How a request to add an image went (from Commons, or made with AI), from pg-boss. */
+export async function pinStatus(
+  videoId: string,
+  jobId: string,
+  queue: typeof VIDEO_JOBS.pin | typeof VIDEO_JOBS.recreation = VIDEO_JOBS.pin,
+): Promise<PinStatus> {
+  const [job] = await (await boss()).findJobs<{ videoId: string }>(queue, { id: jobId });
   const failed = (message: string): PinStatus => ({
     state: "done",
     result: { ok: false, message },
@@ -256,7 +268,11 @@ export async function pinStatus(videoId: string, jobId: string): Promise<PinStat
     return { state: "done", result: job.output as unknown as VideoPinResult };
   }
   if (job.state === "failed" || job.state === "cancelled") {
-    return failed("No se pudo bajar la imagen. Probá de nuevo.");
+    return failed(
+      queue === VIDEO_JOBS.pin
+        ? "No se pudo bajar la imagen. Probá de nuevo."
+        : "No se pudo sumar la imagen. Probá de nuevo.",
+    );
   }
   return { state: "waiting" };
 }

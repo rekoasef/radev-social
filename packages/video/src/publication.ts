@@ -182,8 +182,15 @@ export function buildCredits(script: Script, candidates: ImageCandidate[]): stri
     .map(creditLine)
     .join("\n")}\n`;
   return made.length
-    ? `${commons}\nRecreaciones con IA (no son imágenes de archivo):\n${made.map(creditLine).join("\n")}\n`
+    ? `${commons}\nRecreaciones con IA (no son imágenes de archivo):\n${made.map((c) => `- ${scenesOf(script, c.id)}: recreación con IA`).join("\n")}\n`
     : commons;
+}
+
+/** "Escena 2" or "Escenas 2 y 5": where an image is shown. */
+function scenesOf(script: Script, image: string): string {
+  const ns = script.scenes.flatMap((s, i) => (s.image === image ? [i + 1] : []));
+  const list = ns.length > 1 ? `${ns.slice(0, -1).join(", ")} y ${ns.at(-1)}` : `${ns[0]}`;
+  return `${ns.length > 1 ? "Escenas" : "Escena"} ${list}`;
 }
 
 /** The archive images the script uses: the ones credited to Commons. */

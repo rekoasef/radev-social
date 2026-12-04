@@ -5,6 +5,7 @@ import {
   checkRejectionNote,
   FORM_LABELS,
   VIDEO_FORMS,
+  VIDEO_JOBS,
   type VideoForm,
 } from "@radev/core";
 import {
@@ -221,6 +222,16 @@ export async function pinStatusAction(videoId: string, jobId: string): Promise<P
   const ids = z.tuple([z.uuid(), z.uuid()]).safeParse([videoId, jobId]);
   if (!ids.success) return { state: "done", result: { ok: false, message: "Pedido inválido." } };
   const status = await pinStatus(...ids.data);
+  if (status.state === "done" && status.result.ok) revalidatePath(`/videos/${videoId}`);
+  return status;
+}
+
+/** How an image made with AI is going (ADR 0036): uploaded by the route, added by the worker. */
+export async function recreationStatusAction(videoId: string, jobId: string): Promise<PinStatus> {
+  await requireOperator();
+  const ids = z.tuple([z.uuid(), z.uuid()]).safeParse([videoId, jobId]);
+  if (!ids.success) return { state: "done", result: { ok: false, message: "Pedido inválido." } };
+  const status = await pinStatus(...ids.data, VIDEO_JOBS.recreation);
   if (status.state === "done" && status.result.ok) revalidatePath(`/videos/${videoId}`);
   return status;
 }

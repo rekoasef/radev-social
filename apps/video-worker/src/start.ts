@@ -17,6 +17,7 @@ import {
   type VideoOfficeJob,
   type VideoPinJob,
   type VideoRecordingJob,
+  type VideoRecreationJob,
   videoOfficeKey,
   WORKING_STAGES,
   type WorkingStage,
@@ -64,6 +65,7 @@ import { createSourcesOffice } from "./offices/sources";
 import { createVoiceOffice } from "./offices/voice";
 import { pinImage } from "./pin";
 import { listenToRecording } from "./recording";
+import { addRecreation } from "./recreation";
 import { probeVideo, remotionRenderer } from "./remotion";
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
@@ -218,6 +220,34 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       data,
     );
     log.info("pinned image", { videoId: data.videoId, ok: result.ok });
+    return result;
+  });
+
+  // An image the operator made with AI for one scene (ADR 0036). Its result is the job's output.
+  await ensureQueue(boss, VIDEO_JOBS.recreation, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recreation]);
+  await boss.work(VIDEO_JOBS.recreation, { batchSize: 1 }, async ([job]) => {
+    if (!job) return;
+    const data = job.data as VideoRecreationJob;
+    const result = await addRecreation(
+      {
+        getVideo: (id) => getVideo(db, id),
+        images: async (id) => (await getCurrentVideoDocument(db, id, "images"))?.data ?? null,
+        saveImages: async (id, doc) => {
+          await addVideoDocument(db, {
+            videoId: id,
+            kind: "images",
+            data: doc,
+            origin: "operator",
+          });
+        },
+        read: (id, path) => readMediaFile(`videos/${id}/${path}`),
+        shrink: shrinkImage,
+        sizeOf,
+        write: (id, path, bytes) => writeMediaFile(`videos/${id}/${path}`, bytes),
+      },
+      data,
+    );
+    log.info("recreation added", { videoId: data.videoId, ok: result.ok });
     return result;
   });
 

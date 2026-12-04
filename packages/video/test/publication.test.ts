@@ -107,12 +107,12 @@ describe("descripciones", () => {
 
 describe("recreaciones con IA (ADR 0036)", () => {
   // Scene 2 shows an image the operator made with AI.
-  const made = recreationCandidate("i90", "images/i90.jpg", 1, { width: 1536, height: 1024 });
+  const made = recreationCandidate("i90", "own/recreations/1.png", { width: 1536, height: 1024 });
   const withMade = {
     ...input,
     script: {
       ...script,
-      scenes: script.scenes.map((s, i) => (i === 1 ? { ...s, image: "i90" } : s)),
+      scenes: script.scenes.map((s, i) => (i === 1 || i === 4 ? { ...s, image: "i90" } : s)),
     },
     candidates: [...monaCandidates(), made],
   };
@@ -133,7 +133,7 @@ describe("recreaciones con IA (ADR 0036)", () => {
   it("`creditos.txt` las lista aparte", () => {
     const c = buildCredits(withMade.script, withMade.candidates);
     expect(c).toContain(
-      "Recreaciones con IA (no son imágenes de archivo):\n- Recreación con IA — Imagen creada con IA por el operador para la escena 2.",
+      "Recreaciones con IA (no son imágenes de archivo):\n- Escenas 2 y 5: recreación con IA",
     );
   });
 });

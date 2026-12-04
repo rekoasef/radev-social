@@ -95,7 +95,9 @@ export function SceneCard({
             <div className="video-thumb" />
           )}
           {scene.image && !frame && (
-            <span className="thumb-license">{license(scene.image.license)}</span>
+            <span className="thumb-license">
+              {scene.image.recreation ? "IA" : license(scene.image.license)}
+            </span>
           )}
           <button type="button" className="thumb-swap" onClick={onSwap}>
             <Replace className="size-3" aria-hidden="true" />

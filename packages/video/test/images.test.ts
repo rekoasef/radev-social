@@ -68,7 +68,7 @@ describe("shortCredit y creditLine", () => {
 });
 
 describe("una recreación con IA (ADR 0036)", () => {
-  const made = recreationCandidate("i40", "images/i40.png", 4, { width: 1536, height: 1024 });
+  const made = recreationCandidate("i40", "own/recreations/1.png", { width: 1536, height: 1024 });
 
   it("el crédito en pantalla dice «Recreación con IA», con el pie si hay", () => {
     expect(shortCredit(made)).toBe("Recreación con IA");
@@ -76,9 +76,7 @@ describe("una recreación con IA (ADR 0036)", () => {
   });
 
   it("la línea de créditos no inventa autor ni licencia", () => {
-    expect(creditLine(made)).toBe(
-      "- Recreación con IA — Imagen creada con IA por el operador para la escena 5.",
-    );
+    expect(creditLine(made)).toBe("- Recreación con IA — Imagen creada con IA por el operador.");
   });
 
   it("entra en la hoja de imágenes y la marca no acepta otro valor", () => {

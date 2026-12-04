@@ -14,6 +14,7 @@ const before = structuredClone(script);
 before.scenes[3]!.narration = "La obra colgaba entre un Correggio y un Tiziano.";
 const view = scriptDesk({
   videoId: "v1",
+  topic: "El robo de la Mona Lisa",
   script,
   images: imagesDocSchema.parse({ candidates }),
   dossier: dossierSchema.parse(dossier),
@@ -62,6 +63,13 @@ describe("scriptDesk", () => {
         expect(view.scenes[other - 1]?.image?.id).toBe(scene.image?.id);
       }
     }
+  });
+
+  it("gives each scene the prompt to recreate it, with its own narration (ADR 0036)", () => {
+    const third = view.scenes[2];
+    expect(third?.recreationPrompt).toContain("Tema del video: El robo de la Mona Lisa");
+    expect(third?.recreationPrompt).toContain(`esta escena: «${third?.narration}»`);
+    expect(view.images.every((i) => i.recreation === false)).toBe(true);
   });
 });
 

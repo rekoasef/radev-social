@@ -17,6 +17,35 @@ export type RecreationInput = {
   scene: number;
 };
 
+/** What the operator can upload (ADR 0036). ChatGPT gives a PNG of ~1536 × 1024. */
+export const RECREATION_EXTENSIONS = ["jpg", "jpeg", "png", "webp"] as const;
+export const RECREATION_MAX_BYTES = 15 * 1024 * 1024;
+/** Narrower than this looks blurry in a 1080 px video. */
+export const RECREATION_MIN_WIDTH = 800;
+
+/** Where an upload is kept, relative to the video's folder: a new name every time. */
+export const recreationUploadPath = (stamp: number, extension: string) =>
+  `own/recreations/${stamp}.${extension === "jpeg" ? "jpg" : extension}`;
+
+/** The extension of an image we accept, or why not. */
+export function checkRecreationFile(
+  name: string,
+  size: number,
+): { ok: true; extension: string } | { ok: false; message: string } {
+  const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (!(RECREATION_EXTENSIONS as readonly string[]).includes(extension)) {
+    return { ok: false, message: "Subí una imagen JPG, PNG o WebP." };
+  }
+  if (size === 0) return { ok: false, message: "El archivo está vacío." };
+  if (size > RECREATION_MAX_BYTES) {
+    return {
+      ok: false,
+      message: `La imagen pesa más de ${RECREATION_MAX_BYTES / 1024 / 1024} MB.`,
+    };
+  }
+  return { ok: true, extension };
+}
+
 /** The prompt to create the image of one scene by hand in ChatGPT. */
 export function recreationPrompt(input: RecreationInput): string {
   const { narrations, scene } = input;
@@ -52,17 +81,16 @@ export function recreationPrompt(input: RecreationInput): string {
 /** A candidate the operator made with AI (ADR 0036): no author, licence or Commons page. */
 export const isRecreation = (c: Pick<ImageCandidate, "recreation">) => c.recreation === true;
 
-/** The `images` entry of a recreation the operator uploaded for a scene (1-based in the text). */
+/** The `images` entry of a recreation the operator uploaded (`file`, the upload itself). */
 export function recreationCandidate(
   id: string,
   file: string,
-  scene: number,
   size: { width: number; height: number },
 ): ImageCandidate {
   return {
     id,
     title: RECREATION_CREDIT,
-    description: `Imagen creada con IA por el operador para la escena ${scene + 1}.`,
+    description: "Imagen creada con IA por el operador.",
     date: "",
     author: "",
     license: "",

@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useState } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useId, useState } from "react";
 import {
   type DeskState,
   editSceneAction,
@@ -11,6 +11,7 @@ import {
 } from "@/app/(panel)/videos/desk-actions";
 import type { ImageView } from "@/lib/video-script";
 import { DeskErrors } from "./desk-errors";
+import { RecreateScene } from "./recreate-scene";
 
 const idle: DeskState = { status: "idle" };
 /** After this long without an answer, the video-worker is probably not running. */
@@ -26,6 +27,7 @@ export function ImageSheet({
   images,
   scene,
   current,
+  prompt,
   open,
   onClose,
 }: {
@@ -34,10 +36,25 @@ export function ImageSheet({
   images: ImageView[];
   scene: number | null;
   current?: string;
+  /** The prompt to recreate the scene with AI (ADR 0036). */
+  prompt?: string;
   open: boolean;
   onClose: () => void;
 }) {
   const [state, action, pending] = useActionState(editSceneAction, idle);
+  // An image made with AI goes on the scene as soon as the video-worker adds it to the sheet.
+  const putOnScene = useCallback(
+    (imageId: string) => {
+      if (scene === null) return;
+      const form = new FormData();
+      form.set("videoId", videoId);
+      form.set("version", String(version));
+      form.set("scene", String(scene));
+      form.set("image", imageId);
+      startTransition(() => action(form));
+    },
+    [action, scene, version, videoId],
+  );
 
   useEffect(() => {
     if (state.status === "done") onClose();
@@ -55,6 +72,11 @@ export function ImageSheet({
             <Dialog.Close className="console-button">Cerrar</Dialog.Close>
           </div>
           <PinByName videoId={videoId} />
+          {scene !== null && prompt && (
+            <div className="mt-4">
+              <RecreateScene videoId={videoId} prompt={prompt} onAdded={putOnScene} />
+            </div>
+          )}
           {state.status === "error" && <DeskErrors messages={state.messages} />}
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {images.map((image) => {
@@ -66,7 +88,7 @@ export function ImageSheet({
                     {image.id} · {image.title}
                   </span>
                   <span className="timecode text-[10px] text-ink-faint">
-                    {image.license}
+                    {image.recreation ? "Recreación con IA" : image.license}
                     {image.id === current ? " · en esta escena" : ""}
                   </span>
                 </>
@@ -75,7 +97,7 @@ export function ImageSheet({
                 <li key={image.id}>
                   {scene === null ? (
                     <a
-                      href={image.page}
+                      href={image.recreation ? image.src : image.page}
                       target="_blank"
                       rel="noreferrer"
                       className="flex flex-col gap-1.5"

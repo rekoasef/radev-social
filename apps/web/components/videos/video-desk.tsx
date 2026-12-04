@@ -149,6 +149,16 @@ export function VideoDesk({
                 </li>
               ))}
             </ul>
+            {delivery.recreations > 0 && (
+              <p role="note" className="text-sm text-tally-amber">
+                Este video usa{" "}
+                {delivery.recreations === 1
+                  ? "una recreación"
+                  : `${delivery.recreations} recreaciones`}{" "}
+                con IA: al subirlo, YouTube pregunta si tiene contenido alterado o sintético.
+                Contestá que sí.
+              </p>
+            )}
             {approved ? (
               <a
                 href={`/videos/${videoId}/download`}

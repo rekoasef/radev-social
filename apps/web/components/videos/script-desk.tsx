@@ -376,6 +376,7 @@ export function ScriptDesk({
         images={desk.images}
         scene={sheet?.scene ?? null}
         current={sheet?.scene ? desk.scenes[sheet.scene - 1]?.image?.id : undefined}
+        prompt={sheet?.scene ? desk.scenes[sheet.scene - 1]?.recreationPrompt : undefined}
         open={sheet !== null}
         onClose={closeSheet}
       />
