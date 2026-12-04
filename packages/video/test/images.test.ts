@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cleanAuthor, creditLine, type ImageCandidate, licenseAllowed, shortCredit } from "../src";
+import {
+  cleanAuthor,
+  creditLine,
+  type ImageCandidate,
+  imagesDocSchema,
+  licenseAllowed,
+  recreationCandidate,
+  shortCredit,
+} from "../src";
 
 const img = (over: Partial<ImageCandidate> = {}): ImageCandidate => ({
   id: "i01",
@@ -56,5 +64,27 @@ describe("shortCredit y creditLine", () => {
     expect(creditLine(img())).toBe(
       "- Vincenzo Perugia — autor desconocido — Public domain — https://commons.wikimedia.org/wiki/File:x.jpg",
     );
+  });
+});
+
+describe("una recreación con IA (ADR 0036)", () => {
+  const made = recreationCandidate("i40", "images/i40.png", 4, { width: 1536, height: 1024 });
+
+  it("el crédito en pantalla dice «Recreación con IA», con el pie si hay", () => {
+    expect(shortCredit(made)).toBe("Recreación con IA");
+    expect(shortCredit(made, "El cuchillo")).toBe("El cuchillo · Recreación con IA");
+  });
+
+  it("la línea de créditos no inventa autor ni licencia", () => {
+    expect(creditLine(made)).toBe(
+      "- Recreación con IA — Imagen creada con IA por el operador para la escena 5.",
+    );
+  });
+
+  it("entra en la hoja de imágenes y la marca no acepta otro valor", () => {
+    expect(imagesDocSchema.safeParse({ candidates: [made] }).success).toBe(true);
+    expect(
+      imagesDocSchema.safeParse({ candidates: [{ ...made, recreation: false }] }).success,
+    ).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 // Imágenes de archivo (Wikimedia Commons): el tipo de una candidata, el filtro de licencias y los
 // créditos. La búsqueda y la descarga viven en la oficina de Imágenes (el cliente de Commons).
+import { RECREATION_CREDIT } from "./recreation";
 import { cut } from "./text";
 
 /** Una imagen candidata. La elige el código en Commons; la IA solo elige entre ellas. */
@@ -16,6 +17,8 @@ export type ImageCandidate = {
   height: number;
   /** The Wikipedia article it comes from: an image of the case itself (stage 3, VIDEO-CALIDAD). */
   article?: string;
+  /** Made with AI by the operator for one scene (ADR 0036): credited as «Recreación con IA». */
+  recreation?: true;
 };
 
 // Licencias que se pueden usar: dominio público, CC0, CC BY y CC BY-SA (con crédito).
@@ -39,6 +42,7 @@ export const cleanAuthor = (a: string) => {
 
 /** El crédito corto que va abajo en el video: qué es · autor · licencia. */
 export const shortCredit = (c: ImageCandidate, caption?: string) => {
+  if (c.recreation) return caption ? `${caption} · ${RECREATION_CREDIT}` : RECREATION_CREDIT;
   const author = cleanAuthor(c.author).split(/[,;]/)[0]?.trim() ?? "";
   const who =
     author &&
@@ -52,7 +56,9 @@ export const shortCredit = (c: ImageCandidate, caption?: string) => {
 
 /** La línea de crédito completa de la descripción y de `creditos.txt`. */
 export const creditLine = (c: ImageCandidate) =>
-  `- ${c.title} — ${cleanAuthor(c.author) || "autor desconocido"} — ${c.license} — ${c.page}`;
+  c.recreation
+    ? `- ${RECREATION_CREDIT} — ${c.description}`
+    : `- ${c.title} — ${cleanAuthor(c.author) || "autor desconocido"} — ${c.license} — ${c.page}`;
 
 // ───────────── oficina de Imágenes: lo que pide y devuelve la IA ─────────────
 import { z } from "zod";
@@ -97,6 +103,7 @@ export const imagesDocSchema = z.object({
         width: z.number(),
         height: z.number(),
         article: z.string().optional(),
+        recreation: z.literal(true).optional(),
       }),
     )
     .min(1),

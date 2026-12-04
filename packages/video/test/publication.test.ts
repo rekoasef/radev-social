@@ -5,6 +5,7 @@ import {
   buildShortDescription,
   checkPublication,
   publicationSchema,
+  recreationCandidate,
   sceneStarts,
 } from "../src";
 import { monaCandidates, monaDossier, monaManifest, monaPublication, monaScript } from "./fixtures";
@@ -100,5 +101,39 @@ describe("descripciones", () => {
     const used = new Set(script.scenes.map((s) => s.image));
     const c = buildCredits(script, monaCandidates());
     expect(c.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(used.size);
+    expect(c).not.toContain("Recreaciones con IA");
+  });
+});
+
+describe("recreaciones con IA (ADR 0036)", () => {
+  // Scene 2 shows an image the operator made with AI.
+  const made = recreationCandidate("i90", "images/i90.jpg", 1, { width: 1536, height: 1024 });
+  const withMade = {
+    ...input,
+    script: {
+      ...script,
+      scenes: script.scenes.map((s, i) => (i === 1 ? { ...s, image: "i90" } : s)),
+    },
+    candidates: [...monaCandidates(), made],
+  };
+
+  it("la descripción avisa y la lista de Commons no la incluye", () => {
+    const d = buildDescription(withMade);
+    expect(d).toContain("Algunas escenas usan recreaciones hechas con IA");
+    const commons = d.split("Imágenes de archivo (Wikimedia Commons)\n")[1]?.split("\n\n")[0];
+    expect(commons).not.toContain("Recreación con IA");
+    expect(buildShortDescription(withMade)).toContain("Algunas escenas usan recreaciones");
+  });
+
+  it("sin recreaciones no hay aviso", () => {
+    expect(buildDescription(input)).not.toContain("recreaciones");
+    expect(buildShortDescription(input)).not.toContain("recreaciones");
+  });
+
+  it("`creditos.txt` las lista aparte", () => {
+    const c = buildCredits(withMade.script, withMade.candidates);
+    expect(c).toContain(
+      "Recreaciones con IA (no son imágenes de archivo):\n- Recreación con IA — Imagen creada con IA por el operador para la escena 2.",
+    );
   });
 });

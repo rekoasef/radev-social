@@ -12,6 +12,7 @@ export * from "./package-doc";
 export * from "./prompts";
 export * from "./publication";
 export * from "./recording";
+export * from "./recreation";
 export * from "./render-doc";
 export * from "./review";
 export * from "./script";

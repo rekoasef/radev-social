@@ -2,6 +2,7 @@
 // controla) y las dos descripciones listas para pegar en YouTube.
 import { z } from "zod";
 import { creditLine, type ImageCandidate } from "./images";
+import { isRecreation, RECREATION_CREDIT } from "./recreation";
 import type { Script } from "./script";
 import { clock } from "./text";
 
@@ -106,6 +107,7 @@ export type DescriptionInput = {
   ownVoice?: boolean;
 };
 
+const RECREATIONS_NOTICE = `Algunas escenas usan recreaciones hechas con IA, no imágenes de archivo: en pantalla dicen «${RECREATION_CREDIT}».`;
 const AI_NOTICE = "Narración con voz generada por IA. Relato basado en las fuentes citadas.";
 const OWN_NOTICE = "Relato basado en las fuentes citadas.";
 const notice = (input: DescriptionInput) => (input.ownVoice ? OWN_NOTICE : AI_NOTICE);
@@ -141,8 +143,9 @@ export function buildDescription(input: DescriptionInput): string {
     ...sourceLines(input),
     "",
     "Imágenes de archivo (Wikimedia Commons)",
-    ...usedImages(input.script, input.candidates).map(creditLine),
+    ...commonsImages(input).map(creditLine),
     "",
+    ...recreationNotice(input),
     notice(input),
     "",
     p.hashtags.join(" "),
@@ -162,6 +165,7 @@ export function buildShortDescription(input: DescriptionInput): string {
     ...sourceLines(input),
     "",
     "Imágenes de archivo: Wikimedia Commons (detalle de cada una en el video completo).",
+    ...recreationNotice(input),
     notice(input),
     "",
     [...p.hashtags, "#Shorts"].join(" "),
@@ -171,5 +175,22 @@ export function buildShortDescription(input: DescriptionInput): string {
 
 /** `creditos.txt`: las imágenes usadas con autor, licencia y página. */
 export function buildCredits(script: Script, candidates: ImageCandidate[]): string {
-  return `Imágenes (Wikimedia Commons):\n${usedImages(script, candidates).map(creditLine).join("\n")}\n`;
+  const used = usedImages(script, candidates);
+  const made = used.filter(isRecreation);
+  const commons = `Imágenes (Wikimedia Commons):\n${used
+    .filter((c) => !isRecreation(c))
+    .map(creditLine)
+    .join("\n")}\n`;
+  return made.length
+    ? `${commons}\nRecreaciones con IA (no son imágenes de archivo):\n${made.map(creditLine).join("\n")}\n`
+    : commons;
+}
+
+/** The archive images the script uses: the ones credited to Commons. */
+const commonsImages = ({ script, candidates }: DescriptionInput) =>
+  usedImages(script, candidates).filter((c) => !isRecreation(c));
+
+/** The line that says some scenes were made with AI (ADR 0036), when any is used. */
+function recreationNotice({ script, candidates }: DescriptionInput): string[] {
+  return usedImages(script, candidates).some(isRecreation) ? [RECREATIONS_NOTICE] : [];
 }
