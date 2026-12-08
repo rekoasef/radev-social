@@ -2,12 +2,14 @@
 
 import { isWorkingStage, type WorkingStage } from "@radev/core";
 import {
+  addVideoDoneTopic,
   createVideo,
   createVideoIdeaRequest,
   failVideoIdeaRequest,
   getBrandById,
   getVideo,
   getVoiceById,
+  removeVideoDoneTopic,
   resumeVideoById,
   retryVideoById,
   transitionVideo,
@@ -18,7 +20,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { queueVideoIdeas, queueVideoOffice } from "@/lib/jobs";
 import { requireOperator } from "@/lib/session";
-import { ideasRequestSchema, newVideoSchema } from "@/lib/video-form";
+import { doneTopicSchema, ideasRequestSchema, newVideoSchema } from "@/lib/video-form";
 
 // The web only changes the stage (through `transitionVideo`) and queues the office's job: the
 // video-worker does the work (rule 5).
@@ -121,6 +123,25 @@ export async function requestIdeasAction(input: {
     await failVideoIdeaRequest(db, created.request.id, "No se pudo encolar el pedido.");
     return error("No se pudo mandar el pedido. Probá de nuevo.");
   }
+  revalidatePath("/videos/new");
+  return { status: "idle" };
+}
+
+/** "Ya lo hice": the topic stops being offered. */
+export async function addDoneTopicAction(topic: string): Promise<VideoActionState> {
+  await requireOperator();
+  const parsed = doneTopicSchema.safeParse(topic);
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá el tema.");
+  await addVideoDoneTopic(db, parsed.data);
+  revalidatePath("/videos/new");
+  return { status: "idle" };
+}
+
+export async function removeDoneTopicAction(id: string): Promise<VideoActionState> {
+  await requireOperator();
+  const parsed = videoId.safeParse(id);
+  if (!parsed.success) return error("Ese tema no existe.");
+  await removeVideoDoneTopic(db, parsed.data);
   revalidatePath("/videos/new");
   return { status: "idle" };
 }

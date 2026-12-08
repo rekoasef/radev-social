@@ -1018,3 +1018,15 @@ export const videoIdeaRequests = pgTable(
 );
 
 export type VideoIdeaRequest = typeof videoIdeaRequests.$inferSelect;
+
+/**
+ * Topics the operator marked as done by hand: videos made outside this database, or ideas they do
+ * not want to see again. The videos themselves already count without being here.
+ */
+export const videoDoneTopics = pgTable("video_done_topics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  topic: text("topic").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export type VideoDoneTopic = typeof videoDoneTopics.$inferSelect;

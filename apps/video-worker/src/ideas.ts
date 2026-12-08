@@ -1,6 +1,7 @@
 import { dropRepeatedIdeas, type GenerationResult, type Router } from "@radev/ai";
 import {
   type AiRoute,
+  isDoneTopic,
   resolveAiRoute,
   VIDEO_IDEA_COUNT,
   VIDEO_IDEA_TASK,
@@ -118,7 +119,10 @@ export async function proposeIdeas(deps: IdeasDeps, job: VideoIdeasJob): Promise
       hook: idea.hook,
       sources: "sources" in idea ? (idea.sources as VideoIdea["sources"]) : [],
     }));
-    const ideas = dropRepeatedIdeas(proposed, existing).map(({ title: _, ...idea }) => idea);
+    // Exact repeats first, then the same story told with other words.
+    const ideas = dropRepeatedIdeas(proposed, existing)
+      .filter((idea) => !isDoneTopic(idea.topic, existing))
+      .map(({ title: _, ...idea }) => idea);
     if (ideas.length === 0) return fail("La IA solo propuso temas que ya tenés. Probá de nuevo.");
     await deps.finish(request.id, { ...usage, ideas });
     deps.log.info("ideas proposed", { requestId: request.id, count: ideas.length, ...usage });

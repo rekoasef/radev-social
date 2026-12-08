@@ -243,11 +243,14 @@ export {
   type TiktokPublishContext,
 } from "./queries/tiktok-publishing";
 export {
+  addVideoDoneTopic,
   type CreateVideoIdeaRequestResult,
   createVideoIdeaRequest,
   failVideoIdeaRequest,
   finishVideoIdeaRequest,
+  listVideoDoneTopics,
   listVideoIdeaRequests,
+  removeVideoDoneTopic,
   startVideoIdeaRequest,
   type VideoIdeaUsage,
 } from "./queries/video-ideas";

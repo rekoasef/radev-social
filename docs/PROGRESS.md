@@ -8,7 +8,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-04, PC de la fábrica)
+> ### ▶ Retomar acá (última sesión: 2026-12-08)
+>
+> **▶ Temas ya hechos en Recepción (rama `feat/video-done-topics`, 2026-12-08).** Pedido: que no se sigan mostrando ni proponiendo ideas de videos ya hechos. Plan aprobado por el operador: los **descartados no cuentan**, y una lista «Ya hechos» a mano (los videos de las bases locales no se migraron a producción).
+> - Hecho: `core/videos/done-topics.ts` (coincidencia por palabras; otro año es otra historia), migración `0039` (solo agrega `video_done_topics`), filtro en «Nuevo video» y en el `video-worker`, botón «Ya lo hice». Tipos, 1.467 tests y build de la web en verde.
+> - **Falta:** aplicar la migración y probarlo contra una base (no había Docker en la sesión), mirarlo con login, commit, pasar a `main` y deploy.
 >
 > **▶ EN CURSO: recreaciones con IA para una escena (ADR 0036; rama `feat/video-recreations`, sale de `main`). Programado y en producción el 2026-12-04; falta probarlo con login.** Pedido: cuando la narración habla de algo que ninguna imagen muestra (ej. «un cuchillo con sangre en el suelo»), el escritorio da un **prompt para crear la imagen a mano en ChatGPT** y deja **subirla y ponerla en esa escena**.
 > - **Reglas (ADR 0036):** crédito en pantalla **«Recreación con IA»**, aviso en la descripción y recordatorio en el escritorio del video de declarar en YouTube el contenido sintético; **nunca la cara de una persona real**; el prompt sale solo de la narración y la época, sin detalles nuevos. El prompt lo arma una plantilla en código (sin tokens). Solo en el escritorio del guion.

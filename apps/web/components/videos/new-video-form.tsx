@@ -36,8 +36,10 @@ export function NewVideoForm({
   brands,
   voices,
   ideas,
+  done,
 }: {
   ideas: IdeaBoard;
+  done: { id: string; topic: string }[];
   brands: { id: string; name: string; codePrefix: string }[];
   voices: VoiceOption[];
 }) {
@@ -69,6 +71,7 @@ export function NewVideoForm({
     <form action={action} className="flex flex-col gap-7">
       <IdeaPicker
         board={ideas}
+        done={done}
         onPick={(picked) => {
           setTopic(picked);
           field.current?.focus();

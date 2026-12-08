@@ -8,6 +8,7 @@ import {
   createRouter,
 } from "@radev/ai";
 import {
+  madeVideoTopics,
   OFFICE_JOB,
   VIDEO_JOBS,
   VIDEO_QUEUE_OPTIONS,
@@ -36,6 +37,7 @@ import {
   listCurrentBrandDocuments,
   listPillars,
   listStuckVideos,
+  listVideoDoneTopics,
   listVideoIdeaRequests,
   listVideos,
   readMediaFile,
@@ -315,9 +317,15 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     });
   };
   const existingTopics = async () => {
-    const [videos, requests] = await Promise.all([listVideos(db), listVideoIdeaRequests(db)]);
+    const [videos, done, requests] = await Promise.all([
+      listVideos(db),
+      listVideoDoneTopics(db),
+      listVideoIdeaRequests(db),
+    ]);
+    // What is done goes first: the cut only drops old proposals.
     return [
-      ...videos.flatMap((v) => (v.title ? [v.title, v.topic] : [v.topic])),
+      ...madeVideoTopics(videos),
+      ...done.map((d) => d.topic),
       ...requests.flatMap((r) => r.ideas.map((idea) => idea.topic)),
     ].slice(0, 150);
   };

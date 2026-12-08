@@ -6,6 +6,13 @@ import { z } from "zod";
 export const TOPIC_MIN = 10;
 export const TOPIC_MAX = 400;
 
+/** A topic marked as done by hand: a name is enough ("Tutankamón"). */
+export const doneTopicSchema = z
+  .string()
+  .trim()
+  .min(3, "Escribí al menos 3 caracteres.")
+  .max(TOPIC_MAX, `El tema puede tener hasta ${TOPIC_MAX} caracteres.`);
+
 export const newVideoSchema = z.object({
   topic: z
     .string()

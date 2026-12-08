@@ -1,7 +1,12 @@
 import type { VideoIdea, VideoIdeaMode } from "@radev/core";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { type VideoIdeaRequest, videoIdeaRequests } from "../schema";
+import {
+  type VideoDoneTopic,
+  type VideoIdeaRequest,
+  videoDoneTopics,
+  videoIdeaRequests,
+} from "../schema";
 
 // Requests for topic ideas of a new video. queued → running → succeeded | failed. The answer is
 // written by the same update that closes the request, so a repeated job changes nothing (rule 8).
@@ -125,4 +130,18 @@ export async function videoIdeaTokens(
     .from(videoIdeaRequests)
     .where(gte(videoIdeaRequests.createdAt, since));
   return { input: total?.input ?? 0, output: total?.output ?? 0, costUsd: total?.costUsd ?? 0 };
+}
+
+/** The topics marked as done by hand, newest first. */
+export function listVideoDoneTopics(db: Database): Promise<VideoDoneTopic[]> {
+  return db.select().from(videoDoneTopics).orderBy(desc(videoDoneTopics.createdAt));
+}
+
+/** Marking the same text twice keeps one row. */
+export async function addVideoDoneTopic(db: Database, topic: string): Promise<void> {
+  await db.insert(videoDoneTopics).values({ topic }).onConflictDoNothing();
+}
+
+export async function removeVideoDoneTopic(db: Database, id: string): Promise<void> {
+  await db.delete(videoDoneTopics).where(eq(videoDoneTopics.id, id));
 }

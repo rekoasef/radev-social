@@ -67,6 +67,23 @@ describe("proposeIdeas", () => {
     expect(task.tools).toBeUndefined();
   });
 
+  it("drops a story already made even when it is worded differently", async () => {
+    const { deps } = setup(
+      {},
+      good(
+        "La noche de 1977 en que un apagón dejó a oscuras Nueva York",
+        "El submarino que no disparó en 1962",
+      ),
+    );
+    await proposeIdeas(deps, { requestId: "r1" });
+    expect(deps.finish).toHaveBeenCalledWith(
+      "r1",
+      expect.objectContaining({
+        ideas: [expect.objectContaining({ topic: "El submarino que no disparó en 1962" })],
+      }),
+    );
+  });
+
   it("searches the web and takes the brand's voice when asked", async () => {
     const { deps, generate } = setup(
       {

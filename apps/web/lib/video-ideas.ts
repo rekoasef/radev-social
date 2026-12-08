@@ -1,8 +1,8 @@
-import { VIDEO_IDEA_MODES, type VideoIdea, type VideoIdeaMode } from "@radev/core";
+import { isDoneTopic, VIDEO_IDEA_MODES, type VideoIdea, type VideoIdeaMode } from "@radev/core";
 import type { VideoIdeaRequest } from "@radev/db";
 
 // What "Nuevo video" shows of the requests for topic ideas: what is on its way, what failed and
-// the ideas of the last answer of each button.
+// the ideas of the last answer of each button that do not have a video yet.
 
 export const IDEA_MODE_LABELS: Record<VideoIdeaMode, string> = {
   generate: "Proponer ideas",
@@ -15,13 +15,15 @@ export type IdeaBoard = {
   failed: { mode: VideoIdeaMode; error: string }[];
   /** The newest answer first. */
   groups: { mode: VideoIdeaMode; id: string; ideas: VideoIdea[] }[];
+  /** Ideas left out because they are already done. */
+  hidden: number;
 };
 
 type Row = Pick<VideoIdeaRequest, "id" | "mode" | "status" | "error" | "ideas" | "createdAt">;
 
-/** `requests`: newest first. */
-export function ideaBoard(requests: readonly Row[]): IdeaBoard {
-  const board: IdeaBoard = { waiting: [], failed: [], groups: [] };
+/** `requests`: newest first. `done`: topics of the videos made and the ones marked by hand. */
+export function ideaBoard(requests: readonly Row[], done: readonly string[] = []): IdeaBoard {
+  const board: IdeaBoard = { waiting: [], failed: [], groups: [], hidden: 0 };
   const answered: Row[] = [];
   for (const mode of VIDEO_IDEA_MODES) {
     const ofMode = requests.filter((r) => r.mode === mode);
@@ -36,6 +38,11 @@ export function ideaBoard(requests: readonly Row[]): IdeaBoard {
   }
   board.groups = answered
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    .map(({ mode, id, ideas }) => ({ mode, id, ideas }));
+    .map(({ mode, id, ideas }) => {
+      const open = ideas.filter((idea) => !isDoneTopic(idea.topic, done));
+      board.hidden += ideas.length - open.length;
+      return { mode, id, ideas: open };
+    })
+    .filter((group) => group.ideas.length > 0);
   return board;
 }
