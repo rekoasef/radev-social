@@ -10,6 +10,22 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-08)
 >
+> **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 propuesto). Sesión del 2026-12-08, PC de la fábrica.**
+>
+> **Para seguir:** el operador tiene que **aprobar o cambiar el ADR 0037**. No programar antes. Con el OK, arrancar por E1 (máquina de estados, tablas y schemas del plan).
+> - Preguntas abiertas del ADR: ¿sirven los límites (500 MB por archivo, 2 GB por edición)?, ¿borrar originales 7 días después de aprobar?, ¿el amigo puede esperar a la segunda versión (a cámara) o conviene invertir el orden?
+> - En la PC de casa: `git fetch && git switch feat/video-edit && pnpm install && pnpm db:migrate` (por la `0039`). Los clips de la prueba no están en git (`spikes/video-edit/README.md`); para el ADR y E1 no hacen falta.
+>
+> **Qué se hizo y se decidió**
+> - Referencia: un video suyo de 51 s vertical (gancho arriba, subtítulos palabra por palabra, tomas de apoyo, palabras grandes, cortes, logo al final).
+> - Pedido: además de crear videos, editar material propio (para Lumus, RAdev y un amigo, marca Parce, que quiere usar la herramienta). **Primero todo en este repo; cómo venderlo se ve después.**
+> - **Prueba hecha (2026-12-08):** `spikes/video-edit` (aviso de una casa en Ramallo, 25 s, 9:16, voz de ElevenLabs, 282 caracteres; no se publica). `plan.json` es el plan de edición; `pnpm voice|clips|music|render`. Los cortes los eligió a mano la sesión de Claude Code, no `claude -p`: eso todavía no está probado. Los clips originales no van a git. Salida: `Descargas\casa-prueba\casa-ramallo.mp4`.
+> - **Al operador le gustó.** Flujo que pide: subir el material (videos, fotos, audio, etc.), explicar con sus palabras o un prompt, la IA **cuenta su plan sin generar**, se conversa hasta el OK, recién ahí se genera; después se edita a mano (lista de escenas, no línea de tiempo) o pidiéndole a la IA. Propuesto y no objetado: primero videos por tomas y después a cámara; originales borrados unos días después de aprobar, con aviso.
+> - **Prueba de `claude -p` armando el plan solo (`pnpm ai-plan`, Sonnet, esfuerzo medio, 63 cuadros): 40 s, 11k/4k tokens, USD 0,08 de lista.** Bien: orden razonable, sin datos inventados, detectó lo que falta y lo movido, ninguna escena fuera de la toma. Mal: **dijo que una toma muestra el quincho y no se ve**; para «cortando leña» eligió un tramo sin el hachazo; gancho flojo; título y carteles mal entendidos (el pedido no los explicaba). Para el diseño: una verificación que mire los cuadros exactos de cada escena contra su relato, más cuadros en las tomas con acción, y miniaturas en el plan que se aprueba.
+> - **Segunda vuelta (plan → control → una corrección; `scripts/check.ts`): ~2 min, USD 0,50 de lista.** El control marcó la parrilla y el quincho que no se distinguen, y el plan mejoró (gancho con pregunta, carteles bien usados). No alcanza para ir sin aprobación: la corrección no resolvió esas dos escenas, y plan y control dieron por vista una leña cortada que no está en el tramo (los cuadros fijos no bastan para acciones; idea: marcar los golpes por el audio). Para el diseño: las dudas del control se le muestran al operador en el plan, y el recorte se ajusta a mano.
+> - Confirmado por el operador: el quincho es otra construcción y el humo sale de la casa (las dos afirmaciones de la IA eran falsas). Algo sin toma puede ir como cartel, sin que la voz diga que se ve.
+> - Conversado, sin decidir: una instalación y VPS por cliente, mismo código con módulos que se prenden; su suscripción de Claude la conecta él (zona gris en la política de Anthropic; API key como plan B).
+>
 > **▶ Temas ya hechos en Recepción (rama `feat/video-done-topics`, 2026-12-08).** Pedido: que no se sigan mostrando ni proponiendo ideas de videos ya hechos. Plan aprobado por el operador: los **descartados no cuentan**, y una lista «Ya hechos» a mano (los videos de las bases locales no se migraron a producción).
 > - Hecho: `core/videos/done-topics.ts` (coincidencia por palabras; otro año es otra historia), migración `0039` (solo agrega `video_done_topics`), filtro en «Nuevo video» y en el `video-worker`, botón «Ya lo hice». Tipos, 1.467 tests y build de la web en verde.
 > - **En `main` y en producción desde el 2026-12-08** (`05617b3`; la migración se aplicó y la web responde).

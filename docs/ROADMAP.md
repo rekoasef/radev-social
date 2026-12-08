@@ -184,6 +184,16 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] Recreaciones con IA para una escena (ADR 0036, plan aprobado el 2026-12-03; programado el 2026-12-04, falta probarlo con login): prompt para ChatGPT armado en código, subir la imagen y ponerla en la escena, crédito «Recreación con IA», nunca la cara de una persona real
 - [ ] Temas ya hechos en «Nuevo video» (2026-12-08): no mostrar ni volver a proponer ideas con video; lista a mano para lo hecho por fuera. Programado, falta probarlo con login
 
+## Video — edición con material propio (ADR 0037, propuesto)
+
+- [x] Prueba: un aviso armado con material del operador (`spikes/video-edit`) y `claude -p` armando el plan
+- [ ] E1 Máquina de estados, tablas y schemas del plan
+- [ ] E2 Subir material y prepararlo
+- [ ] E3 Plan, control y escritorio del plan
+- [ ] E4 Voz y render
+- [ ] E5 Escritorio del video: correcciones, descarga y borrado de originales
+- [ ] E6 Prueba real con otro material
+
 ## Después de la v1
 
 - Instagram (el formato ya es 4:5)

@@ -1,0 +1,355 @@
+{
+  "fps": 30,
+  "frames": 746,
+  "scenes": [
+    {
+      "id": "s1",
+      "say": "¿Y si este finde te olvidás de la ciudad?",
+      "clip": "c4",
+      "from": 9.0,
+      "title": ["¿Y SI ESTE FINDE", "TE OLVIDÁS DE LA CIUDAD?"],
+      "at": 0.0,
+      "frames": 85,
+      "audioFrom": 0,
+      "audioTo": 2.36,
+      "words": [
+        {
+          "word": "¿Y",
+          "start": 0,
+          "end": 0.16
+        },
+        {
+          "word": "si",
+          "start": 0.187,
+          "end": 0.24
+        },
+        {
+          "word": "este",
+          "start": 0.288,
+          "end": 0.48
+        },
+        {
+          "word": "finde",
+          "start": 0.533,
+          "end": 0.8
+        },
+        {
+          "word": "te",
+          "start": 0.853,
+          "end": 0.96
+        },
+        {
+          "word": "olvidás",
+          "start": 1.013,
+          "end": 1.36
+        },
+        {
+          "word": "de",
+          "start": 1.387,
+          "end": 1.44
+        },
+        {
+          "word": "la",
+          "start": 1.467,
+          "end": 1.52
+        },
+        {
+          "word": "ciudad?",
+          "start": 1.577,
+          "end": 2.32
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "say": "En Ramallo te espera una casa rodeada de árboles.",
+      "clip": "c5",
+      "from": 0.2,
+      "title": ["RAMALLO"],
+      "at": 2.8333333333333335,
+      "frames": 109,
+      "audioFrom": 2.347,
+      "audioTo": 5.32,
+      "words": [
+        {
+          "word": "En",
+          "start": 0.0,
+          "end": 0.052999999999999936
+        },
+        {
+          "word": "Ramallo",
+          "start": 0.11299999999999999,
+          "end": 0.5329999999999999
+        },
+        {
+          "word": "te",
+          "start": 0.613,
+          "end": 0.7730000000000001
+        },
+        {
+          "word": "espera",
+          "start": 0.8069999999999999,
+          "end": 1.013
+        },
+        {
+          "word": "una",
+          "start": 1.053,
+          "end": 1.173
+        },
+        {
+          "word": "casa",
+          "start": 1.2530000000000001,
+          "end": 1.573
+        },
+        {
+          "word": "rodeada",
+          "start": 1.637,
+          "end": 2.1330000000000005
+        },
+        {
+          "word": "de",
+          "start": 2.1599999999999997,
+          "end": 2.2129999999999996
+        },
+        {
+          "word": "árboles.",
+          "start": 2.2529999999999997,
+          "end": 2.9330000000000003
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "say": "Dos habitaciones, para cuatro personas.",
+      "clip": "c1",
+      "from": 17.0,
+      "chips": ["2 habitaciones", "4 personas"],
+      "at": 6.466666666666667,
+      "frames": 85,
+      "audioFrom": 5.32,
+      "audioTo": 7.481,
+      "words": [
+        {
+          "word": "Dos",
+          "start": 0.0,
+          "end": 0.1200000000000001
+        },
+        {
+          "word": "habitaciones,",
+          "start": 0.17300000000000004,
+          "end": 1.0
+        },
+        {
+          "word": "para",
+          "start": 1.032,
+          "end": 1.1600000000000001
+        },
+        {
+          "word": "cuatro",
+          "start": 1.2059999999999995,
+          "end": 1.4799999999999995
+        },
+        {
+          "word": "personas.",
+          "start": 1.5510000000000002,
+          "end": 2.1209999999999996
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "say": "Pileta, parrilla, quincho y hasta gimnasio.",
+      "clip": "c6",
+      "from": 0.0,
+      "chips": ["Pileta", "Parrilla", "Quincho", "Gimnasio"],
+      "at": 9.3,
+      "frames": 107,
+      "audioFrom": 7.6,
+      "audioTo": 10.6,
+      "words": [
+        {
+          "word": "Pileta,",
+          "start": 0.0,
+          "end": 0.6400000000000006
+        },
+        {
+          "word": "parrilla,",
+          "start": 0.6799999999999997,
+          "end": 1.3600000000000012
+        },
+        {
+          "word": "quincho",
+          "start": 1.3870000000000005,
+          "end": 1.7599999999999998
+        },
+        {
+          "word": "y",
+          "start": 1.8800000000000008,
+          "end": 2.0
+        },
+        {
+          "word": "hasta",
+          "start": 2.040000000000001,
+          "end": 2.24
+        },
+        {
+          "word": "gimnasio.",
+          "start": 2.3000000000000007,
+          "end": 2.960000000000001
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "say": "Cortá la leña,",
+      "clip": "c3",
+      "from": 6.55,
+      "at": 12.866666666666667,
+      "frames": 57,
+      "audioFrom": 10.656,
+      "audioTo": 11.719999999999999,
+      "words": [
+        {
+          "word": "Cortá",
+          "start": 0.0,
+          "end": 0.46399999999999864
+        },
+        {
+          "word": "la",
+          "start": 0.49099999999999966,
+          "end": 0.5439999999999987
+        },
+        {
+          "word": "leña,",
+          "start": 0.5969999999999995,
+          "end": 1.0239999999999991
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "say": "prendé el fuego, y quedate sin apuro.",
+      "clip": "c2",
+      "from": 1.0,
+      "at": 14.766666666666667,
+      "frames": 91,
+      "audioFrom": 11.72,
+      "audioTo": 13.880999999999998,
+      "words": [
+        {
+          "word": "prendé",
+          "start": 0.0,
+          "end": 0.27999999999999936
+        },
+        {
+          "word": "el",
+          "start": 0.3069999999999986,
+          "end": 0.35999999999999943
+        },
+        {
+          "word": "fuego,",
+          "start": 0.3999999999999986,
+          "end": 0.7599999999999998
+        },
+        {
+          "word": "y",
+          "start": 0.879999999999999,
+          "end": 1.0
+        },
+        {
+          "word": "quedate",
+          "start": 1.048,
+          "end": 1.4799999999999986
+        },
+        {
+          "word": "sin",
+          "start": 1.5199999999999996,
+          "end": 1.6399999999999988
+        },
+        {
+          "word": "apuro.",
+          "start": 1.7199999999999989,
+          "end": 2.1209999999999987
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "say": "Tiene de todo. Vos traé las ganas.",
+      "clip": "c1",
+      "from": 39.0,
+      "at": 17.8,
+      "frames": 98,
+      "audioFrom": 13.973,
+      "audioTo": 16.68,
+      "words": [
+        {
+          "word": "Tiene",
+          "start": 0.0,
+          "end": 0.4269999999999996
+        },
+        {
+          "word": "de",
+          "start": 0.47999999999999865,
+          "end": 0.5869999999999997
+        },
+        {
+          "word": "todo.",
+          "start": 0.6669999999999998,
+          "end": 1.0669999999999984
+        },
+        {
+          "word": "Vos",
+          "start": 1.2269999999999985,
+          "end": 1.626999999999999
+        },
+        {
+          "word": "traé",
+          "start": 1.706999999999999,
+          "end": 2.0269999999999992
+        },
+        {
+          "word": "las",
+          "start": 2.0669999999999984,
+          "end": 2.1869999999999994
+        },
+        {
+          "word": "ganas.",
+          "start": 2.246999999999998,
+          "end": 2.667
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "say": "Consultá tu fecha.",
+      "clip": "c4",
+      "from": 15.8,
+      "end": {
+        "title": "Tu escapada en Ramallo",
+        "cta": "Consultá tu fecha"
+      },
+      "at": 21.066666666666666,
+      "frames": 114,
+      "audioFrom": 16.72,
+      "audioTo": 17.96,
+      "words": [
+        {
+          "word": "Consultá",
+          "start": 0.0,
+          "end": 0.6400000000000006
+        },
+        {
+          "word": "tu",
+          "start": 0.6670000000000016,
+          "end": 0.7200000000000024
+        },
+        {
+          "word": "fecha.",
+          "start": 0.7870000000000026,
+          "end": 1.2000000000000028
+        }
+      ]
+    }
+  ]
+}

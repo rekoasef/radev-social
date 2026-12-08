@@ -1,0 +1,44 @@
+{
+  "voiceId": "gBTPbHzRd0ZmV75Z5Zk4",
+  "speed": 1.05,
+  "scenes": [
+    {
+      "id": "s1",
+      "say": "¿Y si este finde te olvidás de la ciudad?",
+      "clip": "c4",
+      "from": 9.0,
+      "title": ["¿Y SI ESTE FINDE", "TE OLVIDÁS DE LA CIUDAD?"]
+    },
+    {
+      "id": "s2",
+      "say": "En Ramallo te espera una casa rodeada de árboles.",
+      "clip": "c5",
+      "from": 0.2,
+      "title": ["RAMALLO"]
+    },
+    {
+      "id": "s3",
+      "say": "Dos habitaciones, para cuatro personas.",
+      "clip": "c1",
+      "from": 17.0,
+      "chips": ["2 habitaciones", "4 personas"]
+    },
+    {
+      "id": "s4",
+      "say": "Pileta, parrilla, quincho y hasta gimnasio.",
+      "clip": "c6",
+      "from": 0.0,
+      "chips": ["Pileta", "Parrilla", "Quincho", "Gimnasio"]
+    },
+    { "id": "s5", "say": "Cortá la leña,", "clip": "c3", "from": 6.55 },
+    { "id": "s6", "say": "prendé el fuego, y quedate sin apuro.", "clip": "c2", "from": 1.0 },
+    { "id": "s7", "say": "Tiene de todo. Vos traé las ganas.", "clip": "c1", "from": 39.0 },
+    {
+      "id": "s8",
+      "say": "Consultá tu fecha.",
+      "clip": "c4",
+      "from": 15.8,
+      "end": { "title": "Tu escapada en Ramallo", "cta": "Consultá tu fecha" }
+    }
+  ]
+}

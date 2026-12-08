@@ -1,0 +1,31 @@
+{
+  "name": "@radev/spike-video-edit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paso 0 de la edici\u00f3n de video: un aviso armado con material propio, antes de dise\u00f1arlo en el sistema.",
+  "scripts": {
+    "check-v1": "node ../../scripts/with-root-env.mjs tsx scripts/check-v1.mts",
+    "ai-plan": "node ../../scripts/with-root-env.mjs tsx scripts/ai-plan.mts",
+    "typecheck": "tsc --noEmit",
+    "clips": "python3 -I scripts/clips.py",
+    "music": "python3 -I scripts/music.py",
+    "voice": "node ../../scripts/with-root-env.mjs tsx scripts/voice.mts",
+    "render": "tsx scripts/render.mts"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.0",
+    "@radev/ai": "workspace:*",
+    "@remotion/bundler": "4.0.545",
+    "@remotion/renderer": "4.0.545",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "remotion": "4.0.545",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "@types/react": "19.2.18",
+    "tsx": "4.23.15"
+  }
+}
