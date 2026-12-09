@@ -7,31 +7,31 @@ import {
   editVideoSize,
 } from "@radev/video/render/edit";
 import { Player, type PlayerRef } from "@remotion/player";
-import { useEffect, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
 
 // The cut, drawn live in the browser by the same composition the worker renders (ADR 0037): what
 // is seen here is what comes out. It plays the editor's light copies; the web renders nothing
-// (rule 5).
+// (rule 5). `overlay` goes on top (the handle to move a text); it only catches the pointer where
+// it draws something, so a click on the video still plays and pauses.
 
-/** A jump asked from outside; `key` changes on every click, so the same scene twice jumps twice. */
-export type EditSeek = { frame: number; key: number };
-
-export function EditPlayer({ props, seek }: { props: EditVideoProps; seek?: EditSeek | null }) {
-  const player = useRef<PlayerRef>(null);
+export function EditPlayer({
+  props,
+  playerRef,
+  overlay,
+}: {
+  props: EditVideoProps;
+  playerRef: RefObject<PlayerRef | null>;
+  overlay?: ReactNode;
+}) {
   const { width, height } = editVideoSize(props.format);
   const vertical = height > width;
 
-  // A click on a scene jumps the player to its start.
-  useEffect(() => {
-    if (seek) player.current?.seekTo(seek.frame);
-  }, [seek]);
-
   return (
     <div
-      className={`overflow-hidden rounded-md border border-bezel bg-black ${vertical ? "mx-auto w-full max-w-[min(100%,calc(70vh*9/16))]" : "w-full"}`}
+      className={`relative overflow-hidden rounded-md border border-bezel bg-black ${vertical ? "mx-auto w-full max-w-[min(100%,calc(70vh*9/16))]" : "w-full"}`}
     >
       <Player
-        ref={player}
+        ref={playerRef}
         component={EditVideo}
         inputProps={props}
         durationInFrames={Math.max(1, editVideoFrames(props.plan))}
@@ -46,6 +46,14 @@ export function EditPlayer({ props, seek }: { props: EditVideoProps; seek?: Edit
         bufferStateDelayInMilliseconds={300}
         acknowledgeRemotionLicense
       />
+      {overlay ? (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0"
+          style={{ aspectRatio: `${width} / ${height}` }}
+        >
+          {overlay}
+        </div>
+      ) : null}
     </div>
   );
 }

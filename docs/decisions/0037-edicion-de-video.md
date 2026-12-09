@@ -36,6 +36,8 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 | Cierre | logo y placa final |
 
 - **En la PC.** En el celular: mirar, aprobar y pedirle cambios a la IA.
+- **Guardar con botón** (aprobado el 2026-12-09, E4): deshacer y rehacer en memoria, y cada «Guardar» deja una versión. Lo que el código encuentra mal en el plan (un número que no está en los datos, un largo fuera de 10–90 s) se muestra y no frena el guardado; frena «Exportar».
+- **La marca en los textos** (aprobado el 2026-12-09): el color de acento en E4; la tipografía en E5.
 - **Mientras no hay voz**, el relato se muestra como texto. La voz se rehace solo si cambió lo que se dice (`needsNewVoice`).
 
 ### Reglas

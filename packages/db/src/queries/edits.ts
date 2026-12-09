@@ -414,6 +414,73 @@ export function addEditDocument(db: Executor, input: AddEditDocumentInput): Prom
   });
 }
 
+export type SavePlanOutcome =
+  | { ok: true; doc: EditDocument }
+  | { ok: false; reason: string; conflict: boolean };
+
+/**
+ * Saves the plan changed by hand in the editor as a new version (ADR 0037, E4), only while the
+ * edit is in the editor and only on top of the version the operator was editing: if another tab
+ * or the AI saved one in between, nothing is saved and `conflict` says so.
+ */
+export function saveEditPlanByHand(
+  db: Executor,
+  editId: string,
+  baseVersion: number,
+  data: Record<string, unknown>,
+): Promise<SavePlanOutcome> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ stage: edits.stage })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe.", conflict: false };
+    if (edit.stage !== "editing") {
+      return { ok: false, reason: "La edición ya no está en el editor.", conflict: true };
+    }
+    const [last] = await tx
+      .select({ version: sql<number>`max(${editDocuments.version})` })
+      .from(editDocuments)
+      .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, "plan")));
+    const current = Number(last?.version ?? 0);
+    if (current !== baseVersion) {
+      return {
+        ok: false,
+        reason: `Mientras editabas se guardó la versión ${current}. Recargá la página para verla (tus cambios sin guardar se pierden).`,
+        conflict: true,
+      };
+    }
+    const [doc] = await tx
+      .insert(editDocuments)
+      .values({ editId, kind: "plan", version: current + 1, data, origin: "operator" })
+      .returning();
+    if (!doc) throw new Error("No se pudo guardar el plan.");
+    return { ok: true, doc };
+  });
+}
+
+/** One version of a document, or null. */
+export async function getEditDocumentVersion(
+  db: Executor,
+  editId: string,
+  kind: EditDocumentKind,
+  version: number,
+): Promise<EditDocument | null> {
+  const [doc] = await db
+    .select()
+    .from(editDocuments)
+    .where(
+      and(
+        eq(editDocuments.editId, editId),
+        eq(editDocuments.kind, kind),
+        eq(editDocuments.version, version),
+      ),
+    )
+    .limit(1);
+  return doc ?? null;
+}
+
 /** The current (highest) version of a document, or null if there is none yet. */
 export async function getCurrentEditDocument(
   db: Executor,

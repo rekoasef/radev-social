@@ -1,115 +1,98 @@
 import type { Edit, EditAsset, EditDocument } from "@radev/db";
 import { parseTheme } from "@radev/slides";
 import {
-  type EditCheckDoc,
+  type EditPlanContext,
   type EditPlanDoc,
   editCheckDocSchema,
   editPlanDocSchema,
-  nearestFrame,
+  normalizeEditPlan,
   proxyPath,
 } from "@radev/video";
 import type { EditVideoAsset, EditVideoProps } from "@radev/video/render/edit";
+import { formatDateTime } from "./time";
+import { STUDIO_TIME_ZONE } from "./video-time";
 
-// What the editor page shows of the AI's cut (ADR 0037): the player's props (with the editor's
-// light copies) and one card per scene with its thumbnail, its span and the check's doubt.
+// What the editor gets (ADR 0037, E4): the plan with its ids, the player's props (with the editor's
+// light copies), each take's length and frames (to trim and for thumbnails), the check's doubts
+// following their scene by id, and the plan's versions. Scene cards are drawn from the plan on the
+// client, because they change as the operator edits.
 
-export type EditSceneView = {
-  n: number;
-  /** The scene's first frame in the video (the player jumps there). */
-  startFrame: number;
-  asset: string;
-  kind: "video" | "photo" | null;
-  span: string;
-  thumbnail: string | null;
-  say: string;
-  title: string;
-  chips: string[];
-  why: string;
-  keepSound: boolean;
-  /** What the check saw and why it doubts; null when it found nothing (or did not run). */
-  doubt: { seen: string; problem: string } | null;
+export type EditorAsset = {
+  ref: string;
+  kind: "video" | "photo";
+  /** null in a photo. */
+  seconds: number | null;
+  width: number;
+  height: number;
+  /** The frames kept when preparing, as URLs (thumbnails and the timeline). */
+  frames: { at: number; url: string }[];
 };
+
+export type EditDoubt = { seen: string; problem: string };
+
+/** A saved version of the plan; `when` in the studio's time zone (rule 11). */
+export type EditPlanVersion = { version: number; byHand: boolean; when: string };
 
 export type EditCutView = {
   player: EditVideoProps;
+  /** The current plan, with an id on every scene and text. */
   plan: EditPlanDoc;
   planVersion: number;
-  /** null: the check did not run on this version of the plan. */
-  checked: boolean;
-  scenes: EditSceneView[];
-  seconds: number;
+  /** The version of the plan the check looked at; null when no check could be read. */
+  checkedVersion: number | null;
+  /** The check's doubts by scene id. */
+  doubts: Record<string, EditDoubt>;
+  assets: Record<string, EditorAsset>;
+  context: EditPlanContext;
+  versions: EditPlanVersion[];
 };
 
-const FPS = 30;
-const seconds = (n: number) => `${(Math.round(n * 10) / 10).toFixed(1).replace(".", ",")} s`;
+type Doc = Pick<EditDocument, "version" | "data">;
+
+export type BuildEditCutInput = {
+  edit: Pick<Edit, "id" | "format" | "brief" | "facts" | "voiceSource">;
+  plan: Doc | null;
+  check: Pick<EditDocument, "data"> | null;
+  /** The version of the plan the check looked at (the current one, or an older one). */
+  checkedPlan: Doc | null;
+  assets: readonly EditAsset[];
+  accent: string | null;
+  versions: readonly Pick<EditDocument, "version" | "origin" | "createdAt">[];
+};
 
 /** The path of a file inside the edit's folder (`prepared/f1.jpg`), for the player's `base`. */
 const inside = (editId: string, path: string) => path.replace(`edits/${editId}/`, "");
 
-/** The brand's accent color, for the editor's labels and the end card's button (null: no brand). */
-export function brandAccent(
-  brand: { stylePreset: string; themeTokens: Record<string, unknown> } | null,
-): string | null {
-  if (!brand) return null;
-  const parsed = parseTheme(brand.stylePreset, brand.themeTokens);
-  return parsed.ok ? parsed.theme.tokens.colors.accent : null;
-}
+export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
+  const { edit } = input;
+  const parsed = editPlanDocSchema.safeParse(input.plan?.data);
+  if (!parsed.success || !input.plan) return null;
+  const plan = normalizeEditPlan(parsed.data, edit.format);
 
-export function buildEditCut(
-  edit: Pick<Edit, "id" | "format">,
-  planDoc: Pick<EditDocument, "version" | "data"> | null,
-  checkDoc: Pick<EditDocument, "data"> | null,
-  assets: readonly EditAsset[],
-  accent: string | null = null,
-): EditCutView | null {
-  const parsed = editPlanDocSchema.safeParse(planDoc?.data);
-  if (!parsed.success || !planDoc) return null;
-  const plan = parsed.data;
-  const check = editCheckDocSchema.safeParse(checkDoc?.data);
-  const current: EditCheckDoc | null =
-    check.success && check.data.planVersion === planDoc.version ? check.data : null;
-
-  const byRef = new Map(assets.filter((a) => a.preparedFile && !a.problem).map((a) => [a.ref, a]));
+  const usable = input.assets.filter((a) => a.preparedFile && !a.problem);
   const shown: Record<string, EditVideoAsset> = {};
-  for (const scene of plan.scenes) {
-    const asset = byRef.get(scene.asset);
-    if (!asset?.preparedFile || (asset.kind !== "video" && asset.kind !== "photo")) continue;
+  const assets: Record<string, EditorAsset> = {};
+  for (const asset of usable) {
+    if (!asset.preparedFile || (asset.kind !== "video" && asset.kind !== "photo")) continue;
     shown[asset.ref] = {
       kind: asset.kind,
       src: asset.kind === "video" ? proxyPath(asset.ref) : inside(edit.id, asset.preparedFile),
       width: asset.width ?? 0,
       height: asset.height ?? 0,
     };
-  }
-  const music = plan.music.asset ? byRef.get(plan.music.asset) : undefined;
-  const logo = assets.find((a) => a.kind === "logo" && a.preparedFile && !a.problem);
-
-  let frame = 0;
-  const scenes = plan.scenes.map((scene, i): EditSceneView => {
-    const asset = byRef.get(scene.asset);
-    const kind = asset?.kind === "video" || asset?.kind === "photo" ? asset.kind : null;
-    const thumb = nearestFrame(asset?.frames ?? [], scene.from + Math.min(0.5, scene.seconds / 2));
-    const verdict = current?.scenes.find((s) => s.scene === i + 1);
-    const view: EditSceneView = {
-      n: i + 1,
-      startFrame: frame,
-      asset: scene.asset,
-      kind,
-      span:
-        kind === "video"
-          ? `del ${seconds(scene.from)} al ${seconds(scene.from + scene.seconds)}`
-          : seconds(scene.seconds),
-      thumbnail: thumb ? `/media/${thumb.file}` : null,
-      say: scene.say,
-      title: scene.title,
-      chips: scene.chips,
-      why: scene.why,
-      keepSound: scene.keepSound,
-      doubt: verdict && !verdict.ok ? { seen: verdict.seen, problem: verdict.problem } : null,
+    assets[asset.ref] = {
+      ref: asset.ref,
+      kind: asset.kind,
+      seconds: asset.kind === "video" ? asset.seconds : null,
+      width: asset.width ?? 0,
+      height: asset.height ?? 0,
+      frames: (asset.frames ?? []).map((f) => ({ at: f.at, url: `/media/${f.file}` })),
     };
-    frame += Math.max(1, Math.round(scene.seconds * FPS));
-    return view;
-  });
+  }
+  const music = plan.music.asset ? usable.find((a) => a.ref === plan.music.asset) : undefined;
+  const logo = usable.find((a) => a.kind === "logo");
+
+  const { checkedVersion, doubts } = readDoubts(input, edit.format);
 
   return {
     player: {
@@ -119,13 +102,62 @@ export function buildEditCut(
       music:
         music?.kind === "music" && music.preparedFile ? inside(edit.id, music.preparedFile) : null,
       logo: logo?.preparedFile ? inside(edit.id, logo.preparedFile) : null,
-      accent,
+      accent: input.accent,
       base: `/media/edits/${edit.id}/`,
     },
     plan,
-    planVersion: planDoc.version,
-    checked: current !== null,
-    scenes,
-    seconds: plan.scenes.reduce((sum, s) => sum + s.seconds, 0),
+    planVersion: input.plan.version,
+    checkedVersion,
+    doubts,
+    assets,
+    context: editPlanContext(edit, input.assets),
+    versions: input.versions.map((v) => ({
+      version: v.version,
+      byHand: v.origin === "operator",
+      when: formatDateTime(v.createdAt, STUDIO_TIME_ZONE),
+    })),
   };
+}
+
+/** The check's doubts by the id of their scene, read from the version of the plan it looked at. */
+function readDoubts(
+  input: BuildEditCutInput,
+  format: Edit["format"],
+): { checkedVersion: number | null; doubts: Record<string, EditDoubt> } {
+  const check = editCheckDocSchema.safeParse(input.check?.data);
+  const checked = editPlanDocSchema.safeParse(input.checkedPlan?.data);
+  if (!check.success || !checked.success || input.checkedPlan?.version !== check.data.planVersion) {
+    return { checkedVersion: null, doubts: {} };
+  }
+  const scenes = normalizeEditPlan(checked.data, format).scenes;
+  const doubts: Record<string, EditDoubt> = {};
+  for (const verdict of check.data.scenes) {
+    const id = scenes[verdict.scene - 1]?.id;
+    if (!verdict.ok && id) doubts[id] = { seen: verdict.seen, problem: verdict.problem };
+  }
+  return { checkedVersion: check.data.planVersion, doubts };
+}
+
+/** What `checkEditPlan` needs to know about the edit (the same the worker gives it). */
+export function editPlanContext(
+  edit: Pick<Edit, "brief" | "facts" | "voiceSource">,
+  assets: readonly EditAsset[],
+): EditPlanContext {
+  return {
+    assets: assets
+      .filter((a) => a.preparedAt && !a.problem)
+      .map(({ ref, kind, seconds }) => ({ ref, kind, seconds })),
+    brief: edit.brief,
+    facts: edit.facts,
+    voice: edit.voiceSource,
+  };
+}
+
+/** The brand's accent color, for the editor's labels and the end card's button (null: no brand). */
+export function brandAccent(
+  brand: { stylePreset: string; themeTokens: Record<string, unknown> } | null,
+): string | null {
+  if (!brand) return null;
+  const parsed = parseTheme(brand.stylePreset, brand.themeTokens);
+  return parsed.ok ? parsed.theme.tokens.colors.accent : null;
 }

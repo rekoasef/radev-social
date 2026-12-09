@@ -5,6 +5,7 @@ import {
   getCurrentEditDocument,
   getEdit,
   listEditAssets,
+  listEditDocumentVersions,
   mediaFreeBytes,
 } from "@radev/db";
 import type { Metadata } from "next";
@@ -32,23 +33,33 @@ export const metadata: Metadata = { title: "Edición · RAdev Social" };
 const VOICE_LABELS = { elevenlabs: "Voz de IA", uploaded: "Tu audio", none: "Sin voz" } as const;
 
 // One edit (ADR 0037): its material while it is uploaded and prepared, then the AI's cut playing
-// in the editor. Editing by hand comes in E4.
+// in the editor, where it is changed by hand (E4) or by asking the AI.
 export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
-  const [assets, used, free, planDoc, checkDoc, brand] = await Promise.all([
+  const editing = edit.stage === "editing";
+  const [assets, used, free, versions, checkDoc, brand] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
-    getCurrentEditDocument(db, edit.id, "plan"),
-    getCurrentEditDocument(db, edit.id, "check"),
-    edit.brandId ? getBrandById(db, edit.brandId) : null,
+    editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
+    editing ? getCurrentEditDocument(db, edit.id, "check") : null,
+    editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
   ]);
-  const cut =
-    edit.stage === "editing"
-      ? buildEditCut(edit, planDoc, checkDoc, assets, brandAccent(brand ?? null))
-      : null;
+  const planDoc = versions.at(-1) ?? null;
+  const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
+  const cut = editing
+    ? buildEditCut({
+        edit,
+        plan: planDoc,
+        check: checkDoc,
+        checkedPlan: versions.find((v) => v.version === checkedVersion) ?? null,
+        assets,
+        accent: brandAccent(brand ?? null),
+        versions,
+      })
+    : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
     "media",

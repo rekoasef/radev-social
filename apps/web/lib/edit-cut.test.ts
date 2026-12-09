@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { buildEditCut } from "./edit-cut";
 
 const at = new Date("2026-12-09T12:00:00Z");
-const edit = { id: "e1", format: "9x16" as const };
+const edit = {
+  id: "e1",
+  format: "9x16" as const,
+  brief: "Un aviso",
+  facts: "2 habitaciones",
+  voiceSource: "none" as const,
+};
 
 const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
   id: `id-${ref}`,
@@ -53,43 +59,86 @@ const assets = [
   asset("m1", { kind: "music", preparedFile: "edits/e1/prepared/m1.m4a", frames: null }),
 ];
 
+const versions = [
+  { version: 2, origin: "office" as const, createdAt: at },
+  { version: 3, origin: "operator" as const, createdAt: at },
+];
+const build = (over: Partial<Parameters<typeof buildEditCut>[0]> = {}) =>
+  buildEditCut({
+    edit,
+    plan: { version: 3, data: plan },
+    check: null,
+    checkedPlan: null,
+    assets,
+    accent: null,
+    versions,
+    ...over,
+  });
+
 describe("the cut on the editor page", () => {
-  it("plays the editor's copies and lists each scene with its start", () => {
-    const cut = buildEditCut(edit, { version: 3, data: plan }, null, assets);
+  it("plays the editor's copies, with an id on every scene", () => {
+    const cut = build({ accent: "#3B82F6" });
     expect(cut?.player.base).toBe("/media/edits/e1/");
     expect(cut?.player.assets).toEqual({
       v1: { kind: "video", src: "proxy/v1.mp4", width: 1920, height: 1080 },
       f1: { kind: "photo", src: "prepared/f1.jpg", width: 1920, height: 1080 },
     });
     expect(cut?.player.music).toBe("prepared/m1.m4a");
-    expect(cut?.scenes.map((s) => s.startFrame)).toEqual([0, 105]);
-    expect(cut?.scenes[0]?.span).toBe("del 2,0 s al 5,5 s");
-    expect(cut?.scenes[0]?.thumbnail).toBe("/media/edits/e1/frames/v1/2.2.jpg");
-    expect(cut?.seconds).toBe(7.5);
-    expect(cut?.checked).toBe(false);
+    expect(cut?.player.accent).toBe("#3B82F6");
+    expect(cut?.plan.scenes.map((s) => s.id)).toEqual(["s1", "s2"]);
+    expect(cut?.player.plan.scenes).toBe(cut?.plan.scenes);
   });
 
-  it("marks the check's doubts only when it checked this version", () => {
+  it("gives the editor each take's length and frames, and the versions", () => {
+    const cut = build();
+    expect(cut?.assets.v1?.seconds).toBe(20);
+    expect(cut?.assets.f1?.seconds).toBeNull();
+    expect(cut?.assets.v1?.frames[1]).toEqual({
+      at: 2.2,
+      url: "/media/edits/e1/frames/v1/2.2.jpg",
+    });
+    expect(cut?.assets.m1).toBeUndefined();
+    expect(cut?.context.assets.map((a) => a.ref)).toEqual(["v1", "f1", "m1"]);
+    expect(cut?.versions).toEqual([
+      { version: 2, byHand: false, when: "9 dic 09:00" },
+      { version: 3, byHand: true, when: "9 dic 09:00" },
+    ]);
+  });
+
+  it("the check's doubts follow their scene, also after reordering", () => {
     const check = {
-      planVersion: 3,
+      planVersion: 2,
       scenes: [
         { scene: 1, seen: "Una casa", ok: true, problem: "" },
         { scene: 2, seen: "Un árbol", ok: false, problem: "No se ve la pileta." },
       ],
     };
-    const cut = buildEditCut(edit, { version: 3, data: plan }, { data: check }, assets);
-    expect(cut?.checked).toBe(true);
-    expect(cut?.scenes.map((s) => s.doubt)).toEqual([
-      null,
-      { seen: "Un árbol", problem: "No se ve la pileta." },
-    ]);
-    const old = buildEditCut(edit, { version: 4, data: plan }, { data: check }, assets);
-    expect(old?.checked).toBe(false);
-    expect(old?.scenes.every((s) => s.doubt === null)).toBe(true);
+    const moved = {
+      ...plan,
+      scenes: [
+        { ...plan.scenes[1], id: "s2" },
+        { ...plan.scenes[0], id: "s1" },
+      ],
+    };
+    const cut = build({
+      plan: { version: 3, data: moved },
+      check: { data: check },
+      checkedPlan: { version: 2, data: plan },
+    });
+    expect(cut?.checkedVersion).toBe(2);
+    expect(cut?.doubts).toEqual({ s2: { seen: "Un árbol", problem: "No se ve la pileta." } });
+    expect(cut?.plan.scenes[0]?.id).toBe("s2");
+  });
+
+  it("without the plan the check looked at, there are no doubts", () => {
+    const check = { planVersion: 2, scenes: [{ scene: 1, seen: "", ok: false, problem: "Mal" }] };
+    const cut = build({ check: { data: check }, checkedPlan: null });
+    expect(cut?.checkedVersion).toBeNull();
+    expect(cut?.doubts).toEqual({});
   });
 
   it("returns nothing without a readable plan", () => {
-    expect(buildEditCut(edit, null, null, assets)).toBeNull();
-    expect(buildEditCut(edit, { version: 1, data: { idea: 1 } }, null, assets)).toBeNull();
+    expect(build({ plan: null })).toBeNull();
+    expect(build({ plan: { version: 1, data: { idea: 1 } } })).toBeNull();
   });
 });

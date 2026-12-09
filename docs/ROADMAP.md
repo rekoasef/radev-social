@@ -190,7 +190,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [x] E1 Máquina de estados, tablas y schemas del plan (2026-12-09, migración `0040`)
 - [ ] E2 Crear una edición, subir material por partes y prepararlo (y las etapas del editor). Programado el 2026-12-09 (migración `0041`); falta probar la subida con login
 - [ ] E3 Primer corte con IA y control; el reproductor en el panel. Programado el 2026-12-09 (migración `0042`); falta mirarlo con login
-- [ ] E4 Editor básico: línea de tiempo, encuadre, velocidad y textos
+- [ ] E4 Editor básico: línea de tiempo, encuadre, velocidad y textos. Programado el 2026-12-09 (sin migración); falta probarlo con login
 - [ ] E5 Filtros, transiciones y audio
 - [ ] E6 Voz y subtítulos
 - [ ] E7 Exportar, revisar, descargar y borrar originales

@@ -1,14 +1,629 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
-import { askAiAction, type EditActionState } from "@/app/(panel)/edits/actions";
+import {
+  CENTER,
+  checkEditPlan,
+  deleteScene,
+  duplicateScene,
+  EDIT_FPS,
+  type EditPlanDoc,
+  type EditPlanScene,
+  editSceneAt,
+  editSceneStarts,
+  MIN_SCENE_SECONDS,
+  moveScene,
+  nearestFrame,
+  sceneSpan,
+  setSceneSpeed,
+  slideScene,
+  splitScene,
+  trimScene,
+} from "@radev/video";
+import type { PlayerRef } from "@remotion/player";
+import {
+  type PointerEvent,
+  useActionState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import {
+  askAiAction,
+  type EditActionState,
+  restoreEditPlanAction,
+  saveEditPlanAction,
+} from "@/app/(panel)/edits/actions";
 import type { EditCutView } from "@/lib/edit-cut";
-import { EditPlayer, type EditSeek } from "./edit-player";
+import { EditInspector } from "./edit-inspector";
+import { EditPlayer } from "./edit-player";
+import { clock, EditTimeline } from "./edit-timeline";
+import { useHistory } from "./use-history";
 
-// The editor (ADR 0037), first part: the AI's cut playing live, its scenes with the check's doubts
-// and «Pedirle a la IA». Editing by hand comes in E4.
+// The editor (ADR 0037, E4): the cut playing live, a timeline to order, trim, split, duplicate and
+// delete scenes, the selected scene's settings and its texts (dragged on the video). Undo and redo
+// in memory; «Guardar» keeps a new version of the plan. On a phone: watch, read and ask the AI.
 
 const idle: EditActionState = { status: "idle" };
+const newId = () => crypto.randomUUID().slice(0, 8);
+
+type Plan = EditPlanDoc;
+
+const replaceScene = (plan: Plan, index: number, scene: EditPlanScene): Plan => ({
+  ...plan,
+  scenes: plan.scenes.map((s, i) => (i === index ? scene : s)),
+});
+
+/** What is saved: the plan without empty texts (they would not pass the schema). */
+const forSaving = (plan: Plan): Plan => ({
+  ...plan,
+  scenes: plan.scenes.map((s) => ({
+    ...s,
+    texts: s.texts?.filter((t) => t.text.trim() !== ""),
+  })),
+});
+
+export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
+  const history = useHistory<Plan>(cut.plan);
+  const plan = history.present;
+  const [saved, setSaved] = useState({ version: cut.planVersion, plan: cut.plan });
+  const dirty = plan !== saved.plan;
+
+  // A new version came from the server (the AI, another tab or «Volver a esta versión») and there
+  // is nothing unsaved here: start from it.
+  if (cut.planVersion !== saved.version && !dirty) {
+    setSaved({ version: cut.planVersion, plan: cut.plan });
+    history.reset(cut.plan);
+  }
+
+  const playerRef = useRef<PlayerRef>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(plan.scenes[0]?.id ?? null);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [saving, startSaving] = useTransition();
+  const trimOrigin = useRef<{ key: string; scene: EditPlanScene } | null>(null);
+
+  const index = Math.max(
+    0,
+    plan.scenes.findIndex((s) => s.id === selectedId),
+  );
+  const scene = plan.scenes[index];
+  const starts = editSceneStarts(plan);
+  const total = plan.scenes.reduce((sum, s) => sum + s.seconds, 0);
+  const problems = useMemo(() => checkEditPlan(plan, cut.context), [plan, cut.context]);
+  const player = useMemo(
+    () => ({ ...cut.player, plan: { scenes: plan.scenes, end: plan.end, music: plan.music } }),
+    [cut.player, plan],
+  );
+  const assetSeconds = (s: EditPlanScene) => cut.assets[s.asset]?.seconds ?? null;
+  const seek = (frame: number) => playerRef.current?.seekTo(Math.max(0, frame));
+  const frameNow = () => playerRef.current?.getCurrentFrame() ?? 0;
+
+  const save = () =>
+    startSaving(async () => {
+      const result = await saveEditPlanAction({
+        editId,
+        baseVersion: saved.version,
+        plan: forSaving(plan),
+      });
+      if (!result.ok) {
+        setMessage({ tone: "error", text: result.message });
+        return;
+      }
+      setSaved({ version: result.version, plan });
+      setMessage({ tone: "ok", text: `Guardado como versión ${result.version}.` });
+    });
+
+  const restore = (version: number) =>
+    startSaving(async () => {
+      const result = await restoreEditPlanAction({ editId, baseVersion: saved.version, version });
+      setMessage(
+        result.ok
+          ? {
+              tone: "ok",
+              text: `Volviste a la versión ${version} (guardada como ${result.version}).`,
+            }
+          : { tone: "error", text: result.message },
+      );
+    });
+
+  // Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) and Ctrl+S; inside a field, its own undo wins.
+  const keys = useRef({ undo: history.undo, redo: history.redo, save, dirty, saving });
+  useEffect(() => {
+    keys.current = { undo: history.undo, redo: history.redo, save, dirty, saving };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === "s") {
+        event.preventDefault();
+        if (keys.current.dirty && !keys.current.saving) keys.current.save();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        keys.current.undo();
+      } else if ((key === "z" && event.shiftKey) || key === "y") {
+        event.preventDefault();
+        keys.current.redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Leaving with unsaved changes asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const selectScene = (id: string, frame: number) => {
+    setSelectedId(id);
+    setSelectedTextId(null);
+    seek(frame);
+  };
+
+  const changeScene = (next: (s: EditPlanScene) => EditPlanScene, merge?: string) =>
+    history.apply((p) => {
+      const current = p.scenes[index];
+      return current ? replaceScene(p, index, next(current)) : p;
+    }, merge);
+
+  /** Splits the selected scene at the playhead, if it is inside it (and not at its edges). */
+  const split = () => {
+    if (!scene) return;
+    const at = editSceneAt(plan, frameNow());
+    if (
+      at.index !== index ||
+      at.seconds < MIN_SCENE_SECONDS ||
+      scene.seconds - at.seconds < MIN_SCENE_SECONDS
+    ) {
+      setMessage({
+        tone: "error",
+        text: "Para dividir, poné el cursor rojo dentro de esta escena, a más de medio segundo de sus bordes.",
+      });
+      return;
+    }
+    setMessage(null);
+    history.apply((p) => splitScene(p, index, at.seconds, newId));
+  };
+
+  const doubtOf = (s: EditPlanScene) => (s.id ? cut.doubts[s.id] : undefined);
+  const staleCheck = cut.checkedVersion !== null && cut.checkedVersion !== saved.version;
+  const doubts = plan.scenes.filter(doubtOf).length;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
+          <EditPlayer
+            props={player}
+            playerRef={playerRef}
+            overlay={
+              scene && selectedTextId ? (
+                <TextHandle
+                  scene={scene}
+                  textId={selectedTextId}
+                  onMove={(x, y) =>
+                    changeScene(
+                      (s) => ({
+                        ...s,
+                        texts: (s.texts ?? []).map((t) =>
+                          t.id === selectedTextId ? { ...t, x, y } : t,
+                        ),
+                      }),
+                      `move-${selectedTextId}`,
+                    )
+                  }
+                />
+              ) : null
+            }
+          />
+          <p className="text-sm text-ink-dim">
+            {plan.scenes.length} escenas · {clock(total)} · versión {saved.version}
+            {dirty ? " · cambios sin guardar" : ""}. Todavía sin voz: el relato está en cada escena.
+          </p>
+          <div className="hidden flex-wrap items-center gap-2 lg:flex">
+            <button
+              type="button"
+              className="console-button console-button-primary"
+              onClick={save}
+              disabled={!dirty || saving}
+            >
+              {saving ? "Guardando…" : dirty ? "Guardar" : "Guardado"}
+            </button>
+            <button
+              type="button"
+              className="console-button"
+              onClick={history.undo}
+              disabled={!history.canUndo}
+              title="Ctrl+Z"
+            >
+              Deshacer
+            </button>
+            <button
+              type="button"
+              className="console-button"
+              onClick={history.redo}
+              disabled={!history.canRedo}
+              title="Ctrl+Shift+Z"
+            >
+              Rehacer
+            </button>
+          </div>
+          {message && (
+            <p
+              role={message.tone === "error" ? "alert" : "status"}
+              className={`text-sm ${message.tone === "error" ? "text-tally-red" : "text-tally-green"}`}
+            >
+              {message.text}
+            </p>
+          )}
+          {problems.length > 0 && (
+            <div role="status" className="rounded-md border border-tally-amber p-3 text-sm">
+              <p className="text-tally-amber">Para poder exportar, falta resolver:</p>
+              <ul className="mt-1 list-disc pl-5 text-ink">
+                {problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-5">
+          <p className="text-sm text-ink">{plan.idea}</p>
+          {plan.request && <p className="text-sm text-ink-dim">Le pediste: «{plan.request}»</p>}
+          <p
+            role="status"
+            className={`text-sm ${cut.checkedVersion === null ? "text-ink-dim" : doubts ? "text-tally-amber" : "text-tally-green"}`}
+          >
+            {cut.checkedVersion === null
+              ? "El control no se pudo hacer en este corte: mirá cada escena con atención."
+              : doubts === 0
+                ? `El control miró cada escena${staleCheck ? ` de la versión ${cut.checkedVersion}` : ""} y no encontró problemas.`
+                : `El control tiene dudas en ${doubts} ${doubts === 1 ? "escena" : "escenas"}${staleCheck ? ` (lo miró en la versión ${cut.checkedVersion}; si ya lo arreglaste, ignoralo)` : ""}: están marcadas.`}
+          </p>
+
+          {scene && (
+            <div className="hidden lg:block">
+              <EditInspector
+                key={scene.id}
+                index={index}
+                scene={scene}
+                asset={cut.assets[scene.asset]}
+                format={cut.player.format}
+                voice={cut.context.voice}
+                doubt={doubtOf(scene)}
+                doubtVersion={staleCheck ? cut.checkedVersion : null}
+                selectedTextId={selectedTextId}
+                actions={{
+                  moveBefore:
+                    index > 0 ? () => history.apply((p) => moveScene(p, index, index - 1)) : null,
+                  moveAfter:
+                    index < plan.scenes.length - 1
+                      ? () => history.apply((p) => moveScene(p, index, index + 1))
+                      : null,
+                  split,
+                  duplicate: () => history.apply((p) => duplicateScene(p, index, newId)),
+                  remove:
+                    plan.scenes.length > 1
+                      ? () => {
+                          history.apply((p) => deleteScene(p, index));
+                          setSelectedId(
+                            plan.scenes[index + 1]?.id ?? plan.scenes[index - 1]?.id ?? null,
+                          );
+                          setSelectedTextId(null);
+                        }
+                      : null,
+                }}
+                onChange={changeScene}
+                onLength={(seconds) =>
+                  changeScene((s) => trimScene(s, "end", seconds - s.seconds, assetSeconds(s)))
+                }
+                onStart={(from) => changeScene((s) => slideScene(s, from, assetSeconds(s)))}
+                onSpeed={(speed) => changeScene((s) => setSceneSpeed(s, speed))}
+                onSelectText={(textId) => {
+                  setSelectedTextId(textId);
+                  const text = scene.texts?.find((t) => t.id === textId);
+                  if (text) seek((starts[index] ?? 0) + Math.round(text.from * EDIT_FPS) + 6);
+                }}
+                onAddText={() => {
+                  const id = newId();
+                  const at = editSceneAt(plan, frameNow());
+                  const from = at.index === index ? Math.min(at.seconds, scene.seconds - 0.5) : 0;
+                  changeScene((s) => ({
+                    ...s,
+                    texts: [
+                      ...(s.texts ?? []),
+                      { id, text: "Texto", style: "label", ...CENTER, from, until: null },
+                    ],
+                  }));
+                  setSelectedTextId(id);
+                }}
+              />
+            </div>
+          )}
+
+          <SceneList cut={cut} plan={plan} seek={seek} doubtOf={doubtOf} />
+        </div>
+      </div>
+
+      <div className="hidden lg:block">
+        <EditTimeline
+          scenes={plan.scenes}
+          assets={cut.assets}
+          doubts={cut.doubts}
+          selectedId={scene?.id ?? null}
+          selectedTextId={selectedTextId}
+          playerRef={playerRef}
+          onSelectScene={selectScene}
+          onSelectText={(sceneId, textId, frame) => {
+            setSelectedId(sceneId);
+            setSelectedTextId(textId);
+            seek(frame);
+          }}
+          onMove={(from, to) => {
+            history.apply((p) => moveScene(p, from, to));
+            setSelectedId(plan.scenes[from]?.id ?? null);
+          }}
+          onTrim={(i, edge, delta, key) => {
+            const current = plan.scenes[i];
+            if (!current) return;
+            if (trimOrigin.current?.key !== key) trimOrigin.current = { key, scene: current };
+            const origin = trimOrigin.current.scene;
+            history.apply(
+              (p) => replaceScene(p, i, trimScene(origin, edge, delta, assetSeconds(origin))),
+              key,
+            );
+            setSelectedId(current.id ?? null);
+          }}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="flex flex-col gap-4">
+          <div className="hidden lg:block">
+            <EndCard
+              end={plan.end}
+              onChange={(end, merge) => history.apply((p) => ({ ...p, end }), merge)}
+            />
+          </div>
+          {plan.end && (
+            <p className="text-sm text-ink lg:hidden">
+              Placa final: «{plan.end.title}»{plan.end.cta ? ` · ${plan.end.cta}` : ""}
+            </p>
+          )}
+          <List title="La IA te pregunta" items={plan.questions} />
+          <List title="Lo que pediste y no aparece en el material" items={plan.missing} />
+          <List title="Lo que dejó afuera" items={plan.discarded} />
+        </div>
+        <div className="flex flex-col gap-4">
+          <AskAi editId={editId} dirty={dirty} />
+          <Versions
+            versions={cut.versions}
+            current={saved.version}
+            disabled={saving || dirty}
+            onRestore={restore}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The selected text's handle on the video: drag it to move the text. */
+function TextHandle({
+  scene,
+  textId,
+  onMove,
+}: {
+  scene: EditPlanScene;
+  textId: string;
+  onMove: (x: number, y: number) => void;
+}) {
+  const text = scene.texts?.find((t) => t.id === textId);
+  const dragging = useRef(false);
+  if (!text) return null;
+  const move = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!dragging.current) return;
+    const box = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!box) return;
+    const clamp = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+    onMove(
+      clamp((event.clientX - box.left) / box.width),
+      clamp((event.clientY - box.top) / box.height),
+    );
+  };
+  return (
+    <button
+      type="button"
+      aria-label={`Mover «${text.text}»`}
+      className="pointer-events-auto absolute size-5 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-sm border-2 border-black bg-white shadow-lg"
+      style={{ left: `${text.x * 100}%`, top: `${text.y * 100}%` }}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragging.current = true;
+      }}
+      onPointerMove={move}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
+      onPointerCancel={() => {
+        dragging.current = false;
+      }}
+    />
+  );
+}
+
+/** Each scene as a card: on a phone it is the whole editor; on the PC, a summary to jump around. */
+function SceneList({
+  cut,
+  plan,
+  seek,
+  doubtOf,
+}: {
+  cut: EditCutView;
+  plan: Plan;
+  seek: (frame: number) => void;
+  doubtOf: (scene: EditPlanScene) => { seen: string; problem: string } | undefined;
+}) {
+  const starts = editSceneStarts(plan);
+  return (
+    <ol className="flex flex-col gap-3 lg:hidden">
+      {plan.scenes.map((scene, i) => {
+        const asset = cut.assets[scene.asset];
+        const thumb = nearestFrame(asset?.frames ?? [], scene.from + 0.5);
+        const doubt = doubtOf(scene);
+        const texts = (scene.texts ?? []).map((t) => t.text);
+        return (
+          <li
+            key={scene.id ?? i}
+            className={`flex gap-3 rounded-md border bg-panel p-3 ${doubt ? "border-tally-amber" : "border-bezel"}`}
+          >
+            <button
+              type="button"
+              onClick={() => seek(starts[i] ?? 0)}
+              className="shrink-0 self-start overflow-hidden rounded-sm border border-bezel"
+              aria-label={`Ver la escena ${i + 1}`}
+            >
+              {thumb ? (
+                // biome-ignore lint/performance/noImgElement: a private file served with the session
+                <img src={thumb.url} alt="" className="h-24 w-24 object-cover" />
+              ) : (
+                <span className="flex h-24 w-24 items-center justify-center text-xs text-ink-dim">
+                  {scene.asset}
+                </span>
+              )}
+            </button>
+            <div className="flex min-w-0 flex-col gap-1 text-sm">
+              <p className="plate-text text-ink-dim">
+                Escena {i + 1} · {scene.asset} ·{" "}
+                {asset?.kind === "video"
+                  ? `del ${clock(scene.from)} al ${clock(scene.from + sceneSpan(scene))}`
+                  : clock(scene.seconds)}
+              </p>
+              {scene.say && <p className="text-ink">«{scene.say}»</p>}
+              {texts.length > 0 && <p className="text-ink-dim">En pantalla: {texts.join(" · ")}</p>}
+              <p className="text-ink-dim">{scene.why}</p>
+              {doubt && (
+                <p className="text-tally-amber">
+                  Duda del control: {doubt.problem} (se ve: {doubt.seen})
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function EndCard({
+  end,
+  onChange,
+}: {
+  end: Plan["end"];
+  onChange: (end: Plan["end"], merge?: string) => void;
+}) {
+  const titleId = useId();
+  const ctaId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-bezel p-3">
+      <legend className="plate-text px-1 text-ink-dim">Placa final</legend>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          checked={end !== null}
+          onChange={(e) => onChange(e.currentTarget.checked ? { title: "", cta: "" } : null)}
+        />
+        Cerrar con una placa (título, botón y logo) sobre la última escena
+      </label>
+      {end && (
+        <>
+          <label htmlFor={titleId} className="text-sm text-ink-dim">
+            Título
+          </label>
+          <input
+            id={titleId}
+            type="text"
+            lang="es"
+            maxLength={50}
+            value={end.title}
+            onChange={(e) => onChange({ ...end, title: e.currentTarget.value }, "end-title")}
+            className="console-field"
+          />
+          <label htmlFor={ctaId} className="text-sm text-ink-dim">
+            Botón
+          </label>
+          <input
+            id={ctaId}
+            type="text"
+            lang="es"
+            maxLength={40}
+            value={end.cta}
+            onChange={(e) => onChange({ ...end, cta: e.currentTarget.value }, "end-cta")}
+            className="console-field"
+          />
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function Versions({
+  versions,
+  current,
+  disabled,
+  onRestore,
+}: {
+  versions: EditCutView["versions"];
+  current: number;
+  disabled: boolean;
+  onRestore: (version: number) => void;
+}) {
+  if (versions.length < 2) return null;
+  return (
+    <details className="rounded-md border border-bezel p-3 text-sm">
+      <summary className="plate-text cursor-pointer text-ink-dim">
+        Versiones ({versions.length})
+      </summary>
+      {disabled && (
+        <p className="mt-2 text-ink-dim">Guardá o deshacé tus cambios para volver a otra.</p>
+      )}
+      <ol className="mt-2 flex flex-col gap-1">
+        {[...versions].reverse().map((v) => (
+          <li key={v.version} className="flex items-center justify-between gap-3">
+            <span className="text-ink">
+              Versión {v.version} · {v.byHand ? "a mano" : "de la IA"} · {v.when}
+            </span>
+            {v.version === current ? (
+              <span className="text-ink-dim">la actual</span>
+            ) : (
+              <button
+                type="button"
+                className="console-button"
+                disabled={disabled}
+                onClick={() => onRestore(v.version)}
+              >
+                Volver a esta
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
 
 function List({ title, items }: { title: string; items: readonly string[] }) {
   if (items.length === 0) return null;
@@ -24,95 +639,8 @@ function List({ title, items }: { title: string; items: readonly string[] }) {
   );
 }
 
-export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
-  const [seek, setSeek] = useState<EditSeek | null>(null);
-  const doubts = cut.scenes.filter((scene) => scene.doubt).length;
-  const seconds = String(Math.round(cut.seconds)).replace(".", ",");
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
-        <EditPlayer props={cut.player} seek={seek} />
-        <p className="text-sm text-ink-dim">
-          {cut.scenes.length} escenas · {seconds} s · versión {cut.planVersion}. Todavía sin voz: el
-          relato de cada escena está en la lista.
-        </p>
-        <AskAi editId={editId} />
-      </div>
-
-      <div className="flex flex-col gap-5">
-        <p className="text-sm text-ink">{cut.plan.idea}</p>
-        {cut.plan.request && (
-          <p className="text-sm text-ink-dim">Le pediste: «{cut.plan.request}»</p>
-        )}
-        <p
-          role="status"
-          className={`text-sm ${!cut.checked ? "text-ink-dim" : doubts ? "text-tally-amber" : "text-tally-green"}`}
-        >
-          {!cut.checked
-            ? "El control no se pudo hacer en esta versión: mirá cada escena con atención."
-            : doubts === 0
-              ? "El control miró cada escena y no encontró problemas."
-              : `El control tiene dudas en ${doubts} ${doubts === 1 ? "escena" : "escenas"}: están marcadas.`}
-        </p>
-
-        <ol className="flex flex-col gap-3">
-          {cut.scenes.map((scene) => (
-            <li
-              key={scene.n}
-              className={`flex gap-3 rounded-md border bg-panel p-3 ${scene.doubt ? "border-tally-amber" : "border-bezel"}`}
-            >
-              <button
-                type="button"
-                onClick={() => setSeek({ frame: scene.startFrame, key: Date.now() })}
-                className="shrink-0 self-start overflow-hidden rounded-sm border border-bezel"
-                aria-label={`Ver la escena ${scene.n}`}
-              >
-                {scene.thumbnail ? (
-                  // biome-ignore lint/performance/noImgElement: a private file served with the session
-                  <img src={scene.thumbnail} alt="" className="h-24 w-24 object-cover" />
-                ) : (
-                  <span className="flex h-24 w-24 items-center justify-center text-xs text-ink-dim">
-                    {scene.asset}
-                  </span>
-                )}
-              </button>
-              <div className="flex min-w-0 flex-col gap-1 text-sm">
-                <p className="plate-text text-ink-dim">
-                  Escena {scene.n} · {scene.asset} · {scene.span}
-                  {scene.keepSound ? " · con su sonido" : ""}
-                </p>
-                {scene.title && <p className="font-semibold text-ink">{scene.title}</p>}
-                {scene.say && <p className="text-ink">«{scene.say}»</p>}
-                {scene.chips.length > 0 && (
-                  <p className="text-ink-dim">En pantalla: {scene.chips.join(" · ")}</p>
-                )}
-                <p className="text-ink-dim">{scene.why}</p>
-                {scene.doubt && (
-                  <p className="text-tally-amber">
-                    Duda del control: {scene.doubt.problem} (se ve: {scene.doubt.seen})
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        {cut.plan.end && (
-          <p className="text-sm text-ink">
-            Placa final: «{cut.plan.end.title}»{cut.plan.end.cta ? ` · ${cut.plan.end.cta}` : ""}
-          </p>
-        )}
-        <List title="La IA te pregunta" items={cut.plan.questions} />
-        <List title="Lo que pediste y no aparece en el material" items={cut.plan.missing} />
-        <List title="Lo que dejó afuera" items={cut.plan.discarded} />
-      </div>
-    </div>
-  );
-}
-
-/** «Pedirle a la IA»: a note about what to change; the AI redoes the cut from the current one. */
-function AskAi({ editId }: { editId: string }) {
+/** «Pedirle a la IA»: a note about what to change; the AI redoes the cut from the saved one. */
+function AskAi({ editId, dirty }: { editId: string; dirty: boolean }) {
   const [state, action, pending] = useActionState(askAiAction, idle);
   const noteId = useId();
   return (
@@ -132,8 +660,13 @@ function AskAi({ editId }: { editId: string }) {
         placeholder="Ej.: más corto, que arranque con la fogata y sacá la escena 4."
         className="console-field w-full text-sm"
       />
+      {dirty && (
+        <p className="text-sm text-tally-amber">
+          La IA parte de la última versión guardada: guardá antes tus cambios.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="console-button" disabled={pending}>
+        <button type="submit" className="console-button" disabled={pending || dirty}>
           {pending ? "Enviando…" : "Pedir el cambio"}
         </button>
         {state.status === "error" && (

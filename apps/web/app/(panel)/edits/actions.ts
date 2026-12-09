@@ -5,17 +5,21 @@ import {
   deleteEditAsset,
   getBrandById,
   getEdit,
+  getEditDocumentVersion,
   getVoiceById,
+  listEditAssets,
   removeMediaFile,
   removeMediaFolder,
   retryEdit,
+  saveEditPlanByHand,
   transitionEdit,
 } from "@radev/db";
-import { proxyPath } from "@radev/video";
+import { checkEditPlan, editPlanDocSchema, normalizeEditPlan, proxyPath } from "@radev/video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { editPlanContext } from "@/lib/edit-cut";
 import { newEditSchema } from "@/lib/edit-form";
 import { editFolder } from "@/lib/edit-paths";
 import { queueEditJob } from "@/lib/jobs";
@@ -164,4 +168,79 @@ export async function discardEditAction(
   await removeMediaFolder(editFolder(id.data));
   revalidatePath("/edits");
   redirect("/edits");
+}
+
+export type SavePlanResult =
+  | { ok: true; version: number; problems: string[] }
+  | { ok: false; message: string; conflict: boolean };
+
+const savePlanInput = z.object({
+  editId,
+  baseVersion: z.number().int().min(1),
+  plan: z.unknown(),
+});
+
+/**
+ * «Guardar» in the editor: the plan changed by hand becomes a new version (ADR 0037, E4). It is
+ * validated with Zod (rule 4); what `checkEditPlan` finds (a number that is not in the data, a
+ * video too short) does not stop the save: the editor shows it and «Exportar» will wait for it.
+ */
+export async function saveEditPlanAction(input: {
+  editId: string;
+  baseVersion: number;
+  plan: unknown;
+}): Promise<SavePlanResult> {
+  await requireOperator();
+  const parsed = savePlanInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Esa edición no existe.", conflict: false };
+  const edit = await getEdit(db, parsed.data.editId);
+  if (!edit) return { ok: false, message: "Esa edición no existe.", conflict: false };
+  const plan = editPlanDocSchema.safeParse(parsed.data.plan);
+  if (!plan.success) {
+    const issue = plan.error.issues[0];
+    return {
+      ok: false,
+      message: `El plan no es válido${issue ? ` (${issue.path.join(" › ")}: ${issue.message})` : ""}.`,
+      conflict: false,
+    };
+  }
+  const doc = { ...normalizeEditPlan(plan.data, edit.format), request: null };
+  return savePlan(edit, parsed.data.baseVersion, doc);
+}
+
+/** «Volver a esta versión»: an older plan saved again as the newest one. */
+export async function restoreEditPlanAction(input: {
+  editId: string;
+  baseVersion: number;
+  version: number;
+}): Promise<SavePlanResult> {
+  await requireOperator();
+  const parsed = savePlanInput
+    .omit({ plan: true })
+    .extend({ version: z.number().int().min(1) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Esa versión no existe.", conflict: false };
+  const edit = await getEdit(db, parsed.data.editId);
+  const old = edit ? await getEditDocumentVersion(db, edit.id, "plan", parsed.data.version) : null;
+  const plan = editPlanDocSchema.safeParse(old?.data);
+  if (!edit || !plan.success)
+    return { ok: false, message: "Esa versión no existe.", conflict: false };
+  const doc = { ...normalizeEditPlan(plan.data, edit.format), request: null };
+  return savePlan(edit, parsed.data.baseVersion, doc);
+}
+
+async function savePlan(
+  edit: NonNullable<Awaited<ReturnType<typeof getEdit>>>,
+  baseVersion: number,
+  doc: Record<string, unknown> & Parameters<typeof checkEditPlan>[0],
+): Promise<SavePlanResult> {
+  const outcome = await saveEditPlanByHand(db, edit.id, baseVersion, doc);
+  if (!outcome.ok) return { ok: false, message: outcome.reason, conflict: outcome.conflict };
+  const assets = await listEditAssets(db, edit.id);
+  revalidatePath(`/edits/${edit.id}`);
+  return {
+    ok: true,
+    version: outcome.doc.version,
+    problems: checkEditPlan(doc, editPlanContext(edit, assets)),
+  };
 }

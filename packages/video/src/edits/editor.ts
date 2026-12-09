@@ -211,6 +211,20 @@ export function trimScene(
 }
 
 /**
+ * Corre el tramo dentro de la toma sin cambiar lo que dura: empieza en `from` (sin pasar el
+ * comienzo ni el final de la toma). Para elegir el momento justo, como el hachazo de la leña.
+ */
+export function slideScene(
+  scene: EditPlanScene,
+  from: number,
+  assetSeconds: number | null,
+): EditPlanScene {
+  if (assetSeconds === null) return scene;
+  const span = scene.seconds * (scene.speed ?? 1);
+  return { ...scene, from: round(clamp(from, 0, Math.max(0, assetSeconds - span))) };
+}
+
+/**
  * Cambia la velocidad sin cambiar el tramo de la toma: la escena dura más o menos en el video.
  * Si a esa velocidad dura más de 30 s, se acorta el tramo.
  */
@@ -226,7 +240,9 @@ export const editSceneFrames = (scene: Pick<EditPlanScene, "seconds">) =>
   Math.max(1, Math.round(scene.seconds * EDIT_FPS));
 
 /** En qué cuadro del video empieza cada escena. */
-export function editSceneStarts(plan: Pick<EditPlan, "scenes">): number[] {
+export function editSceneStarts(plan: {
+  scenes: readonly Pick<EditPlanScene, "seconds">[];
+}): number[] {
   let at = 0;
   return plan.scenes.map((scene) => {
     const start = at;
@@ -237,7 +253,7 @@ export function editSceneStarts(plan: Pick<EditPlan, "scenes">): number[] {
 
 /** Qué escena se ve en un cuadro del video y cuántos segundos van de ella. */
 export function editSceneAt(
-  plan: Pick<EditPlan, "scenes">,
+  plan: { scenes: readonly Pick<EditPlanScene, "seconds">[] },
   frame: number,
 ): { index: number; seconds: number } {
   const starts = editSceneStarts(plan);

@@ -8,6 +8,7 @@ import {
   moveScene,
   normalizeEditPlan,
   setSceneSpeed,
+  slideScene,
   splitScene,
   textsFromAi,
   trimScene,
@@ -180,6 +181,16 @@ describe("trimScene", () => {
 
   it("en una foto, el comienzo solo cambia lo que dura", () => {
     expect(trimScene(scene({ from: 0 }), "start", 1, null)).toMatchObject({ from: 0, seconds: 3 });
+  });
+});
+
+describe("slideScene", () => {
+  it("corre el tramo sin cambiar lo que dura, dentro de la toma", () => {
+    expect(slideScene(scene(), 5, 9)).toMatchObject({ from: 5, seconds: 4 });
+    expect(slideScene(scene(), 8, 9).from).toBe(5);
+    expect(slideScene(scene({ speed: 2 }), 8, 9).from).toBe(1);
+    expect(slideScene(scene(), -1, 9).from).toBe(0);
+    expect(slideScene(scene({ from: 0 }), 3, null).from).toBe(0);
   });
 });
 
