@@ -94,7 +94,10 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
   const total = plan.scenes.reduce((sum, s) => sum + s.seconds, 0);
   const problems = useMemo(() => checkEditPlan(plan, cut.context), [plan, cut.context]);
   const player = useMemo(
-    () => ({ ...cut.player, plan: { scenes: plan.scenes, end: plan.end, music: plan.music } }),
+    () => ({
+      ...cut.player,
+      plan: { scenes: plan.scenes, end: plan.end, music: plan.music, audio: plan.audio },
+    }),
     [cut.player, plan],
   );
   const assetSeconds = (s: EditPlanScene) => cut.assets[s.asset]?.seconds ?? null;
@@ -331,6 +334,12 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
                 }
                 onStart={(from) => changeScene((s) => slideScene(s, from, assetSeconds(s)))}
                 onSpeed={(speed) => changeScene((s) => setSceneSpeed(s, speed))}
+                onFilterToAll={() =>
+                  history.apply((p) => ({
+                    ...p,
+                    scenes: p.scenes.map((s) => ({ ...s, filter: scene.filter })),
+                  }))
+                }
                 onSelectText={(textId) => {
                   setSelectedTextId(textId);
                   const text = scene.texts?.find((t) => t.id === textId);
@@ -402,6 +411,14 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
               Placa final: «{plan.end.title}»{plan.end.cta ? ` · ${plan.end.cta}` : ""}
             </p>
           )}
+          <div className="hidden lg:block">
+            <AudioPanel
+              plan={plan}
+              hasMusic={cut.player.music !== null}
+              voice={cut.context.voice}
+              onChange={(next, merge) => history.apply(next, merge)}
+            />
+          </div>
           <List title="La IA te pregunta" items={plan.questions} />
           <List title="Lo que pediste y no aparece en el material" items={plan.missing} />
           <List title="Lo que dejó afuera" items={plan.discarded} />
@@ -576,6 +593,66 @@ function EndCard({
           />
         </>
       )}
+    </fieldset>
+  );
+}
+
+/** The whole video's audio: the music's volume and whether it goes down when the voice speaks. */
+function AudioPanel({
+  plan,
+  hasMusic,
+  voice,
+  onChange,
+}: {
+  plan: Plan;
+  hasMusic: boolean;
+  voice: EditCutView["context"]["voice"];
+  onChange: (next: (plan: Plan) => Plan, merge?: string) => void;
+}) {
+  const volumeId = useId();
+  const duck = plan.audio?.duck ?? true;
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-bezel p-3">
+      <legend className="plate-text px-1 text-ink-dim">Audio</legend>
+      {hasMusic ? (
+        <div className="flex items-center gap-3 text-sm">
+          <label htmlFor={volumeId} className="w-40 shrink-0 text-ink-dim">
+            Volumen de la música
+          </label>
+          <input
+            id={volumeId}
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(plan.music.volume * 100)}
+            onChange={(e) => {
+              const volume = Number(e.currentTarget.value) / 100;
+              onChange((p) => ({ ...p, music: { ...p.music, volume } }), "music-volume");
+            }}
+            className="w-full"
+          />
+        </div>
+      ) : (
+        <p className="text-sm text-ink-dim">
+          No subiste música: el video final lleva una de fondo propia.
+        </p>
+      )}
+      {voice !== "none" && (
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={duck}
+            onChange={(e) => {
+              const checked = e.currentTarget.checked;
+              onChange((p) => ({ ...p, audio: { duck: checked } }));
+            }}
+          />
+          Bajar la música cuando habla la voz
+        </label>
+      )}
+      <p className="text-xs text-ink-dim">
+        El volumen de cada toma se elige en su escena; el de la voz, cuando la generes.
+      </p>
     </fieldset>
   );
 }

@@ -1,6 +1,6 @@
 import type { EditAsset } from "@radev/db";
 import { describe, expect, it } from "vitest";
-import { buildEditCut } from "./edit-cut";
+import { brandStyle, buildEditCut } from "./edit-cut";
 
 const at = new Date("2026-12-09T12:00:00Z");
 const edit = {
@@ -70,21 +70,30 @@ const build = (over: Partial<Parameters<typeof buildEditCut>[0]> = {}) =>
     check: null,
     checkedPlan: null,
     assets,
-    accent: null,
+    brand: { accent: null, font: null, logo: null },
     versions,
     ...over,
   });
 
 describe("the cut on the editor page", () => {
   it("plays the editor's copies, with an id on every scene", () => {
-    const cut = build({ accent: "#3B82F6" });
+    const cut = build({
+      brand: {
+        accent: "#3B82F6",
+        font: { family: "Inter Tight Variable", weight: 700 },
+        logo: "lumus/brand/logo.png",
+      },
+    });
     expect(cut?.player.base).toBe("/media/edits/e1/");
     expect(cut?.player.assets).toEqual({
-      v1: { kind: "video", src: "proxy/v1.mp4", width: 1920, height: 1080 },
-      f1: { kind: "photo", src: "prepared/f1.jpg", width: 1920, height: 1080 },
+      v1: { kind: "video", src: "proxy/v1.mp4", width: 1920, height: 1080, seconds: 20 },
+      f1: { kind: "photo", src: "prepared/f1.jpg", width: 1920, height: 1080, seconds: null },
     });
     expect(cut?.player.music).toBe("prepared/m1.m4a");
     expect(cut?.player.accent).toBe("#3B82F6");
+    expect(cut?.player.font).toEqual({ family: "Inter Tight Variable", weight: 700 });
+    // Without a logo of its own, the brand's.
+    expect(cut?.player.logo).toBe("/media/lumus/brand/logo.png");
     expect(cut?.plan.scenes.map((s) => s.id)).toEqual(["s1", "s2"]);
     expect(cut?.player.plan.scenes).toBe(cut?.plan.scenes);
   });
@@ -140,5 +149,45 @@ describe("the cut on the editor page", () => {
   it("returns nothing without a readable plan", () => {
     expect(build({ plan: null })).toBeNull();
     expect(build({ plan: { version: 1, data: { idea: 1 } } })).toBeNull();
+  });
+});
+
+describe("the brand's style", () => {
+  it("takes the accent, the titles' typeface and the logo from the theme", () => {
+    const style = brandStyle({
+      stylePreset: "bold",
+      themeTokens: {
+        colors: { accent: "#ff0055" },
+        fonts: { display: { family: "Fraunces", weight: 600 } },
+        logoAsset: "7f9c1a52-1f0e-4c43-9d0a-2b6a1c3e4f50",
+      },
+      assets: [
+        { id: "a0", role: "logo", path: "b/otro.png" },
+        { id: "7f9c1a52-1f0e-4c43-9d0a-2b6a1c3e4f50", role: "logo", path: "b/logo.png" },
+      ],
+    });
+    expect(style).toEqual({
+      accent: "#ff0055",
+      font: { family: "Fraunces Variable", weight: 600 },
+      logo: "b/logo.png",
+    });
+  });
+
+  it("without a logo chosen in the theme, the brand's first logo", () => {
+    const style = brandStyle({
+      stylePreset: "bold",
+      themeTokens: {},
+      assets: [
+        { id: "h", role: "hero", path: "b/hero.png" },
+        { id: "l", role: "logo", path: "b/logo.png" },
+      ],
+    });
+    expect(style.logo).toBe("b/logo.png");
+  });
+
+  it("without a brand, the neutral style", () => {
+    const none = { accent: null, font: null, logo: null };
+    expect(brandStyle(null)).toEqual(none);
+    expect(brandStyle({ stylePreset: "nope", themeTokens: {} })).toEqual(none);
   });
 });

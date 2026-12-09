@@ -39,6 +39,7 @@ export const Root = () => (
           music: null,
           logo: null,
           accent: null,
+          font: null,
           base: "",
         } satisfies EditVideoProps
       }

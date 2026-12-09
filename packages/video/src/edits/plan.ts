@@ -46,6 +46,19 @@ export const editPlanSceneSchema = z.object({
   framing: z.enum(["auto", "cover", "fit"]).optional(),
   /** Movimiento lento de la imagen: `auto` (suave, un poco más en fotos), acercar, alejar o quieta. */
   motion: z.enum(["auto", "in", "out", "none"]).optional(),
+  /** Color de la escena: un preset más brillo, contraste y saturación (1 = sin cambio). */
+  filter: z
+    .object({
+      preset: z.enum(["none", "warm", "cool", "vivid", "bw", "cinema"]),
+      brightness: z.number().min(0.5).max(1.5),
+      contrast: z.number().min(0.5).max(1.5),
+      saturation: z.number().min(0).max(2),
+    })
+    .optional(),
+  /** Cómo entra la escena: corte, destello (el de siempre), fundido, deslizar o zoom. */
+  transition: z.enum(["cut", "flash", "fade", "slide", "zoom"]).optional(),
+  /** Volumen del sonido original, si se escucha (0,7 si no se eligió). */
+  volume: z.number().min(0).max(1).optional(),
   /** Lo que dice la voz en esta escena; vacío si no habla. */
   say: z.string().max(200),
   /** Texto grande en pantalla; vacío si no lleva. */
@@ -72,6 +85,8 @@ export const editPlanSchema = z.object({
     asset: z.string().max(12).nullable(),
     volume: z.number().min(0).max(1),
   }),
+  /** La música baja sola cuando habla la voz (sí, si no se eligió). */
+  audio: z.object({ duck: z.boolean() }).optional(),
   /** Lo que el pedido nombra y ninguna toma muestra. */
   missing: z.array(z.string().max(200)).max(8),
   /** El material que no usa y por qué. */

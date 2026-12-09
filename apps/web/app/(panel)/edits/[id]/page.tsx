@@ -4,6 +4,7 @@ import {
   getBrandById,
   getCurrentEditDocument,
   getEdit,
+  listBrandAssets,
   listEditAssets,
   listEditDocumentVersions,
   mediaFreeBytes,
@@ -25,7 +26,7 @@ import { EditCut } from "@/components/edits/edit-cut";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
-import { brandAccent, buildEditCut } from "@/lib/edit-cut";
+import { brandStyle, buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
 
 export const metadata: Metadata = { title: "Edición · RAdev Social" };
@@ -39,13 +40,14 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
   const editing = edit.stage === "editing";
-  const [assets, used, free, versions, checkDoc, brand] = await Promise.all([
+  const [assets, used, free, versions, checkDoc, brand, brandFiles] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
     editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
     editing ? getCurrentEditDocument(db, edit.id, "check") : null,
     editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
+    editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
   ]);
   const planDoc = versions.at(-1) ?? null;
   const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
@@ -56,7 +58,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         check: checkDoc,
         checkedPlan: versions.find((v) => v.version === checkedVersion) ?? null,
         assets,
-        accent: brandAccent(brand ?? null),
+        brand: brandStyle(brand ? { ...brand, assets: brandFiles } : null),
         versions,
       })
     : null;

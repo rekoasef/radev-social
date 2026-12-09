@@ -58,7 +58,7 @@ export function editPlanRules(input: EditPlanRulesInput): string {
     "- Nunca presentes una imagen como algo que no es. Lo que el cliente nombra y no se ve en ninguna toma va en `missing`.",
     "- `keepSound`: true cuando vale la pena el sonido original de la toma (un golpe, el fuego, el agua, alguien que habla).",
     input.hasBrand ? "- `marca.md` es cómo habla la marca: respetá su tono." : "",
-    "- En `plan-actual.json` puede haber cambios que el cliente hizo a mano: `id`, `speed`, `position`, `framing`, `motion` y `texts`. Copialos tal cual en las escenas que no cambian. Si una escena tiene `texts`, lo que se lee en pantalla es eso: cambialo ahí y dejá `title` y `chips` vacíos. En una escena nueva no los pongas.",
+    "- En `plan-actual.json` puede haber cambios que el cliente hizo a mano: `id`, `speed`, `position`, `framing`, `motion`, `texts`, `filter`, `transition`, `volume` y, en el plan, `audio`. Copialos tal cual en las escenas que no cambian. Si una escena tiene `texts`, lo que se lee en pantalla es eso: cambialo ahí y dejá `title` y `chips` vacíos. En una escena nueva no los pongas.",
     "- `idea`, `why`, `missing`, `discarded` y `questions` los lee el cliente: claros y sin tecnicismos. En `questions`, solo lo que de verdad necesitás que aclare.",
   ]
     .filter(Boolean)

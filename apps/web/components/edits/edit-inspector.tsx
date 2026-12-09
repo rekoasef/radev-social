@@ -3,11 +3,17 @@
 import type { EditFormat, EditVoiceSource } from "@radev/core";
 import {
   CENTER,
+  type EditFilter,
+  type EditFilterPreset,
   type EditPlanScene,
   type EditText,
   type EditTextStyle,
+  type EditTransition,
+  NO_FILTER,
   sceneFraming,
   sceneSpan,
+  sceneTransition,
+  sceneVolume,
 } from "@radev/video";
 import { type ReactNode, useId } from "react";
 import type { EditDoubt, EditorAsset } from "@/lib/edit-cut";
@@ -17,6 +23,21 @@ import type { EditDoubt, EditorAsset } from "@/lib/edit-cut";
 // or dragging a slider is one undo step.
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const PRESETS: Record<EditFilterPreset, string> = {
+  none: "Natural",
+  warm: "Cálido",
+  cool: "Frío",
+  vivid: "Vívido",
+  bw: "Blanco y negro",
+  cinema: "Cine",
+};
+const TRANSITIONS: Record<EditTransition, string> = {
+  cut: "Corte",
+  flash: "Destello",
+  fade: "Fundido",
+  slide: "Deslizar",
+  zoom: "Zoom",
+};
 const STYLES: Record<EditTextStyle, string> = { title: "Título", chip: "Dato", label: "Cartel" };
 const sec = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace(".", ",");
 const num = (value: string) => {
@@ -49,6 +70,8 @@ export type InspectorProps = {
   onSpeed: (speed: number) => void;
   onSelectText: (id: string) => void;
   onAddText: () => void;
+  /** Copies this scene's color to every scene. */
+  onFilterToAll: () => void;
 };
 
 function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
@@ -227,6 +250,41 @@ export function EditInspector(props: InspectorProps) {
           Se escucha el sonido de la toma
         </label>
       )}
+      {video && scene.keepSound && (
+        <Range
+          label="Volumen del sonido"
+          value={sceneVolume(scene)}
+          onChange={(volume) => onChange((s) => ({ ...s, volume }), `vol-${id}`)}
+        />
+      )}
+
+      <Field label="Cómo entra">
+        {(fieldId) =>
+          props.index === 0 ? (
+            <p id={fieldId} className="text-sm text-ink-dim">
+              La primera escena arranca con corte.
+            </p>
+          ) : (
+            <select
+              id={fieldId}
+              value={sceneTransition(scene, props.index)}
+              onChange={(e) => {
+                const transition = e.currentTarget.value as EditTransition;
+                onChange((s) => ({ ...s, transition }));
+              }}
+              className="console-field"
+            >
+              {Object.entries(TRANSITIONS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )
+        }
+      </Field>
+
+      <ColorPanel {...props} />
 
       {props.voice === "elevenlabs" && (
         <Field label="Relato (lo que dice la voz)">
@@ -290,6 +348,60 @@ function Range({
         className="w-full"
       />
     </div>
+  );
+}
+
+/** The scene's color: a preset plus brightness, contrast and saturation. */
+function ColorPanel({ scene, index, onChange, onFilterToAll }: InspectorProps) {
+  const id = scene.id ?? String(index);
+  const filter = scene.filter ?? NO_FILTER;
+  const set = (patch: Partial<EditFilter>, merge?: string) =>
+    onChange((s) => ({ ...s, filter: { ...(s.filter ?? NO_FILTER), ...patch } }), merge);
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="plate-text text-ink-dim">Color</legend>
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(PRESETS).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter.preset === value}
+            onClick={() => set({ preset: value as EditFilterPreset })}
+            className="console-button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <Range
+        label="Brillo"
+        value={(filter.brightness - 0.5) / 1}
+        onChange={(v) => set({ brightness: Math.round((0.5 + v) * 100) / 100 }, `bri-${id}`)}
+      />
+      <Range
+        label="Contraste"
+        value={(filter.contrast - 0.5) / 1}
+        onChange={(v) => set({ contrast: Math.round((0.5 + v) * 100) / 100 }, `con-${id}`)}
+      />
+      <Range
+        label="Saturación"
+        value={filter.saturation / 2}
+        onChange={(v) => set({ saturation: Math.round(v * 200) / 100 }, `sat-${id}`)}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="console-button"
+          onClick={() => onChange((s) => ({ ...s, filter: undefined }))}
+          disabled={!scene.filter}
+        >
+          Quitar el color
+        </button>
+        <button type="button" className="console-button" onClick={onFilterToAll}>
+          Aplicar a todas las escenas
+        </button>
+      </div>
+    </fieldset>
   );
 }
 

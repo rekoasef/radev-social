@@ -1,5 +1,5 @@
 import type { Edit, EditAsset, EditDocument } from "@radev/db";
-import { parseTheme } from "@radev/slides";
+import { fonts, parseTheme } from "@radev/slides";
 import {
   type EditPlanContext,
   type EditPlanDoc,
@@ -56,7 +56,7 @@ export type BuildEditCutInput = {
   /** The version of the plan the check looked at (the current one, or an older one). */
   checkedPlan: Doc | null;
   assets: readonly EditAsset[];
-  accent: string | null;
+  brand: EditBrandStyle;
   versions: readonly Pick<EditDocument, "version" | "origin" | "createdAt">[];
 };
 
@@ -79,6 +79,7 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
       src: asset.kind === "video" ? proxyPath(asset.ref) : inside(edit.id, asset.preparedFile),
       width: asset.width ?? 0,
       height: asset.height ?? 0,
+      seconds: asset.kind === "video" ? asset.seconds : null,
     };
     assets[asset.ref] = {
       ref: asset.ref,
@@ -97,12 +98,17 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
   return {
     player: {
       format: edit.format,
-      plan: { scenes: plan.scenes, end: plan.end, music: plan.music },
+      plan: { scenes: plan.scenes, end: plan.end, music: plan.music, audio: plan.audio },
       assets: shown,
       music:
         music?.kind === "music" && music.preparedFile ? inside(edit.id, music.preparedFile) : null,
-      logo: logo?.preparedFile ? inside(edit.id, logo.preparedFile) : null,
-      accent: input.accent,
+      logo: logo?.preparedFile
+        ? inside(edit.id, logo.preparedFile)
+        : input.brand.logo
+          ? `/media/${input.brand.logo}`
+          : null,
+      accent: input.brand.accent,
+      font: input.brand.font,
       base: `/media/edits/${edit.id}/`,
     },
     plan,
@@ -153,11 +159,34 @@ export function editPlanContext(
   };
 }
 
-/** The brand's accent color, for the editor's labels and the end card's button (null: no brand). */
-export function brandAccent(
-  brand: { stylePreset: string; themeTokens: Record<string, unknown> } | null,
-): string | null {
-  if (!brand) return null;
+export type EditBrandStyle = Pick<EditVideoProps, "accent" | "font"> & {
+  /** The brand's logo (a path in MEDIA_DIR), used when the edit has no logo of its own. */
+  logo: string | null;
+};
+
+/**
+ * What the edit takes from its brand's theme (rule 6): the accent for labels and the end card's
+ * button, and the titles' typeface. Without a brand (or with an unreadable theme), the neutral
+ * style: yellow and Hanken Grotesk.
+ */
+export function brandStyle(
+  brand: {
+    stylePreset: string;
+    themeTokens: Record<string, unknown>;
+    assets?: readonly { id: string; role: string; path: string }[];
+  } | null,
+): EditBrandStyle {
+  const none = { accent: null, font: null, logo: null };
+  if (!brand) return none;
   const parsed = parseTheme(brand.stylePreset, brand.themeTokens);
-  return parsed.ok ? parsed.theme.tokens.colors.accent : null;
+  const logos = (brand.assets ?? []).filter((a) => a.role === "logo");
+  const logo =
+    (parsed.ok ? logos.find((a) => a.id === parsed.theme.tokens.logoAsset) : null) ?? logos[0];
+  if (!parsed.ok) return { ...none, logo: logo?.path ?? null };
+  const { colors, fonts: chosen } = parsed.theme.tokens;
+  return {
+    accent: colors.accent,
+    font: { family: fonts[chosen.display.family].cssFamily, weight: chosen.display.weight },
+    logo: logo?.path ?? null,
+  };
 }
