@@ -181,10 +181,10 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
   - [x] Configuración de producción, backup y límite de la caché de construcción
   - [x] Deploy (2026-12-03)
   - [x] Un video real de punta a punta en el servidor (2026-12-03)
-- [ ] Recreaciones con IA para una escena (ADR 0036, plan aprobado el 2026-12-03; programado el 2026-12-04, falta probarlo con login): prompt para ChatGPT armado en código, subir la imagen y ponerla en la escena, crédito «Recreación con IA», nunca la cara de una persona real
+- [x] Recreaciones con IA para una escena (ADR 0036, plan aprobado el 2026-12-03; programado el 2026-12-04, probado con login por el operador el 2026-12-09): prompt para ChatGPT armado en código, subir la imagen y ponerla en la escena, crédito «Recreación con IA», nunca la cara de una persona real
 - [ ] Temas ya hechos en «Nuevo video» (2026-12-08): no mostrar ni volver a proponer ideas con video; lista a mano para lo hecho por fuera. Programado, falta probarlo con login
 
-## Video — edición con material propio (ADR 0037, propuesto)
+## Video — edición con material propio (ADR 0037, aprobado el 2026-12-09)
 
 - [x] Prueba: un aviso armado con material del operador (`spikes/video-edit`) y `claude -p` armando el plan
 - [ ] E1 Máquina de estados, tablas y schemas del plan

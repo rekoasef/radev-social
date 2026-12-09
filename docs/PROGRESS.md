@@ -8,12 +8,12 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-08)
+> ### ▶ Retomar acá (última sesión: 2026-12-09)
 >
-> **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 propuesto). Sesión del 2026-12-08, PC de la fábrica.**
+> **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 aprobado el 2026-12-09).**
 >
-> **Para seguir:** el operador tiene que **aprobar o cambiar el ADR 0037**. No programar antes. Con el OK, arrancar por E1 (máquina de estados, tablas y schemas del plan).
-> - Preguntas abiertas del ADR: ¿sirven los límites (500 MB por archivo, 2 GB por edición)?, ¿borrar originales 7 días después de aprobar?, ¿el amigo puede esperar a la segunda versión (a cámara) o conviene invertir el orden?
+> **Para seguir:** arrancar por **E1** (máquina de estados, tablas y schemas del plan), proponiendo el plan corto antes de programar.
+> - **ADR 0037 aprobado por el operador (2026-12-09):** límites de 500 MB por archivo y 2 GB por edición; el amigo espera a la versión a cámara (se mantiene el orden); originales borrados **7 días** después de aprobar, más un **aviso en el panel cuando quedan menos de 15 GB libres** que recomienda borrar media vieja o sin uso (no borra solo). Servidor el 2026-12-09: 74 GB libres de 96.
 > - En la PC de casa: `git fetch && git switch feat/video-edit && pnpm install && pnpm db:migrate` (por la `0039`). Los clips de la prueba no están en git (`spikes/video-edit/README.md`); para el ADR y E1 no hacen falta.
 >
 > **Qué se hizo y se decidió**
@@ -31,12 +31,12 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - **En `main` y en producción desde el 2026-12-08** (`05617b3`; la migración se aplicó y la web responde).
 > - **Falta:** que el operador anote en «Ya hechos» los videos de las bases locales y lo pruebe con login; después, tildar el ítem del ROADMAP.
 >
-> **▶ EN CURSO: recreaciones con IA para una escena (ADR 0036; rama `feat/video-recreations`, sale de `main`). Programado y en producción el 2026-12-04; falta probarlo con login.** Pedido: cuando la narración habla de algo que ninguna imagen muestra (ej. «un cuchillo con sangre en el suelo»), el escritorio da un **prompt para crear la imagen a mano en ChatGPT** y deja **subirla y ponerla en esa escena**.
+> **▶ Hecho: recreaciones con IA para una escena (ADR 0036; rama `feat/video-recreations`, sale de `main`). En producción desde el 2026-12-04; probado con login por el operador el 2026-12-09.** Pedido: cuando la narración habla de algo que ninguna imagen muestra (ej. «un cuchillo con sangre en el suelo»), el escritorio da un **prompt para crear la imagen a mano en ChatGPT** y deja **subirla y ponerla en esa escena**.
 > - **Reglas (ADR 0036):** crédito en pantalla **«Recreación con IA»**, aviso en la descripción y recordatorio en el escritorio del video de declarar en YouTube el contenido sintético; **nunca la cara de una persona real**; el prompt sale solo de la narración y la época, sin detalles nuevos. El prompt lo arma una plantilla en código (sin tokens). Solo en el escritorio del guion.
 > - **Aprobado por el operador el 2026-12-04:** el prompt lleva el `summary` del dossier marcado como contexto de época y lugar (el dossier no tiene esos campos) y pide sugerir la violencia, no mostrarla.
 > - **Hecho:** `packages/video/src/recreation.ts` (`recreationPrompt`, `recreationCandidate`, `checkRecreationFile`, JPG/PNG/WebP hasta 15 MB, 800 px de ancho como mínimo); `recreation: true` en `imagesDocSchema`; crédito en pantalla, descripción y `creditos.txt` («Escenas 2 y 5: recreación con IA») separados de Commons. Trabajo `video.recreation` (`apps/video-worker/src/recreation.ts`, registrado en `start.ts`); ruta `apps/web/app/(panel)/videos/[id]/recreation/route.ts` (comparte `lib/video-desk-request.ts` con la de «Tu voz»); «Recrear con IA» en la ventana «Cambiar» de cada escena (`components/videos/recreate-scene.tsx`): copiar el prompt, subir, esperar al worker y ponerla en la escena; en el escritorio del video, el recordatorio de YouTube. Detalle en `docs/ARCHITECTURE.md` §14.1. 719 tests del módulo, tipos y build en verde.
 > - **En `main` y en producción desde el 2026-12-04** (`444e0e2`, fast-forward; deploy desde la fábrica, sin migraciones; el `video-worker` arrancó bien).
-> - **Falta:** que el operador lo pruebe con login en un video real (en `https://app.gestorlumus.site/videos`, en el escritorio del guion → «Cambiar» → «Recrear con IA»); después, tildar el ítem del ROADMAP.
+> - **Probado por el operador el 2026-12-09** en producción; ítem del ROADMAP tildado.
 > - **Decidido por el operador (2026-12-04):** la miniatura puede usar una recreación, aunque no lleve la etiqueta.
 >
 > **▶ El video en el servidor: hecho y probado.** El operador hizo un video de punta a punta desde el panel de producción el 2026-12-03 y anduvo bien.

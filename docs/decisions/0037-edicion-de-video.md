@@ -1,7 +1,7 @@
 # ADR 0037 — Edición de video con material propio
 
 - Fecha: 2026-12-08
-- Estado: **propuesta** (falta la aprobación del operador)
+- Estado: **aprobada** (2026-12-09)
 - Amplía el ADR 0029 (RAdev Studio hasta acá solo **crea** videos).
 
 ## Contexto
@@ -40,6 +40,8 @@ El operador (y un amigo suyo) quieren editar material propio: subir videos, foto
 - En `media/edits/<id>/`, **fuera del backup** (como `media/videos/`).
 - Hasta 500 MB por archivo y 2 GB por edición. Al servidor le quedan 75 GB libres (2026-12-08).
 - Los **originales se borran 7 días después de aprobar**, con aviso en el panel. El video final queda.
+- **Aviso de espacio:** cuando al servidor le quedan **menos de 15 GB libres**, el panel lo avisa y recomienda borrar archivos viejos o sin uso de `media/`. No borra nada solo.
+- Espacio medido el 2026-12-09: 74 GB libres de 96 (~50 GB útiles dejando margen): ~25 ediciones de 1 GB a la vez, ~12 en el peor caso (2 GB más la copia preparada).
 
 ## Consecuencias
 - Un video puede pedir varias vueltas de plan. Medido con 6 tomas: plan ~USD 0,15 de lista y control ~USD 0,12, de la suscripción.
