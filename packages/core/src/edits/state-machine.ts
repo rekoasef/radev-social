@@ -54,10 +54,14 @@ export const EDIT_TRANSITIONS = {
   /** The exported video is good: ready to download. */
   approveVideo: { from: ["in_review"], to: "approved", label: "aprobar el video" },
   /**
-   * Back to the editor: from the review, to change something by hand; from the voice, only when it
-   * failed (no credits, no Whisper): packages/db refuses it while the voice is being made.
+   * Back to the editor: from the review, to change something by hand; from the voice or the render,
+   * only when they failed (no credits, a copy missing): packages/db refuses it while they work.
    */
-  backToEditor: { from: ["in_review", "voicing"], to: "editing", label: "volver al editor" },
+  backToEditor: {
+    from: ["in_review", "voicing", "rendering"],
+    to: "editing",
+    label: "volver al editor",
+  },
   /** An approved video that needs another look (its approval is lost). */
   reopen: { from: ["approved"], to: "in_review", label: "volver a revisar" },
   archive: {

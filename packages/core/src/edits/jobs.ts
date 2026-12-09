@@ -10,6 +10,8 @@ export const EDIT_JOBS = {
   plan: "edit.plan",
   /** «Generar voz»: ElevenLabs reads the narration, or Whisper listens to the uploaded voice. */
   voice: "edit.voice",
+  /** «Exportar»: the final MP4 with the same composition as the editor's player. */
+  render: "edit.render",
 } as const;
 
 export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
@@ -18,12 +20,14 @@ export type EditJob = { editId: string };
 export type EditPrepareJob = EditJob;
 export type EditPlanJob = EditJob;
 export type EditVoiceJob = EditJob;
+export type EditRenderJob = EditJob;
 
 /** The job that works an edit at each of its working stages (the rest wait for the operator). */
 export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
   preparing: EDIT_JOBS.prepare,
   planning: EDIT_JOBS.plan,
   voicing: EDIT_JOBS.voice,
+  rendering: EDIT_JOBS.render,
 };
 
 /** One waiting job per edit and job: sending it twice queues it once (rule 8). */
@@ -53,5 +57,13 @@ export const EDIT_QUEUE_OPTIONS = {
   [EDIT_JOBS.voice]: {
     retryLimit: 0,
     expireInSeconds: 20 * 60,
+  },
+  // One render at a time on the server (2 cores), shared with the documentaries: it may wait for
+  // one of theirs. A render costs nothing, so a failure is tried once more.
+  [EDIT_JOBS.render]: {
+    retryLimit: 1,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 3 * 60 * 60,
   },
 } as const;

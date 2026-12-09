@@ -10,6 +10,7 @@ import {
   createElevenLabsProvider,
   createOpenRouterProvider,
   createRouter,
+  wavFromPcm,
 } from "@radev/ai";
 import {
   EDIT_JOBS,
@@ -18,6 +19,7 @@ import {
   type EditJob,
   type EditPlanJob,
   type EditPrepareJob,
+  type EditRenderJob,
   type EditVoiceJob,
   editJobKey,
   madeVideoTopics,
@@ -49,18 +51,23 @@ import {
   getVideo,
   getVoiceById,
   listAiRoutes,
+  listBrandAssets,
   listCurrentBrandDocuments,
   listEditAssets,
+  listEditsToClean,
+  listMediaFolder,
   listPillars,
   listStuckEdits,
   listStuckVideos,
   listVideoDoneTopics,
   listVideoIdeaRequests,
   listVideos,
+  markEditOriginalsDeleted,
   readMediaFile,
   recentScriptForms,
   recordEditFailure,
   recordUsageEvent,
+  removeMediaFile,
   removeMediaFolder,
   resolveMediaPath,
   setEditAssetPrepared,
@@ -70,12 +77,23 @@ import {
   type Video,
   writeMediaFile,
 } from "@radev/db";
-import { createCommonsClient, imagesDocSchema, probeArgs, scriptSchema } from "@radev/video";
+import { brandVideoStyle } from "@radev/slides";
+import {
+  createCommonsClient,
+  EDIT_MUSIC_BED,
+  imagesDocSchema,
+  MUSIC_BED_RATE,
+  musicBed,
+  probeArgs,
+  scriptSchema,
+} from "@radev/video";
 import { type JobWithMetadata, PgBoss } from "pg-boss";
 import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
+import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
+import { renderEdit } from "./edits/render";
 import { voiceEdit } from "./edits/voice";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
@@ -93,7 +111,7 @@ import { createVoiceOffice } from "./offices/voice";
 import { pinImage } from "./pin";
 import { listenToRecording } from "./recording";
 import { addRecreation } from "./recreation";
-import { probeVideo, remotionRenderer } from "./remotion";
+import { probeVideo, remotionRenderer, renderEdit as renderEditVideo } from "./remotion";
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
 import { fillVoicePreviews } from "./voices";
@@ -152,6 +170,13 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     openrouter: createOpenRouterProvider(),
   });
   const lock = createAiLock();
+  // One render at a time on the server (2 cores): the documentaries' and the edits' (ADR 0037).
+  const renderLock = createAiLock();
+  const renderer: typeof remotionRenderer = {
+    renderStills: (jobs) => remotionRenderer.renderStills(jobs),
+    renderAll: (jobs, onProgress) =>
+      renderLock.run(() => remotionRenderer.renderAll(jobs, onProgress)),
+  };
   const ai = createVideoAi({ db, router, lock });
   const commons = createCommonsClient();
   const store = dbStore(db);
@@ -192,7 +217,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     scripting: script,
     checking_facts: createReviewOffice({ renderer: remotionRenderer }),
     packaging: createPackageOffice({ renderer: remotionRenderer }),
-    rendering: createRenderOffice({ renderer: remotionRenderer, probe: probeVideo }),
+    rendering: createRenderOffice({ renderer, probe: probeVideo }),
     voicing: createVoiceOffice({ tts, decode: decodeToPcm, decodeFile: decodeFileToPcm }),
   };
 
@@ -333,6 +358,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     if (!absolute) throw new Error(`Ruta de media inválida: ${path}`);
     return absolute;
   };
+  const writeBed = async (path: string) => {
+    if (await statMediaFile(path)) return;
+    await writeMediaFile(path, wavFromPcm(musicBed(), MUSIC_BED_RATE));
+  };
   const sendEditJob = (name: (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS], data: EditJob) =>
     boss.send(name, data, { singletonKey: editJobKey(name, data) });
   const prepareOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare];
@@ -351,6 +380,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             setPrepared: (id, prepared) => setEditAssetPrepared(db, id, prepared),
             setProblem: (id, problem) => setEditAssetProblem(db, id, problem),
             complete: async (id) => {
+              // The music made by code, so the editor plays what the render will (if none uploaded).
+              await writeBed(`edits/${id}/${EDIT_MUSIC_BED}`).catch((error) =>
+                jobLog.warn("music bed not written", { error }),
+              );
               const outcome = await completeEditJob(db, id, []);
               // Next, the AI's first cut. If this send fails, the sweep queues it.
               if (outcome.ok) await sendEditJob(EDIT_JOBS.plan, { editId: id });
@@ -541,6 +574,71 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     },
   );
 
+  // «Exportar» of an edit (ADR 0037, E7): the final MP4, one render at a time.
+  const renderOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.render];
+  await ensureQueue(boss, EDIT_JOBS.render, renderOptions);
+  await boss.work(
+    EDIT_JOBS.render,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditRenderJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.render, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await renderEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
+            currentVoice: (id) => getCurrentEditDocument(db, id, "voice"),
+            listAssets: (id) => listEditAssets(db, id),
+            brand: async (brandId) => {
+              const brand = await getBrandById(db, brandId);
+              if (!brand) return null;
+              return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
+            },
+            exists: async (path) => (await statMediaFile(path)) !== undefined,
+            copy: async (from, to) => {
+              const bytes = await readMediaFile(from);
+              if (!bytes) throw new Error(`No está el archivo ${from}.`);
+              await writeMediaFile(to, bytes);
+            },
+            remove: (path) => removeMediaFile(path),
+            writeBed,
+            absolute: mediaPath,
+            render: (props, publicDir, outFile) =>
+              renderLock.run(() => renderEditVideo({ props, publicDir, outFile })),
+            ffmpeg: (args) => runTool("ffmpeg", args),
+            probe: probeVideo,
+            complete: (id, documents) => completeEditJob(db, id, documents),
+            recordRender: async (editId, seconds) => {
+              await recordUsageEvent(db, {
+                videoId: null,
+                editId,
+                kind: "render",
+                quantity: seconds,
+                unit: "seconds",
+              });
+            },
+            fail: (id, failure) => recordEditFailure(db, id, failure),
+            now: () => new Date(),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit render finished", { outcome });
+      } catch (error) {
+        if (job.retryCount >= renderOptions.retryLimit) {
+          await recordEditFailure(db, job.data.editId, {
+            stage: "rendering",
+            message: "No se pudo renderizar el video. Probá de nuevo.",
+            retryable: true,
+            at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
   // The sweep: a video at a working stage with no activity for a while lost its job (the send after
   // the commit failed, or the process was killed): queue it again. Doing it twice is harmless.
   await ensureQueue(boss, VIDEO_JOBS.sweep, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.sweep]);
@@ -559,6 +657,15 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       if (name) await sendEditJob(name, { editId: edit.id });
     }
     if (stuckEdits.length > 0) log.info("sweep queued edits again", { count: stuckEdits.length });
+    // Approved 7 days ago: the material goes, the final video stays (ADR 0037).
+    await cleanApprovedEdits({
+      listDue: (before) => listEditsToClean(db, before),
+      markDeleted: (id) => markEditOriginalsDeleted(db, id),
+      list: (path) => listMediaFolder(path),
+      remove: (path) => removeMediaFolder(path),
+      now: () => new Date(),
+      log,
+    });
   });
 
   void fillVoicePreviews(db, tts, log).catch((error) =>

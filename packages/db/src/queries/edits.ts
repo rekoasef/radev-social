@@ -117,9 +117,20 @@ export async function transitionEdit(
     const advance = canAdvanceEdit(editCondition(edit), event, now);
     if (!advance.ok) return advance;
 
-    // While the voice is being made it is not left behind: it may already be paid for.
+    // Without the originals nothing can be edited or rendered again: only the final video is left.
+    if (event === "reopen" && edit.originalsDeletedAt) {
+      return {
+        ok: false,
+        reason: "Los originales ya se borraron: esta edición no se puede volver a abrir.",
+      };
+    }
+
+    // While the voice or the render is being made it is not left behind (the voice may be paid).
     if (event === "backToEditor" && edit.stage === "voicing" && !edit.failure) {
       return { ok: false, reason: "La voz se está generando: esperá a que termine." };
+    }
+    if (event === "backToEditor" && edit.stage === "rendering" && !edit.failure) {
+      return { ok: false, reason: "El video se está renderizando: esperá a que termine." };
     }
 
     if (event === "uploaded") {
@@ -350,7 +361,7 @@ export async function setEditAssetProblem(
 }
 
 /**
- * Edits at a working stage (preparing, planning, voicing) that nobody touched for a while, to queue them
+ * Edits at a working stage (preparing, planning, voicing, rendering) that nobody touched for a while, to queue them
  * again (the sweep). A paused
  * or failed edit is not stuck: it waits for its own reason.
  */
@@ -360,12 +371,55 @@ export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
     .from(edits)
     .where(
       and(
-        inArray(edits.stage, ["preparing", "planning", "voicing"]),
+        inArray(edits.stage, ["preparing", "planning", "voicing", "rendering"]),
         isNull(edits.failure),
         isNull(edits.pausedAt),
         lt(edits.updatedAt, olderThan),
       ),
     );
+}
+
+/**
+ * Approved edits whose originals are due to be deleted (approved before `approvedBefore`, 7 days
+ * ago) and still have them.
+ */
+export function listEditsToClean(db: Executor, approvedBefore: Date): Promise<Edit[]> {
+  return db
+    .select()
+    .from(edits)
+    .where(
+      and(
+        eq(edits.stage, "approved"),
+        lt(edits.approvedAt, approvedBefore),
+        isNull(edits.originalsDeletedAt),
+      ),
+    );
+}
+
+/**
+ * The worker deleted an approved edit's material (only the final video is left): the edit says
+ * when, and its files no longer point anywhere. Only while it is still approved.
+ */
+export async function markEditOriginalsDeleted(
+  db: Executor,
+  editId: string,
+  now = new Date(),
+): Promise<boolean> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .update(edits)
+      .set({ originalsDeletedAt: now })
+      .where(
+        and(eq(edits.id, editId), eq(edits.stage, "approved"), isNull(edits.originalsDeletedAt)),
+      )
+      .returning({ id: edits.id });
+    if (!edit) return false;
+    await tx
+      .update(editAssets)
+      .set({ file: null, preparedFile: null, frames: null })
+      .where(eq(editAssets.editId, editId));
+    return true;
+  });
 }
 
 /** Total bytes of an edit's originals, for the 2 GB limit. */

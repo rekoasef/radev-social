@@ -1,4 +1,9 @@
-import { EDIT_FORMAT_LABELS, type EditUploadZone, isSceneAssetKind } from "@radev/core";
+import {
+  EDIT_FORMAT_LABELS,
+  EDIT_ORIGINALS_KEEP_DAYS,
+  type EditUploadZone,
+  isSceneAssetKind,
+} from "@radev/core";
 import {
   editBytes,
   getBrandById,
@@ -8,7 +13,10 @@ import {
   listEditAssets,
   listEditDocumentVersions,
   mediaFreeBytes,
+  statMediaFile,
 } from "@radev/db";
+import { brandVideoStyle } from "@radev/slides";
+import { EDIT_MUSIC_BED, editRenderDocSchema } from "@radev/video";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,39 +26,49 @@ import { Tally } from "@/components/console/tally";
 import { AssetList } from "@/components/edits/asset-list";
 import { DiskWarning } from "@/components/edits/disk-warning";
 import {
+  ApproveEditButton,
   BackToEditorButton,
   BackToUploadButton,
   DiscardEditButton,
+  ReopenEditButton,
   RetryEditButton,
 } from "@/components/edits/edit-controls";
-import { EditCut } from "@/components/edits/edit-cut";
+import { AskAi, EditCut } from "@/components/edits/edit-cut";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
-import { brandStyle, buildEditCut } from "@/lib/edit-cut";
+import { buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
+import { formatDateTime } from "@/lib/time";
+import { STUDIO_TIME_ZONE } from "@/lib/video-time";
 
 export const metadata: Metadata = { title: "Edición · RAdev Social" };
 
 const VOICE_LABELS = { elevenlabs: "Voz de IA", uploaded: "Tu audio", none: "Sin voz" } as const;
 
 // One edit (ADR 0037): its material while it is uploaded and prepared, then the AI's cut playing
-// in the editor, where it is changed by hand (E4) or by asking the AI.
+// in the editor, where it is changed by hand (E4) or by asking the AI; then the exported video to
+// approve and download (E7).
 export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
   const editing = edit.stage === "editing";
-  const [assets, used, free, versions, checkDoc, voiceDoc, brand, brandFiles] = await Promise.all([
-    listEditAssets(db, edit.id),
-    editBytes(db, edit.id),
-    mediaFreeBytes(),
-    editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
-    editing ? getCurrentEditDocument(db, edit.id, "check") : null,
-    editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
-    editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
-    editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
-  ]);
+  const reviewing = edit.stage === "in_review" || edit.stage === "approved";
+  const [assets, used, free, versions, checkDoc, voiceDoc, brand, brandFiles, renderDoc, bed] =
+    await Promise.all([
+      listEditAssets(db, edit.id),
+      editBytes(db, edit.id),
+      mediaFreeBytes(),
+      editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
+      editing ? getCurrentEditDocument(db, edit.id, "check") : null,
+      editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
+      editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
+      editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
+      reviewing ? getCurrentEditDocument(db, edit.id, "render") : null,
+      editing ? statMediaFile(`edits/${edit.id}/${EDIT_MUSIC_BED}`) : undefined,
+    ]);
+  const render = editRenderDocSchema.safeParse(renderDoc?.data);
   const planDoc = versions.at(-1) ?? null;
   const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
   const cut = editing
@@ -61,7 +79,8 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         voice: voiceDoc,
         checkedPlan: versions.find((v) => v.version === checkedVersion) ?? null,
         assets,
-        brand: brandStyle(brand ? { ...brand, assets: brandFiles } : null),
+        brand: brandVideoStyle(brand ? { ...brand, assets: brandFiles } : null),
+        bed: bed ? EDIT_MUSIC_BED : null,
         versions,
       })
     : null;
@@ -101,7 +120,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <p className="text-sm text-ink">{edit.failure.message}</p>
           <div className="flex flex-wrap gap-3">
             {edit.failure.retryable && <RetryEditButton editId={edit.id} />}
-            {edit.stage === "voicing" ? (
+            {edit.stage === "voicing" || edit.stage === "rendering" ? (
               <BackToEditorButton editId={edit.id} />
             ) : (
               <BackToUploadButton editId={edit.id} label="Volver a subir material" />
@@ -145,6 +164,88 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         </p>
       )}
 
+      {edit.stage === "rendering" && !edit.failure && (
+        <p className="text-sm text-ink">
+          Renderizando el video final con las copias en alta. Tarda unos minutos (más si hay otro
+          video renderizándose: van de a uno).
+        </p>
+      )}
+
+      {reviewing && (
+        <section aria-labelledby="review-heading" className="flex flex-col gap-4">
+          <Plate id="review-heading" aside={edit.stage === "approved" ? "Aprobado" : "Revisión"}>
+            El video
+          </Plate>
+          {render.success ? (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              {/* biome-ignore lint/a11y/useMediaCaption: the captions are burned into the video */}
+              <video
+                controls
+                preload="metadata"
+                src={`/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`}
+                className={`rounded-md border border-bezel bg-black ${edit.format === "9x16" ? "mx-auto max-h-[70vh] w-auto" : "w-full"}`}
+              />
+              <div className="flex flex-col gap-4 text-sm">
+                <p className="text-ink-dim">
+                  {render.data.seconds.toFixed(1).replace(".", ",")} s ·{" "}
+                  {(render.data.bytes / 1024 ** 2).toFixed(1).replace(".", ",")} MB · versión{" "}
+                  {render.data.planVersion} del corte
+                </p>
+                {edit.stage === "in_review" ? (
+                  <>
+                    <p className="text-ink">
+                      Miralo entero con sonido. Si está bien, aprobalo y se puede descargar; si no,
+                      volvé al editor o pedile el cambio a la IA.
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      <ApproveEditButton editId={edit.id} />
+                      <BackToEditorButton editId={edit.id} />
+                    </div>
+                    <AskAi editId={edit.id} dirty={false} />
+                  </>
+                ) : (
+                  <>
+                    <a
+                      href={`/edits/${edit.id}/download`}
+                      className="console-button console-button-primary w-fit"
+                      download
+                    >
+                      Descargar el video
+                    </a>
+                    {edit.originalsDeletedAt ? (
+                      <p className="text-ink-dim">
+                        El material original ya se borró: queda solo este video. No se puede volver
+                        a editar.
+                      </p>
+                    ) : (
+                      <>
+                        {edit.approvedAt && (
+                          <p className="text-tally-amber">
+                            El material original se borra el{" "}
+                            {formatDateTime(
+                              new Date(
+                                edit.approvedAt.getTime() +
+                                  EDIT_ORIGINALS_KEEP_DAYS * 24 * 60 * 60_000,
+                              ),
+                              STUDIO_TIME_ZONE,
+                            )}{" "}
+                            ({EDIT_ORIGINALS_KEEP_DAYS} días después de aprobar). Este video queda;
+                            después ya no se puede volver a editar.
+                          </p>
+                        )}
+                        <ReopenEditButton editId={edit.id} />
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-tally-red">No encontré el video exportado.</p>
+          )}
+        </section>
+      )}
+
       {cut && (
         <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
           <Plate id="cut-heading" aside="Editor">
@@ -163,21 +264,23 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         <BackToUploadButton editId={edit.id} label="Sumar más material" />
       )}
 
-      <section aria-labelledby="material-heading" className="flex flex-col gap-4">
-        <Plate id="material-heading" aside={`${assets.length} archivos`}>
-          Material
-        </Plate>
-        {cut ? (
-          <details>
-            <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
-            <div className="mt-4">
-              <AssetList assets={assets} deletable={false} />
-            </div>
-          </details>
-        ) : (
-          <AssetList assets={assets} deletable={edit.stage === "uploading"} />
-        )}
-      </section>
+      {!edit.originalsDeletedAt && (
+        <section aria-labelledby="material-heading" className="flex flex-col gap-4">
+          <Plate id="material-heading" aside={`${assets.length} archivos`}>
+            Material
+          </Plate>
+          {cut || reviewing ? (
+            <details>
+              <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
+              <div className="mt-4">
+                <AssetList assets={assets} deletable={false} />
+              </div>
+            </details>
+          ) : (
+            <AssetList assets={assets} deletable={edit.stage === "uploading"} />
+          )}
+        </section>
+      )}
 
       <DiscardEditButton editId={edit.id} />
     </section>

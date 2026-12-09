@@ -1,16 +1,16 @@
 import type { Edit, EditAsset, EditDocument } from "@radev/db";
-import { fonts, parseTheme } from "@radev/slides";
+import type { BrandVideoStyle } from "@radev/slides";
 import {
   type EditPlanContext,
   type EditPlanDoc,
   type EditVoiceTake,
   editCheckDocSchema,
   editPlanDocSchema,
-  editVoiceDocSchema,
+  editVideoProps,
+  editVoiceTake,
   normalizeEditPlan,
-  proxyPath,
 } from "@radev/video";
-import type { EditVideoAsset, EditVideoProps } from "@radev/video/render/edit";
+import type { EditVideoProps } from "@radev/video/render/edit";
 import { formatDateTime } from "./time";
 import { STUDIO_TIME_ZONE } from "./video-time";
 
@@ -62,11 +62,10 @@ export type BuildEditCutInput = {
   checkedPlan: Doc | null;
   assets: readonly EditAsset[];
   brand: EditBrandStyle;
+  /** The music made by code (`EDIT_MUSIC_BED`), if the worker already wrote it; else null. */
+  bed: string | null;
   versions: readonly Pick<EditDocument, "version" | "origin" | "createdAt">[];
 };
-
-/** The path of a file inside the edit's folder (`prepared/f1.jpg`), for the player's `base`. */
-const inside = (editId: string, path: string) => path.replace(`edits/${editId}/`, "");
 
 export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
   const { edit } = input;
@@ -74,18 +73,10 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
   if (!parsed.success || !input.plan) return null;
   const plan = normalizeEditPlan(parsed.data, edit.format);
 
-  const usable = input.assets.filter((a) => a.preparedFile && !a.problem);
-  const shown: Record<string, EditVideoAsset> = {};
   const assets: Record<string, EditorAsset> = {};
-  for (const asset of usable) {
-    if (!asset.preparedFile || (asset.kind !== "video" && asset.kind !== "photo")) continue;
-    shown[asset.ref] = {
-      kind: asset.kind,
-      src: asset.kind === "video" ? proxyPath(asset.ref) : inside(edit.id, asset.preparedFile),
-      width: asset.width ?? 0,
-      height: asset.height ?? 0,
-      seconds: asset.kind === "video" ? asset.seconds : null,
-    };
+  for (const asset of input.assets) {
+    if (!asset.preparedFile || asset.problem) continue;
+    if (asset.kind !== "video" && asset.kind !== "photo") continue;
     assets[asset.ref] = {
       ref: asset.ref,
       kind: asset.kind,
@@ -95,49 +86,22 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
       frames: (asset.frames ?? []).map((f) => ({ at: f.at, url: `/media/${f.file}` })),
     };
   }
-  const music = plan.music.asset ? usable.find((a) => a.ref === plan.music.asset) : undefined;
-  const logo = usable.find((a) => a.kind === "logo");
-  const voiceDoc = editVoiceDocSchema.safeParse(input.voice?.data);
-  const voice: EditVoiceTake | null = voiceDoc.success
-    ? { source: voiceDoc.data.source, parts: voiceDoc.data.parts }
-    : null;
-  // The client's recording plays before Whisper listens to it (only without captions).
-  const recording = usable.find((a) => a.kind === "voice");
-  const heard: EditVoiceTake | null =
-    edit.voiceSource === "uploaded" && recording?.preparedFile && recording.seconds
-      ? {
-          source: "uploaded",
-          parts: [
-            {
-              text: "",
-              audio: inside(edit.id, recording.preparedFile),
-              seconds: recording.seconds,
-              words: [],
-            },
-          ],
-        }
-      : null;
+  const voice = edit.voiceSource === "none" ? null : editVoiceTake(input.voice?.data);
 
   const { checkedVersion, doubts } = readDoubts(input, edit.format);
 
   return {
-    player: {
-      format: edit.format,
-      plan: { scenes: plan.scenes, end: plan.end, music: plan.music, audio: plan.audio },
-      assets: shown,
-      music:
-        music?.kind === "music" && music.preparedFile ? inside(edit.id, music.preparedFile) : null,
-      logo: logo?.preparedFile
-        ? inside(edit.id, logo.preparedFile)
-        : input.brand.logo
-          ? `/media/${input.brand.logo}`
-          : null,
-      accent: input.brand.accent,
-      font: input.brand.font,
-      voiceSource: edit.voiceSource,
-      voice: edit.voiceSource === "none" ? null : (voice ?? heard),
+    player: editVideoProps({
+      edit,
+      plan,
+      assets: input.assets,
+      voice: input.voice?.data ?? null,
+      brand: input.brand,
+      copies: "editor",
+      brandLogo: input.brand.logo ? `/media/${input.brand.logo}` : null,
+      bed: input.bed,
       base: `/media/edits/${edit.id}/`,
-    },
+    }),
     plan,
     planVersion: input.plan.version,
     checkedVersion,
@@ -149,7 +113,7 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
       byHand: v.origin === "operator",
       when: formatDateTime(v.createdAt, STUDIO_TIME_ZONE),
     })),
-    voice: edit.voiceSource === "none" ? null : voice,
+    voice,
   };
 }
 
@@ -187,34 +151,5 @@ export function editPlanContext(
   };
 }
 
-export type EditBrandStyle = Pick<EditVideoProps, "accent" | "font"> & {
-  /** The brand's logo (a path in MEDIA_DIR), used when the edit has no logo of its own. */
-  logo: string | null;
-};
-
-/**
- * What the edit takes from its brand's theme (rule 6): the accent for labels and the end card's
- * button, and the titles' typeface. Without a brand (or with an unreadable theme), the neutral
- * style: yellow and Hanken Grotesk.
- */
-export function brandStyle(
-  brand: {
-    stylePreset: string;
-    themeTokens: Record<string, unknown>;
-    assets?: readonly { id: string; role: string; path: string }[];
-  } | null,
-): EditBrandStyle {
-  const none = { accent: null, font: null, logo: null };
-  if (!brand) return none;
-  const parsed = parseTheme(brand.stylePreset, brand.themeTokens);
-  const logos = (brand.assets ?? []).filter((a) => a.role === "logo");
-  const logo =
-    (parsed.ok ? logos.find((a) => a.id === parsed.theme.tokens.logoAsset) : null) ?? logos[0];
-  if (!parsed.ok) return { ...none, logo: logo?.path ?? null };
-  const { colors, fonts: chosen } = parsed.theme.tokens;
-  return {
-    accent: colors.accent,
-    font: { family: fonts[chosen.display.family].cssFamily, weight: chosen.display.weight },
-    logo: logo?.path ?? null,
-  };
-}
+/** What the edit takes from its brand (`brandVideoStyle` of @radev/slides). */
+export type EditBrandStyle = BrandVideoStyle;

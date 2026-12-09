@@ -119,6 +119,10 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 export const editVideoFrames = (plan: Pick<EditPlan, "scenes">) =>
   plan.scenes.reduce((sum, scene) => sum + editSceneFrames(scene), 0);
 
+/** La música entra en 0,4 s y se va en el último segundo y medio. */
+const musicFade = (frame: number, total: number) =>
+  Math.max(0, Math.min(1, frame / (0.4 * EDIT_FPS), (total - frame) / (1.5 * EDIT_FPS)));
+
 /**
  * Subtítulos palabra por palabra, como en la prueba de la casa: grupos de hasta 3 palabras, blancos
  * con sombra, y la que se está diciendo en el color de la marca.
@@ -557,6 +561,7 @@ export function EditVideo(props: EditVideoProps) {
   // With a voice, the music goes down while it actually speaks; without one, in scenes with narration.
   const windows = !duck ? [] : track ? voiceWindows(track.words) : speechWindows(props.plan);
   const music = props.plan.music.volume;
+  const total = editVideoFrames(props.plan);
   const voiceVolume = props.plan.audio?.voice ?? 1;
   return (
     <LookContext.Provider value={look}>
@@ -590,7 +595,7 @@ export function EditVideo(props: EditVideoProps) {
         {props.music ? (
           <Audio
             src={resolve(props.base, props.music)}
-            volume={(f) => music * duckFactor(windows, f)}
+            volume={(f) => music * duckFactor(windows, f) * musicFade(f, total)}
             loop
           />
         ) : null}

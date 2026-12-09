@@ -202,6 +202,9 @@ importers:
       '@radev/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@radev/slides':
+        specifier: workspace:*
+        version: link:../../packages/slides
       '@radev/video':
         specifier: workspace:*
         version: link:../../packages/video

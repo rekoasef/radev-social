@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FrameProps, VideoProbe } from "@radev/video";
-import type { PhotoVideoProps, ThumbProps } from "@radev/video/render";
+import type { EditVideoProps, PhotoVideoProps, ThumbProps } from "@radev/video/render";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 
@@ -111,6 +111,56 @@ export const remotionRenderer: VideoRenderer = {
 };
 
 /** Duration, size and bytes of a rendered video (ffprobe). */
+export type EditRenderJob = {
+  props: EditVideoProps;
+  /** The edit's folder: its copies, voice and music are read from it (`staticFile`). */
+  publicDir: string;
+  /** Absolute path of the MP4. */
+  outFile: string;
+};
+
+/**
+ * An edit's video (ADR 0037, E7). The edit's folder is linked into the bundle, not copied: it holds
+ * the originals (up to 2 GB) and the render only reads the copies. The bundle is removed after.
+ */
+export async function renderEdit(
+  job: EditRenderJob,
+  onProgress?: (fraction: number) => void,
+): Promise<number> {
+  const entryPoint = fileURLToPath(import.meta.resolve("@radev/video/render/entry"));
+  const serveUrl = await bundle({ entryPoint, publicDir: job.publicDir, symlinkPublicDir: true });
+  const browser = await openBrowser("chrome", {
+    chromiumOptions: { flags: { "font-render-hinting": false } },
+  });
+  try {
+    const inputProps = job.props as unknown as Record<string, unknown>;
+    const composition = await selectComposition({
+      serveUrl,
+      id: "edit",
+      inputProps,
+      puppeteerInstance: browser,
+    });
+    await mkdir(dirname(job.outFile), { recursive: true });
+    const started = Date.now();
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "h264",
+      crf: 21,
+      outputLocation: job.outFile,
+      inputProps,
+      concurrency: 2,
+      onProgress: ({ progress }) => onProgress?.(progress),
+      puppeteerInstance: browser,
+    });
+    return Date.now() - started;
+  } finally {
+    await browser.close({ silent: true });
+    // A folder of the system's temp dir; the link inside goes, not the edit's files.
+    await rm(serveUrl, { recursive: true, force: true });
+  }
+}
+
 export function probeVideo(file: string): Promise<VideoProbe> {
   return new Promise((resolve, reject) => {
     const ffprobe = spawn(

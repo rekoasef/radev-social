@@ -9,6 +9,8 @@ import { parseRange } from "./http-range";
 const CONTENT_TYPES: Record<string, string> = {
   mp4: "video/mp4",
   m4a: "audio/mp4",
+  // The voice and the music made by code of an edit (ADR 0037).
+  wav: "audio/wav",
   jpg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",

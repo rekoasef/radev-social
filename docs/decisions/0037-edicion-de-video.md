@@ -41,6 +41,7 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - **Transiciones sin mover nada** (E5): la escena anterior sigue medio segundo debajo de la que entra, así ninguna escena cambia de lugar ni de largo y la voz no se desfasa. La música baja sola en las escenas con relato. Sin logo subido, la placa final usa el de la marca.
 - **Mientras no hay voz**, el relato se muestra como texto. La voz se rehace solo si cambió lo que se dice (`needsNewVoice`).
 - **La voz manda en el largo de las escenas que hablan** (aprobado el 2026-12-09, E6): al generarla, la escena donde no entra su relato se alarga sola hasta la última palabra más un respiro (si a la toma no le queda material, empieza antes). Las más largas no cambian. Cada parte de la voz suena desde el comienzo de su escena.
+- **Exportar** (E7, 2026-12-09): el render usa la misma composición y las mismas props que el reproductor, con las copias de 1920 px; sin música subida suena la hecha por código, como en la prueba de la casa. Un render a la vez en el servidor, compartido con los documentales. Si el control del plan o de la voz encuentra algo, no se exporta.
 - **Subtítulos como la prueba de la casa** (aprobado el 2026-12-09, E6): grupos de hasta 3 palabras, blancos, la que se dice en el color de la marca, en el tercio de abajo; se apagan, se suben o bajan y cambian de tamaño. No van sobre la placa final.
 - **Si la voz falla** (sin créditos de ElevenLabs), se vuelve al editor y se sigue; la voz, cuando haya créditos.
 
@@ -91,5 +92,5 @@ Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y e
 - **E4** Editor básico: línea de tiempo, encuadre, velocidad y textos.
 - **E5** Filtros, transiciones y audio.
 - **E6** Voz y subtítulos. *(Programada el 2026-12-09.)*
-- **E7** Exportar, revisar, descargar y borrar originales.
+- **E7** Exportar, revisar, descargar y borrar originales. *(Programada el 2026-12-09.)*
 - **E8** Prueba real con otro material, distinto al de la casa.

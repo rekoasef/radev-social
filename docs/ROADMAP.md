@@ -193,7 +193,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] E4 Editor básico: línea de tiempo, encuadre, velocidad y textos. Programado el 2026-12-09 (sin migración); falta probarlo con login
 - [ ] E5 Filtros, transiciones y audio (y la tipografía y el logo de la marca). Programado el 2026-12-09 (sin migración); falta probarlo con login
 - [ ] E6 Voz y subtítulos. Programado el 2026-12-09 (migración `0043`); voz real probada con la casa, falta probarlo con login
-- [ ] E7 Exportar, revisar, descargar y borrar originales
+- [ ] E7 Exportar, revisar, descargar y borrar originales. Programado el 2026-12-09 (sin migración); render real probado con la casa, falta probarlo con login
 - [ ] E8 Prueba real con otro material
 
 ## Después de la v1

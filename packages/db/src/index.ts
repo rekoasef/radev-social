@@ -2,6 +2,7 @@
 export { createDb, type Database } from "./client";
 export {
   appendMediaFile,
+  listMediaFolder,
   mediaFreeBytes,
   moveMediaFile,
   readMediaChunks,
@@ -85,7 +86,9 @@ export {
   listEditAssets,
   listEditDocumentVersions,
   listEdits,
+  listEditsToClean,
   listStuckEdits,
+  markEditOriginalsDeleted,
   type PreparedAsset,
   pauseEdit,
   recordEditFailure,

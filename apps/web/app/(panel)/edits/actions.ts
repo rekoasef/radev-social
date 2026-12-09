@@ -4,6 +4,7 @@ import {
   createEdit,
   deleteEditAsset,
   getBrandById,
+  getCurrentEditDocument,
   getEdit,
   getEditDocumentVersion,
   getVoiceById,
@@ -14,7 +15,14 @@ import {
   saveEditPlanByHand,
   transitionEdit,
 } from "@radev/db";
-import { checkEditPlan, editPlanDocSchema, normalizeEditPlan, proxyPath } from "@radev/video";
+import {
+  checkEditPlan,
+  checkEditVoice,
+  editPlanDocSchema,
+  editVoiceTake,
+  normalizeEditPlan,
+  proxyPath,
+} from "@radev/video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -112,7 +120,7 @@ export async function retryEditAction(
   const id = editId.safeParse(form.get("editId"));
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit) return error("Esa edición no existe.");
-  if (!edit.failure || !["preparing", "planning", "voicing"].includes(edit.stage)) {
+  if (!edit.failure || !["preparing", "planning", "voicing", "rendering"].includes(edit.stage)) {
     return error("La edición no está frenada.");
   }
   await retryEdit(db, edit.id);
@@ -160,18 +168,77 @@ export async function makeVoiceAction(
   return { status: "idle" };
 }
 
-/** Back to the editor: after a failed voice (no credits), or from the review. */
-export async function backToEditorAction(
+/**
+ * «Exportar» (ADR 0037, E7): the worker renders the saved plan. Nothing that `checkEditPlan` or
+ * `checkEditVoice` finds goes out (a number not in the data, a voice that no longer matches).
+ */
+export async function exportEditAction(
   _previous: EditActionState,
   form: FormData,
 ): Promise<EditActionState> {
   await requireOperator();
   const id = editId.safeParse(form.get("editId"));
+  const edit = id.success ? await getEdit(db, id.data) : null;
+  if (!edit) return error("Esa edición no existe.");
+  const [planDoc, voiceDoc, assets] = await Promise.all([
+    getCurrentEditDocument(db, edit.id, "plan"),
+    getCurrentEditDocument(db, edit.id, "voice"),
+    listEditAssets(db, edit.id),
+  ]);
+  const parsed = editPlanDocSchema.safeParse(planDoc?.data);
+  if (!parsed.success) return error("No se pudo leer el corte guardado.");
+  const plan = normalizeEditPlan(parsed.data, edit.format);
+  const problems = [
+    ...checkEditPlan(plan, editPlanContext(edit, assets)),
+    ...checkEditVoice(plan, editVoiceTake(voiceDoc?.data), edit.voiceSource),
+  ];
+  if (problems.length > 0) return error(`Antes de exportar: ${problems[0]}`);
+  const outcome = await transitionEdit(db, edit.id, "export");
+  if (!outcome.ok) return error(outcome.reason);
+  // If the queue is down the edit stays at «rendering» and the worker's sweep picks it up.
+  await queueEditJob(edit.id, "rendering").catch((cause) =>
+    console.error("edit: not queued", cause),
+  );
+  revalidatePath(`/edits/${edit.id}`);
+  return { status: "idle" };
+}
+
+/** The exported video is good: ready to download (the originals go 7 days later). */
+export async function approveEditAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  return simpleTransition(form, "approveVideo");
+}
+
+/** An approved video that needs another look (only while its originals are kept). */
+export async function reopenEditAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  return simpleTransition(form, "reopen");
+}
+
+async function simpleTransition(
+  form: FormData,
+  event: "approveVideo" | "reopen" | "backToEditor",
+): Promise<EditActionState> {
+  await requireOperator();
+  const id = editId.safeParse(form.get("editId"));
   if (!id.success) return error("Esa edición no existe.");
-  const outcome = await transitionEdit(db, id.data, "backToEditor");
+  const outcome = await transitionEdit(db, id.data, event);
   if (!outcome.ok) return error(outcome.reason);
   revalidatePath(`/edits/${id.data}`);
+  revalidatePath("/edits");
   return { status: "idle" };
+}
+
+/** Back to the editor: after a failed voice (no credits), or from the review. */
+export async function backToEditorAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  return simpleTransition(form, "backToEditor");
 }
 
 /** Back to the upload page (to fix the material, or to add more). */

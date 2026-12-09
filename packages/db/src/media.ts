@@ -3,6 +3,7 @@ import {
   appendFile,
   mkdir,
   open,
+  readdir,
   readFile,
   rename,
   rm,
@@ -150,6 +151,16 @@ export async function moveMediaFile(from: string, to: string): Promise<void> {
 /** Deletes a folder of MEDIA_DIR with everything in it; a folder already gone is not an error. */
 export async function removeMediaFolder(relativePath: string): Promise<void> {
   await rm(/*turbopackIgnore: true*/ mustResolve(relativePath), { recursive: true, force: true });
+}
+
+/** The names inside a folder of MEDIA_DIR (files and folders); none if it does not exist. */
+export async function listMediaFolder(relativePath: string): Promise<string[]> {
+  try {
+    return await readdir(/*turbopackIgnore: true*/ mustResolve(relativePath));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
 }
 
 /** Free bytes on the disk of MEDIA_DIR, for the panel's space warning. */

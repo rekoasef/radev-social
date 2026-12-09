@@ -37,6 +37,7 @@ import {
 import {
   askAiAction,
   type EditActionState,
+  exportEditAction,
   makeVoiceAction,
   restoreEditPlanAction,
   saveEditPlanAction,
@@ -293,6 +294,7 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
               {message.text}
             </p>
           )}
+          <ExportPanel editId={editId} dirty={dirty} problems={problems.length} />
           {problems.length > 0 && (
             <div role="status" className="rounded-md border border-tally-amber p-3 text-sm">
               <p className="text-tally-amber">Para poder exportar, falta resolver:</p>
@@ -718,6 +720,47 @@ function AudioPanel({
   );
 }
 
+/**
+ * «Exportar» (E7): the worker renders the saved cut in high quality; then it is watched, approved
+ * and downloaded. Waits for the changes to be saved and for what the checks find.
+ */
+function ExportPanel({
+  editId,
+  dirty,
+  problems,
+}: {
+  editId: string;
+  dirty: boolean;
+  problems: number;
+}) {
+  const [state, action, pending] = useActionState(exportEditAction, idle);
+  const blocked = dirty || problems > 0;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="editId" value={editId} />
+      <button
+        type="submit"
+        className="console-button console-button-primary"
+        disabled={pending || blocked}
+      >
+        {pending ? "Enviando…" : "Exportar"}
+      </button>
+      <p className="text-sm text-ink-dim">
+        {dirty
+          ? "Guardá tus cambios para exportar."
+          : problems > 0
+            ? "Para exportar, resolvé lo de abajo."
+            : "Renderiza el video final en alta para mirarlo, aprobarlo y descargarlo."}
+      </p>
+      {state.status === "error" && (
+        <p role="alert" className="w-full text-sm text-tally-red">
+          {state.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
 type VoiceState = "none" | "missing" | "stale" | "ready";
 
 /** The line under the player: whether the voice plays. */
@@ -929,7 +972,7 @@ function List({ title, items }: { title: string; items: readonly string[] }) {
 }
 
 /** «Pedirle a la IA»: a note about what to change; the AI redoes the cut from the saved one. */
-function AskAi({ editId, dirty }: { editId: string; dirty: boolean }) {
+export function AskAi({ editId, dirty }: { editId: string; dirty: boolean }) {
   const [state, action, pending] = useActionState(askAiAction, idle);
   const noteId = useId();
   return (

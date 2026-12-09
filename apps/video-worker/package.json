@@ -14,6 +14,7 @@
     "@radev/ai": "workspace:*",
     "@radev/core": "workspace:*",
     "@radev/db": "workspace:*",
+    "@radev/slides": "workspace:*",
     "@radev/video": "workspace:*",
     "@remotion/bundler": "4.0.545",
     "@remotion/install-whisper-cpp": "4.0.545",

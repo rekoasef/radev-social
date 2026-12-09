@@ -92,6 +92,7 @@ describe("edit state machine", () => {
     expect(nextEditStage("in_review", "backToEditor")).toEqual({ ok: true, to: "editing" });
     // A failed voice (no credits) lets the operator keep editing.
     expect(nextEditStage("voicing", "backToEditor")).toEqual({ ok: true, to: "editing" });
+    expect(nextEditStage("rendering", "backToEditor")).toEqual({ ok: true, to: "editing" });
   });
 
   it("can add material from the editor or the review, and it is prepared and cut again", () => {

@@ -2,11 +2,13 @@
 
 import { useActionState, useState } from "react";
 import {
+  approveEditAction,
   backToEditorAction,
   backToUploadAction,
   deleteEditAssetAction,
   discardEditAction,
   type EditActionState,
+  reopenEditAction,
   retryEditAction,
 } from "@/app/(panel)/edits/actions";
 
@@ -58,6 +60,19 @@ export const BackToEditorButton = ({ editId }: { editId: string }) => (
     editId={editId}
     action={backToEditorAction}
     label="Volver al editor"
+    busy="Volviendo…"
+  />
+);
+
+export const ApproveEditButton = ({ editId }: { editId: string }) => (
+  <EditButton editId={editId} action={approveEditAction} label="Aprobar" busy="Aprobando…" />
+);
+
+export const ReopenEditButton = ({ editId }: { editId: string }) => (
+  <EditButton
+    editId={editId}
+    action={reopenEditAction}
+    label="Volver a revisar"
     busy="Volviendo…"
   />
 );

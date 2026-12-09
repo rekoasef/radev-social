@@ -156,3 +156,4 @@ export { resolveLook } from "./presets/studio/looks";
 export { enabledLooks, type StudioTokens, studioTokensSchema } from "./presets/studio/tokens";
 export { RenderSlide, type RenderSlideProps } from "./render-slide";
 export { hasTemplate, SlideContent, STUDIO_ONLY_TYPES } from "./slide-content";
+export { type BrandVideoStyle, brandVideoStyle } from "./video-style";
