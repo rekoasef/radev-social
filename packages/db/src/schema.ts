@@ -7,6 +7,11 @@ import {
   DATA_SOURCES,
   type DataSeries,
   DOCUMENT_ORIGINS,
+  EDIT_ASSET_KINDS,
+  EDIT_DOCUMENT_KINDS,
+  EDIT_FORMATS,
+  EDIT_STAGES,
+  EDIT_VOICE_SOURCES,
   GENERATION_RUN_STATUSES,
   type GenerationRequest,
   IDEA_REQUEST_STATUSES,
@@ -46,6 +51,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
@@ -1030,3 +1036,128 @@ export const videoDoneTopics = pgTable("video_done_topics", {
 });
 
 export type VideoDoneTopic = typeof videoDoneTopics.$inferSelect;
+
+// ───────────── editing with the operator's own footage (ADR 0037) ─────────────
+
+/** The last failure of an edit's job, as stored (dates as ISO strings). */
+export type EditFailureRecord = {
+  stage: (typeof EDIT_STAGES)[number];
+  message: string;
+  retryable: boolean;
+  at: string;
+};
+
+/**
+ * A video cut from the operator's own material. Apart from `videos`: its stages and documents are
+ * different (ADR 0037). `stage` only changes through `transitionEdit` (queries/edits.ts; rule 2).
+ */
+export const edits = pgTable(
+  "edits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Optional: with a brand, its colors, fonts and logo (rule 6); without one, a neutral style.
+    brandId: uuid("brand_id").references(() => brands.id, { onDelete: "restrict" }),
+    /** The operator's name for it, for the list. */
+    name: text("name").notNull(),
+    /** What the operator wants, in his own words. */
+    brief: text("brief").notNull(),
+    /** Prices, amenities, contact…: the only source of numbers in the video (rule 9). */
+    facts: text("facts").notNull().default(""),
+    format: text("format", { enum: EDIT_FORMATS }).notNull(),
+    voiceSource: text("voice_source", { enum: EDIT_VOICE_SOURCES }).notNull(),
+    /** The ElevenLabs voice when `voiceSource` is `elevenlabs`; null: the default one. */
+    voiceId: uuid("voice_id").references(() => voices.id, { onDelete: "restrict" }),
+    stage: text("stage", { enum: EDIT_STAGES }).notNull(),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    pauseReason: text("pause_reason", { enum: PAUSE_REASONS }),
+    resumeAt: timestamp("resume_at", { withTimezone: true }),
+    failure: jsonb("failure").$type<EditFailureRecord>(),
+    /** The operator's last request to the AI (a change to the plan or a correction). */
+    note: text("note"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** When the originals were deleted (7 days after the approval); the final video stays. */
+    originalsDeletedAt: timestamp("originals_deleted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("edits_stage_idx").on(t.stage),
+    check("edits_stage_valid", sql`${t.stage} in (${inList(EDIT_STAGES)})`),
+    check("edits_format_valid", sql`${t.format} in (${inList(EDIT_FORMATS)})`),
+    check("edits_voice_source_valid", sql`${t.voiceSource} in (${inList(EDIT_VOICE_SOURCES)})`),
+    check("edits_pause_reason_valid", sql`${t.pauseReason} in (${inList(PAUSE_REASONS)})`),
+    check("edits_pause_consistent", sql`(${t.pausedAt} is null) = (${t.pauseReason} is null)`),
+  ],
+);
+
+/** A frame of a prepared video, for the AI and for the plan's thumbnails. */
+export type EditAssetFrame = { at: number; file: string };
+
+/**
+ * A file the operator uploaded. `ref` is its short name in the plan (`v2`, `f1`). The measures
+ * and the prepared copy are filled by the worker; files live in `media/edits/<edit id>/`.
+ */
+export const editAssets = pgTable(
+  "edit_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    editId: uuid("edit_id")
+      .notNull()
+      .references(() => edits.id, { onDelete: "cascade" }),
+    ref: text("ref").notNull(),
+    kind: text("kind", { enum: EDIT_ASSET_KINDS }).notNull(),
+    /** The name it had on the operator's device. */
+    originalName: text("original_name").notNull(),
+    /** Relative to MEDIA_DIR. Null once the originals are deleted. */
+    file: text("file"),
+    mime: text("mime").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    /** Measured when prepared; null for a photo or a logo. */
+    seconds: real("seconds"),
+    width: integer("width"),
+    height: integer("height"),
+    /** The copy the render uses (SDR, the right size). Relative to MEDIA_DIR. */
+    preparedFile: text("prepared_file"),
+    frames: jsonb("frames").$type<EditAssetFrame[]>(),
+    preparedAt: timestamp("prepared_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("edit_assets_edit_ref_unique").on(t.editId, t.ref),
+    check("edit_assets_kind_valid", sql`${t.kind} in (${inList(EDIT_ASSET_KINDS)})`),
+    check("edit_assets_bytes_valid", sql`${t.bytes} >= 0`),
+  ],
+);
+
+/**
+ * The plan, its check, the voice and the render of an edit: versioned and validated with Zod
+ * (rule 4), like `video_documents`. A change writes a new version; the highest is current.
+ */
+export const editDocuments = pgTable(
+  "edit_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    editId: uuid("edit_id")
+      .notNull()
+      .references(() => edits.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: EDIT_DOCUMENT_KINDS }).notNull(),
+    version: integer("version").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    schemaVersion: integer("schema_version").notNull().default(1),
+    origin: text("origin", { enum: DOCUMENT_ORIGINS }).notNull(),
+    generationRunId: uuid("generation_run_id").references((): AnyPgColumn => generationRuns.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("edit_documents_edit_kind_version_unique").on(t.editId, t.kind, t.version),
+    check("edit_documents_kind_valid", sql`${t.kind} in (${inList(EDIT_DOCUMENT_KINDS)})`),
+    check("edit_documents_origin_valid", sql`${t.origin} in (${inList(DOCUMENT_ORIGINS)})`),
+    check("edit_documents_version_valid", sql`${t.version} >= 1`),
+  ],
+);
+
+export type Edit = typeof edits.$inferSelect;
+export type EditAsset = typeof editAssets.$inferSelect;
+export type EditDocument = typeof editDocuments.$inferSelect;

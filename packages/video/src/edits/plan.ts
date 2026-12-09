@@ -1,0 +1,186 @@
+import {
+  EDIT_MAX_SECONDS,
+  EDIT_MIN_SECONDS,
+  type EditAssetKind,
+  type EditVoiceSource,
+  isSceneAssetKind,
+} from "@radev/core";
+import { z } from "zod";
+import { narrationWords, numbersIn } from "../text";
+
+// El plan de una edición con material propio (ADR 0037): qué toma va en cada escena, desde qué
+// segundo, qué dice la voz y qué textos aparecen. La IA lo propone sin generar nada; el operador
+// lo cambia o le da el OK. Sin I/O: guardarlo es de packages/db y medir los archivos, del worker.
+
+export const editPlanSceneSchema = z.object({
+  /** El nombre corto del archivo (`v2`, `f1`), nunca el nombre del archivo. */
+  asset: z.string().min(1).max(12),
+  /** Desde qué segundo de la toma (0 en una foto). */
+  from: z.number().min(0),
+  seconds: z.number().min(1).max(12),
+  /** Lo que dice la voz en esta escena; vacío si no habla. */
+  say: z.string().max(200),
+  /** Texto grande en pantalla; vacío si no lleva. */
+  title: z.string().max(60),
+  /** Datos cortos del pedido que aparecen en pantalla ("2 habitaciones", "Pileta"). */
+  chips: z.array(z.string().min(1).max(24)).max(4),
+  /** Se escucha el sonido original de la toma. */
+  keepSound: z.boolean(),
+  /** Por qué esta toma: se la lee el operador. */
+  why: z.string().max(240),
+});
+export type EditPlanScene = z.infer<typeof editPlanSceneSchema>;
+
+export const editPlanSchema = z.object({
+  /** La idea del video en pocas líneas, para el operador. */
+  idea: z.string().min(1).max(400),
+  scenes: z.array(editPlanSceneSchema).min(2).max(20),
+  /** Placa final sobre la última escena (con el logo, si hay); null: sin placa. */
+  end: z.object({ title: z.string().max(50), cta: z.string().max(40) }).nullable(),
+  music: z.object({
+    /** La música subida (`m1`); null: una generada por código. */
+    asset: z.string().max(12).nullable(),
+    volume: z.number().min(0).max(1),
+  }),
+  /** Lo que el pedido nombra y ninguna toma muestra. */
+  missing: z.array(z.string().max(200)).max(8),
+  /** El material que no usa y por qué. */
+  discarded: z.array(z.string().max(200)).max(8),
+  /** Lo que la IA necesita que el operador aclare. */
+  questions: z.array(z.string().max(200)).max(5),
+});
+export type EditPlan = z.infer<typeof editPlanSchema>;
+
+/** Lo que el código sabe de cada archivo subido, para controlar el plan. */
+export type EditPlanAsset = {
+  ref: string;
+  kind: EditAssetKind;
+  /** Duración medida al preparar; null en fotos o si todavía no se midió. */
+  seconds: number | null;
+};
+
+export type EditPlanContext = {
+  assets: readonly EditPlanAsset[];
+  /** El pedido y los datos que cargó el operador: lo único de donde pueden salir números. */
+  brief: string;
+  facts: string;
+  voice: EditVoiceSource;
+};
+
+/** Más que esto no entra en la voz (la prueba de la casa habló a ~2,5 palabras por segundo). */
+const MAX_WORDS_PER_SECOND = 3.5;
+/** Margen de redondeo al comparar con la duración de la toma. */
+const END_TOLERANCE = 0.05;
+
+/** Números escritos con letras que se comparan como cifras («dos habitaciones» = «2»). */
+const NUMBER_WORDS: Record<string, string> = {
+  dos: "2",
+  tres: "3",
+  cuatro: "4",
+  cinco: "5",
+  seis: "6",
+  siete: "7",
+  ocho: "8",
+  nueve: "9",
+  diez: "10",
+  once: "11",
+  doce: "12",
+  quince: "15",
+  veinte: "20",
+  treinta: "30",
+  cuarenta: "40",
+  cincuenta: "50",
+  cien: "100",
+  mil: "1000",
+};
+
+/** Las cifras de un texto, también las escritas con letras. */
+function figures(text: string): string[] {
+  const words = narrationWords(text)
+    .map((word) => NUMBER_WORDS[word])
+    .filter((n): n is string => n !== undefined);
+  return [...numbersIn(text), ...words];
+}
+
+const sceneTexts = (scene: EditPlanScene) => [scene.say, scene.title, ...scene.chips];
+
+/**
+ * Errores del plan que el código puede ver (vacío = bien), en castellano y con el número de
+ * escena: cada tramo existe dentro de su toma, el largo total está entre 10 y 90 s, el relato
+ * entra en su escena y ningún número sale de otro lado que no sea lo que cargó el operador
+ * (regla 9). Que la imagen acompañe lo que se dice lo controla la IA, no este código.
+ */
+export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[] {
+  const errors: string[] = [];
+  const assets = new Map(context.assets.map((asset) => [asset.ref, asset]));
+  const known = new Set(figures(`${context.brief}\n${context.facts}`));
+
+  plan.scenes.forEach((scene, index) => {
+    const at = `Escena ${index + 1}`;
+    const asset = assets.get(scene.asset);
+    if (!asset) {
+      errors.push(`${at}: no hay ningún archivo «${scene.asset}».`);
+    } else if (!isSceneAssetKind(asset.kind)) {
+      errors.push(`${at}: «${scene.asset}» no es un video ni una foto.`);
+    } else if (asset.kind === "photo" && scene.from !== 0) {
+      errors.push(`${at}: «${scene.asset}» es una foto; empieza en el segundo 0.`);
+    } else if (asset.kind === "video") {
+      if (asset.seconds === null) {
+        errors.push(`${at}: todavía no se midió cuánto dura «${scene.asset}».`);
+      } else if (scene.from + scene.seconds > asset.seconds + END_TOLERANCE) {
+        errors.push(
+          `${at}: el tramo termina en el segundo ${fmt(scene.from + scene.seconds)} y «${scene.asset}» dura ${fmt(asset.seconds)} s.`,
+        );
+      }
+    }
+
+    const words = narrationWords(scene.say).length;
+    if (context.voice === "none" && words > 0) {
+      errors.push(`${at}: el video va sin voz y la escena tiene relato.`);
+    }
+    if (words > scene.seconds * MAX_WORDS_PER_SECOND) {
+      errors.push(`${at}: el relato (${words} palabras) no entra en ${fmt(scene.seconds)} s.`);
+    }
+    const invented = sceneTexts(scene)
+      .flatMap(figures)
+      .filter((n) => !known.has(n));
+    if (invented.length > 0) {
+      errors.push(`${at}: ${unknownNumbers(invented)}`);
+    }
+  });
+
+  const total = plan.scenes.reduce((sum, scene) => sum + scene.seconds, 0);
+  if (total < EDIT_MIN_SECONDS || total > EDIT_MAX_SECONDS) {
+    errors.push(
+      `El video dura ${fmt(total)} s: tiene que durar entre ${EDIT_MIN_SECONDS} y ${EDIT_MAX_SECONDS}.`,
+    );
+  }
+  if (context.voice === "elevenlabs" && plan.scenes.every((s) => !narrationWords(s.say).length)) {
+    errors.push("El video va con voz y ninguna escena tiene relato.");
+  }
+  if (plan.end) {
+    const invented = [plan.end.title, plan.end.cta].flatMap(figures).filter((n) => !known.has(n));
+    if (invented.length > 0) errors.push(`Placa final: ${unknownNumbers(invented)}`);
+  }
+  if (plan.music.asset !== null && assets.get(plan.music.asset)?.kind !== "music") {
+    errors.push(`La música «${plan.music.asset}» no es un archivo de música subido.`);
+  }
+  return errors;
+}
+
+const fmt = (seconds: number) => String(Math.round(seconds * 10) / 10).replace(".", ",");
+
+const unknownNumbers = (numbers: readonly string[]) =>
+  `${[...new Set(numbers)].join(", ")} no ${numbers.length === 1 ? "está" : "están"} en lo que cargaste.`;
+
+/**
+ * Si una corrección a mano obliga a hacer la voz de nuevo: cambió algún relato o su orden. Cambiar
+ * la toma, el recorte, los textos en pantalla o la música solo pide renderizar otra vez.
+ */
+export function needsNewVoice(before: EditPlan, after: EditPlan): boolean {
+  const said = (plan: EditPlan) =>
+    plan.scenes.map((scene) => scene.say.trim()).filter((say) => say.length > 0);
+  const a = said(before);
+  const b = said(after);
+  return a.length !== b.length || a.some((say, i) => say !== b[i]);
+}

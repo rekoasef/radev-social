@@ -1,0 +1,346 @@
+import {
+  canAdvanceEdit,
+  checkRejectionNote,
+  EDIT_INITIAL_STAGE,
+  EDIT_SCENE_ASSET_KINDS,
+  type EditAssetKind,
+  type EditCondition,
+  type EditDocumentKind,
+  type EditEvent,
+  type EditFailure,
+  type EditFormat,
+  type EditStage,
+  type EditVoiceSource,
+  editEventNeedsNote,
+  nextAssetRef,
+  nextEditStage,
+  type PauseReason,
+} from "@radev/core";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  type Edit,
+  type EditAsset,
+  type EditDocument,
+  type EditFailureRecord,
+  editAssets,
+  editDocuments,
+  edits,
+} from "../schema";
+import type { Executor } from "./brand-assets";
+
+// Edits with the operator's own footage (ADR 0037): the edit, its files and its documents.
+// `transitionEdit` is the only code that writes `edits.stage` (CLAUDE.md, rule 2). Documents are
+// validated with their Zod schema (packages/video) before they get here (rule 4).
+
+/** See queries/videos.ts: a `for update` lock lasts as long as its transaction. */
+const atomic = <T>(db: Executor, work: (tx: Executor) => Promise<T>): Promise<T> =>
+  db.transaction(work);
+
+/** The pause and failure of a row, as the `EditCondition` of packages/core. */
+export function editCondition(
+  row: Pick<Edit, "pausedAt" | "pauseReason" | "resumeAt" | "failure">,
+): EditCondition {
+  return {
+    pausedAt: row.pausedAt,
+    pauseReason: row.pauseReason,
+    resumeAt: row.resumeAt,
+    failure: row.failure ? { ...row.failure, at: new Date(row.failure.at) } : null,
+  };
+}
+
+export type CreateEditInput = {
+  name: string;
+  brief: string;
+  facts?: string;
+  format: EditFormat;
+  voiceSource: EditVoiceSource;
+  brandId?: string | null;
+  voiceId?: string | null;
+};
+
+/** A new edit waits for its material. */
+export async function createEdit(db: Executor, input: CreateEditInput): Promise<Edit> {
+  const [edit] = await db
+    .insert(edits)
+    .values({
+      name: input.name.trim(),
+      brief: input.brief.trim(),
+      facts: (input.facts ?? "").trim(),
+      format: input.format,
+      voiceSource: input.voiceSource,
+      brandId: input.brandId ?? null,
+      voiceId: input.voiceId ?? null,
+      stage: EDIT_INITIAL_STAGE,
+    })
+    .returning();
+  if (!edit) throw new Error("No se pudo crear la edición.");
+  return edit;
+}
+
+export async function getEdit(db: Executor, editId: string): Promise<Edit | null> {
+  const [edit] = await db.select().from(edits).where(eq(edits.id, editId));
+  return edit ?? null;
+}
+
+export function listEdits(
+  db: Executor,
+  filter: { stages?: readonly EditStage[] } = {},
+): Promise<Edit[]> {
+  const where = filter.stages?.length ? inArray(edits.stage, [...filter.stages]) : undefined;
+  return db.select().from(edits).where(where).orderBy(desc(edits.createdAt));
+}
+
+export type EditTransitionOutcome =
+  | { ok: true; from: EditStage; to: EditStage }
+  | { ok: false; reason: string };
+
+/**
+ * Applies an event of the state machine to an edit, locking its row. A paused edit does not
+ * advance (it can still be discarded); asking the AI for something needs a note; the material is
+ * done only with at least one video or photo. Moving to another stage clears the failure of the
+ * old one. This is the only place that writes `edits.stage`.
+ */
+export async function transitionEdit(
+  db: Executor,
+  editId: string,
+  event: EditEvent,
+  options: { note?: string | null; now?: Date } = {},
+): Promise<EditTransitionOutcome> {
+  return atomic(db, async (tx) => {
+    const now = options.now ?? new Date();
+    const [edit] = await tx.select().from(edits).where(eq(edits.id, editId)).for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe." };
+
+    const result = nextEditStage(edit.stage, event);
+    if (!result.ok) return result;
+    const advance = canAdvanceEdit(editCondition(edit), event, now);
+    if (!advance.ok) return advance;
+
+    if (event === "uploaded") {
+      const [shown] = await tx
+        .select({ n: count() })
+        .from(editAssets)
+        .where(
+          and(eq(editAssets.editId, editId), inArray(editAssets.kind, [...EDIT_SCENE_ASSET_KINDS])),
+        );
+      if (!shown?.n) return { ok: false, reason: "Subí al menos un video o una foto." };
+    }
+
+    let note = edit.note;
+    if (editEventNeedsNote(event)) {
+      const checked = checkRejectionNote(options.note);
+      if (!checked.ok) return checked;
+      note = checked.note;
+    } else if (event === "approvePlan" || event === "approveVideo") {
+      note = null;
+    }
+
+    const changes: Partial<typeof edits.$inferInsert> = { note };
+    if (result.to !== edit.stage) {
+      Object.assign(changes, { stage: result.to, failure: null });
+    }
+    if (event === "approveVideo") changes.approvedAt = now;
+    if (event === "reopen") changes.approvedAt = null;
+    // A discarded edit is never worked on again: its pause is over.
+    if (event === "archive")
+      Object.assign(changes, { pausedAt: null, pauseReason: null, resumeAt: null });
+
+    await tx.update(edits).set(changes).where(eq(edits.id, editId));
+    return { ok: true, from: edit.stage, to: result.to };
+  });
+}
+
+export type EditDocumentOut = Omit<AddEditDocumentInput, "editId">;
+
+/**
+ * A job finished: its documents are saved and the edit moves on, in one transaction. If the edit
+ * cannot advance (archived or paused meanwhile), the documents are not kept either.
+ */
+export function completeEditJob(
+  db: Executor,
+  editId: string,
+  documents: readonly EditDocumentOut[],
+  options: { now?: Date } = {},
+): Promise<EditTransitionOutcome> {
+  return atomic(db, async (tx) => {
+    for (const doc of documents) await addEditDocument(tx, { ...doc, editId });
+    const outcome = await transitionEdit(tx, editId, "jobDone", { now: options.now });
+    if (!outcome.ok) throw new JobNotCompleted(outcome.reason);
+    return outcome;
+  }).catch((error) => {
+    if (error instanceof JobNotCompleted) return { ok: false as const, reason: error.message };
+    throw error;
+  });
+}
+
+class JobNotCompleted extends Error {}
+
+// ───────────── condition (never the stage) ─────────────
+
+const failureRecord = (failure: EditFailure): EditFailureRecord => ({
+  ...failure,
+  at: failure.at.toISOString(),
+});
+
+export async function recordEditFailure(
+  db: Executor,
+  editId: string,
+  failure: EditFailure,
+): Promise<void> {
+  await db
+    .update(edits)
+    .set({ failure: failureRecord(failure) })
+    .where(eq(edits.id, editId));
+}
+
+/** «Reintentar»: clears the failure so the job can run again. */
+export async function retryEdit(db: Executor, editId: string): Promise<void> {
+  await db.update(edits).set({ failure: null }).where(eq(edits.id, editId));
+}
+
+export async function pauseEdit(
+  db: Executor,
+  editId: string,
+  reason: PauseReason,
+  now: Date,
+  resumeAt: Date | null = null,
+): Promise<void> {
+  await db
+    .update(edits)
+    .set({ pausedAt: now, pauseReason: reason, resumeAt })
+    .where(eq(edits.id, editId));
+}
+
+export async function resumeEdit(db: Executor, editId: string): Promise<void> {
+  await db
+    .update(edits)
+    .set({ pausedAt: null, pauseReason: null, resumeAt: null })
+    .where(eq(edits.id, editId));
+}
+
+// ───────────── files ─────────────
+
+export type AddEditAssetInput = {
+  editId: string;
+  kind: EditAssetKind;
+  originalName: string;
+  /** Relative to MEDIA_DIR. */
+  file: string;
+  mime: string;
+  bytes: number;
+};
+
+/** Saves an uploaded file with the next free short name of its kind (`v3`), locking the edit. */
+export function addEditAsset(db: Executor, input: AddEditAssetInput): Promise<EditAsset> {
+  return atomic(db, async (tx) => {
+    const [locked] = await tx
+      .select({ id: edits.id })
+      .from(edits)
+      .where(eq(edits.id, input.editId))
+      .for("update");
+    if (!locked) throw new Error("Esa edición no existe.");
+    const taken = await tx
+      .select({ ref: editAssets.ref })
+      .from(editAssets)
+      .where(eq(editAssets.editId, input.editId));
+    const [asset] = await tx
+      .insert(editAssets)
+      .values({
+        ...input,
+        ref: nextAssetRef(
+          input.kind,
+          taken.map((t) => t.ref),
+        ),
+      })
+      .returning();
+    if (!asset) throw new Error("No se pudo guardar el archivo.");
+    return asset;
+  });
+}
+
+export function listEditAssets(db: Executor, editId: string): Promise<EditAsset[]> {
+  return db
+    .select()
+    .from(editAssets)
+    .where(eq(editAssets.editId, editId))
+    .orderBy(asc(editAssets.createdAt));
+}
+
+/** Total bytes of an edit's originals, for the 2 GB limit. */
+export async function editBytes(db: Executor, editId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<string | null>`sum(${editAssets.bytes})` })
+    .from(editAssets)
+    .where(eq(editAssets.editId, editId));
+  return Number(row?.total ?? 0);
+}
+
+// ───────────── documents ─────────────
+
+export type AddEditDocumentInput = {
+  editId: string;
+  kind: EditDocumentKind;
+  /** Already validated with the document's Zod schema (rule 4). */
+  data: Record<string, unknown>;
+  origin: "office" | "operator";
+  schemaVersion?: number;
+  generationRunId?: string | null;
+};
+
+/** Saves a new version of a document, locking the edit so two jobs never take the same number. */
+export function addEditDocument(db: Executor, input: AddEditDocumentInput): Promise<EditDocument> {
+  return atomic(db, async (tx) => {
+    const [locked] = await tx
+      .select({ id: edits.id })
+      .from(edits)
+      .where(eq(edits.id, input.editId))
+      .for("update");
+    if (!locked) throw new Error("Esa edición no existe.");
+    const [last] = await tx
+      .select({ version: sql<number>`max(${editDocuments.version})` })
+      .from(editDocuments)
+      .where(and(eq(editDocuments.editId, input.editId), eq(editDocuments.kind, input.kind)));
+    const [doc] = await tx
+      .insert(editDocuments)
+      .values({
+        editId: input.editId,
+        kind: input.kind,
+        version: Number(last?.version ?? 0) + 1,
+        data: input.data,
+        schemaVersion: input.schemaVersion ?? 1,
+        origin: input.origin,
+        generationRunId: input.generationRunId ?? null,
+      })
+      .returning();
+    if (!doc) throw new Error("No se pudo guardar el documento.");
+    return doc;
+  });
+}
+
+/** The current (highest) version of a document, or null if there is none yet. */
+export async function getCurrentEditDocument(
+  db: Executor,
+  editId: string,
+  kind: EditDocumentKind,
+): Promise<EditDocument | null> {
+  const [doc] = await db
+    .select()
+    .from(editDocuments)
+    .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, kind)))
+    .orderBy(desc(editDocuments.version))
+    .limit(1);
+  return doc ?? null;
+}
+
+/** Every version of a document, oldest first. */
+export function listEditDocumentVersions(
+  db: Executor,
+  editId: string,
+  kind: EditDocumentKind,
+): Promise<EditDocument[]> {
+  return db
+    .select()
+    .from(editDocuments)
+    .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, kind)))
+    .orderBy(asc(editDocuments.version));
+}

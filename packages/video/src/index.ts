@@ -2,6 +2,7 @@ export * from "./assign";
 export * from "./commons";
 export * from "./dossier";
 export * from "./edit";
+export * from "./edits";
 export * from "./forms";
 export * from "./frames";
 export * from "./ideas";

@@ -70,7 +70,10 @@ export function retryVideo(condition: VideoCondition): VideoCondition {
 }
 
 /** Whether a pause is over: only `provider_limit` ends by itself, at `resumeAt`. */
-export function pauseEnded(condition: VideoCondition, now: Date): boolean {
+export function pauseEnded(
+  condition: Pick<VideoCondition, "pausedAt" | "pauseReason" | "resumeAt">,
+  now: Date,
+): boolean {
   return (
     condition.pausedAt !== null &&
     condition.pauseReason === "provider_limit" &&

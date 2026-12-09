@@ -187,7 +187,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 ## Video — edición con material propio (ADR 0037, aprobado el 2026-12-09)
 
 - [x] Prueba: un aviso armado con material del operador (`spikes/video-edit`) y `claude -p` armando el plan
-- [ ] E1 Máquina de estados, tablas y schemas del plan
+- [x] E1 Máquina de estados, tablas y schemas del plan (2026-12-09, migración `0040`)
 - [ ] E2 Subir material y prepararlo
 - [ ] E3 Plan, control y escritorio del plan
 - [ ] E4 Voz y render

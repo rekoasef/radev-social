@@ -554,3 +554,18 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 - El logger es una copia del de `apps/worker`: los apps no se importan entre sí (regla 1). Si aparece un tercer uso, pasa a un paquete.
 
 **Tests.** El corredor recibe sus dependencias (el almacén de videos, el ruteo, el envío de jobs y el reloj), así se prueba con dobles en memoria: regla 8, pausa por límite, falla en el último intento, encolado de la siguiente oficina y candado de IA. Cada oficina se prueba con un `router` falso y respuestas guardadas. La prueba de punta a punta con Claude de verdad es T9.
+
+## 15. Edición de video con material propio (ADR 0037)
+
+El operador sube su material, explica qué quiere y la IA propone un **plan** sin generar nada. Recién con su OK se gasta la voz y se renderiza. Vive aparte de los documentales: tablas, etapas y documentos propios.
+
+- **Etapas** (`packages/core/src/edits`): `uploading → preparing → planning → plan_review → voicing → rendering → in_review → approved` (y `archived`). Solo `transitionEdit` (`packages/db/src/queries/edits.ts`) escribe `edits.stage` (regla 2, con test). Pausa y falla van aparte, como en los videos.
+  - `uploaded` exige al menos un video o una foto. `requestPlanChanges` y `askAiCorrection` exigen la nota del operador, que queda en `edits.note` hasta el próximo OK.
+  - Una corrección a mano vuelve a `voicing` solo si cambió algún relato o su orden (`needsNewVoice`); si no, va directo a `rendering` y no se paga la voz dos veces.
+  - `addMaterial`, desde cualquiera de los dos escritorios, vuelve a `uploading`: el material nuevo se prepara y la IA planea otra vez.
+- **Tablas** (migración `0040`, solo agrega):
+  - `edits`: nombre, pedido (`brief`), datos (`facts`, la única fuente de números; regla 9), formato (`9x16` o `16x9`), voz (`elevenlabs`, `uploaded` o `none`), marca opcional, etapa, condición, nota, aprobación y borrado de originales.
+  - `edit_assets`: cada archivo con su nombre corto (`ref`: `v1`, `f1`, `m1`, `a1`, `logo1`; `nextAssetRef`), tipo, peso, y lo que mide el worker al prepararlo (duración, medidas, copia preparada, cuadros).
+  - `edit_documents`: `plan`, `check`, `voice` y `render`, versionados como `video_documents`.
+- **El plan** (`packages/video/src/edits`): `editPlanSchema` (escenas con toma, desde qué segundo, duración, relato, título, datos en pantalla y sonido original; placa final, música, lo que falta, lo descartado y preguntas). `checkEditPlan` controla en código que cada tramo esté dentro de su toma, que el video dure 10–90 s, que el relato entre en su escena (3,5 palabras por segundo como máximo), que coincida con la voz elegida y que ningún número, ni en cifras ni en letras, salga de otro lado que el pedido y los datos. Que la imagen acompañe lo que se dice lo controla la IA (`editCheckAnswerSchema`): marca dudas y no corrige.
+- **Límites**: 500 MB por archivo, 2 GB por edición; los originales se borran 7 días después de aprobar y el video final queda. Con menos de 15 GB libres en el servidor, el panel recomienda borrar media vieja o sin uso, sin borrar nada solo. Los archivos, en `media/edits/<id>/`, fuera del backup.

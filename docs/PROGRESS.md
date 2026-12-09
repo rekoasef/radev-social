@@ -12,7 +12,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >
 > **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 aprobado el 2026-12-09).**
 >
-> **Para seguir:** arrancar por **E1** (máquina de estados, tablas y schemas del plan), proponiendo el plan corto antes de programar.
+> **Para seguir:** E1 hecha. Lo próximo es **E2** (crear una edición y subir material; el worker lo prepara: HDR a SDR, medidas, cuadros), proponiendo el plan corto antes de programar.
+> - En la PC de casa: `git fetch && git switch feat/video-edit && pnpm install && pnpm db:migrate` (por la `0040`).
+>
+> **E1 hecha (2026-12-09):** máquina de estados en `packages/core/src/edits` (con pausa y falla aparte), schemas y controles del plan y del control en `packages/video/src/edits` (`checkEditPlan`, `needsNewVoice`, `checkEditCheckAnswer`), tablas `edits`, `edit_assets` y `edit_documents` (migración `0040`, solo agrega) y consultas en `packages/db/src/queries/edits.ts`, con el test de la regla 2 para `edits.stage`. Detalle en `docs/ARCHITECTURE.md` §15. Tipos y 1.497 tests en verde; la migración se aplicó en la base local y las consultas se probaron contra ella (la edición de prueba se borró). Sin pantallas ni worker todavía.
+> - Decidido en el diseño: una corrección a mano vuelve a la voz solo si cambió algún relato o su orden; si no, va directo al render. Desde cualquiera de los dos escritorios se puede sumar material (vuelve a `uploading`, se prepara y se planea otra vez). Los números escritos con letras («dos habitaciones») también se controlan contra los datos.
 > - **ADR 0037 aprobado por el operador (2026-12-09):** límites de 500 MB por archivo y 2 GB por edición; el amigo espera a la versión a cámara (se mantiene el orden); originales borrados **7 días** después de aprobar, más un **aviso en el panel cuando quedan menos de 15 GB libres** que recomienda borrar media vieja o sin uso (no borra solo). Servidor el 2026-12-09: 74 GB libres de 96.
 > - En la PC de casa: `git fetch && git switch feat/video-edit && pnpm install && pnpm db:migrate` (por la `0039`). Los clips de la prueba no están en git (`spikes/video-edit/README.md`); para el ADR y E1 no hacen falta.
 >

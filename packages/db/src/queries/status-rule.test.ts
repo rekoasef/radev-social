@@ -71,3 +71,32 @@ describe("rule 2: videos.stage only changes through the state machine", () => {
     expect(text.indexOf("stage: result.to")).toBeLessThan(end);
   });
 });
+
+// The same rule for edits (ADR 0037): only transitionEdit writes `edits.stage`.
+const EDIT_ALLOWED = "packages/db/src/queries/edits.ts";
+
+describe("rule 2: edits.stage only changes through the state machine", () => {
+  it("no code outside transitionEdit updates the edits table's stage", () => {
+    const offenders = [...sources(join(root, "apps")), ...sources(join(root, "packages"))]
+      .map((path) => ({ path: relative(root, path), text: readFileSync(path, "utf8") }))
+      .filter(({ path }) => path !== EDIT_ALLOWED)
+      .filter(
+        ({ text }) =>
+          /\.update\(edits\)[\s\S]{0,300}?\bstage\s*:/.test(text) ||
+          /update\s+"?edits"?\s+set[\s\S]{0,200}?"?stage"?\s*=/i.test(text),
+      )
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("inside queries/edits.ts, only transitionEdit sets the stage", () => {
+    const text = readFileSync(join(root, EDIT_ALLOWED), "utf8");
+    const start = text.indexOf("export async function transitionEdit");
+    const end = text.indexOf("// ───────────── condition");
+    expect(start).toBeGreaterThan(0);
+    const assigns = text.match(/\bstage:\s*result\.to|\.set\(\{[^}]*\bstage\s*:/g) ?? [];
+    expect(assigns).toHaveLength(1);
+    expect(text.indexOf("stage: result.to")).toBeGreaterThan(start);
+    expect(text.indexOf("stage: result.to")).toBeLessThan(end);
+  });
+});
