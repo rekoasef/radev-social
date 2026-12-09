@@ -1,5 +1,5 @@
 import type { EditAssetKind, EditFormat, EditVoiceSource } from "@radev/core";
-import type { EditPlan } from "./plan";
+import { type EditPlan, sceneScreenTexts } from "./plan";
 
 // Lo que se le manda a `claude -p` para armar el primer corte y para controlarlo (ADR 0037). Parte
 // de las reglas de la prueba de la casa (`spikes/video-edit`), con lo que falló ahí escrito como
@@ -43,7 +43,7 @@ export function editPlanRules(input: EditPlanRulesInput): string {
     "# Editor de videos cortos",
     "Sos editor de videos para redes. Recibís cuadros de las tomas y las fotos que subió el cliente, su pedido y sus datos. Todavía no editás: proponés el primer corte (el plan), que el cliente después mira y cambia.",
     FORMAT_RULES[input.format],
-    "- Mirá los cuadros y elegí qué archivo va en cada escena (`asset`, el nombre corto de `material.json`), desde qué segundo (`from`) y cuánto dura (`seconds`, de 1 a 12). `from + seconds` no puede pasar la duración de la toma. Una foto empieza en 0.",
+    "- Mirá los cuadros y elegí qué archivo va en cada escena (`asset`, el nombre corto de `material.json`), desde qué segundo (`from`) y cuánto dura (`seconds`, de 1 a 12). `from + seconds` (por `speed`, si la escena la tiene) no puede pasar la duración de la toma. Una foto empieza en 0.",
     "- Duración total: la que pida el cliente; si no la dice, entre 20 y 35 segundos. Nunca menos de 10 ni más de 90.",
     voiceRule(input.voice, input.voiceSeconds),
     "- La primera escena es el gancho: una pregunta o una frase que frene el dedo, nunca un saludo ni «bienvenidos». Usá la toma más linda.",
@@ -58,6 +58,7 @@ export function editPlanRules(input: EditPlanRulesInput): string {
     "- Nunca presentes una imagen como algo que no es. Lo que el cliente nombra y no se ve en ninguna toma va en `missing`.",
     "- `keepSound`: true cuando vale la pena el sonido original de la toma (un golpe, el fuego, el agua, alguien que habla).",
     input.hasBrand ? "- `marca.md` es cómo habla la marca: respetá su tono." : "",
+    "- En `plan-actual.json` puede haber cambios que el cliente hizo a mano: `id`, `speed`, `position`, `framing`, `motion` y `texts`. Copialos tal cual en las escenas que no cambian. Si una escena tiene `texts`, lo que se lee en pantalla es eso: cambialo ahí y dejá `title` y `chips` vacíos. En una escena nueva no los pongas.",
     "- `idea`, `why`, `missing`, `discarded` y `questions` los lee el cliente: claros y sin tecnicismos. En `questions`, solo lo que de verdad necesitás que aclare.",
   ]
     .filter(Boolean)
@@ -100,8 +101,7 @@ export function editMaterialJson(entries: readonly EditMaterialEntry[]): string 
 
 /** El pedido de la vuelta: primer corte, cambio pedido por el cliente o material nuevo. */
 export function editPlanPrompt(revision: { note: string | null } | null): string {
-  const ask =
-    "Devolvé solo el objeto que pide el schema, con el plan entero (todas las escenas).";
+  const ask = "Devolvé solo el objeto que pide el schema, con el plan entero (todas las escenas).";
   if (!revision) {
     return `Mirá los cuadros y proponé el primer corte según \`pedido.txt\`, \`datos.txt\` y \`material.json\`. ${ask}`;
   }
@@ -120,7 +120,7 @@ export function editPlanCorrection(plan: EditPlan, problems: readonly string[]):
 export const EDIT_CHECK_RULES = `# Control de un corte de video
 Otra persona armó el corte. Vos comprobás, escena por escena, que lo que se ve acompañe lo que se dice. Los cuadros de cada escena son lo que va a ver el público en ese tramo.
 1. Primero escribí en \`seen\` qué se ve de verdad en los cuadros, sin mirar el relato.
-2. Después comparalo con \`say\`, \`title\`, \`chips\` y, en la última, la placa final.
+2. Después comparalo con \`say\`, \`textos\` (lo que se lee en pantalla) y, en la última, la placa final.
 Marcá \`ok: false\` si:
 - el relato o un texto presenta algo como visible («tenés un quincho», «mirá la pileta», «la parrilla») y en los cuadros no se distingue con claridad;
 - el relato nombra una acción (cortar, prender, nadar) y esa acción no llega a verse en el tramo;
@@ -135,8 +135,7 @@ export function editCheckPlanJson(plan: EditPlan): string {
     plan.scenes.map((scene, i) => ({
       scene: i + 1,
       say: scene.say,
-      title: scene.title,
-      chips: scene.chips,
+      textos: sceneScreenTexts(scene),
       ...(i + 1 === last && plan.end ? { placaFinal: plan.end } : {}),
     })),
     null,

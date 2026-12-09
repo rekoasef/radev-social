@@ -1,6 +1,7 @@
 import { EDIT_FORMAT_LABELS, type EditUploadZone, isSceneAssetKind } from "@radev/core";
 import {
   editBytes,
+  getBrandById,
   getCurrentEditDocument,
   getEdit,
   listEditAssets,
@@ -23,7 +24,7 @@ import { EditCut } from "@/components/edits/edit-cut";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
-import { buildEditCut } from "@/lib/edit-cut";
+import { brandAccent, buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
 
 export const metadata: Metadata = { title: "Edición · RAdev Social" };
@@ -36,14 +37,18 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
-  const [assets, used, free, planDoc, checkDoc] = await Promise.all([
+  const [assets, used, free, planDoc, checkDoc, brand] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
     getCurrentEditDocument(db, edit.id, "plan"),
     getCurrentEditDocument(db, edit.id, "check"),
+    edit.brandId ? getBrandById(db, edit.brandId) : null,
   ]);
-  const cut = edit.stage === "editing" ? buildEditCut(edit, planDoc, checkDoc, assets) : null;
+  const cut =
+    edit.stage === "editing"
+      ? buildEditCut(edit, planDoc, checkDoc, assets, brandAccent(brand ?? null))
+      : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
     "media",

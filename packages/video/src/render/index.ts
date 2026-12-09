@@ -7,7 +7,6 @@ export {
   type EditVideoProps,
   editVideoFrames,
   editVideoSize,
-  sceneFrames,
 } from "./EditVideo";
 export { FrameStill, fakeWords, settledTime } from "./FrameStill";
 export {

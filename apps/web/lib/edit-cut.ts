@@ -1,4 +1,5 @@
 import type { Edit, EditAsset, EditDocument } from "@radev/db";
+import { parseTheme } from "@radev/slides";
 import {
   type EditCheckDoc,
   type EditPlanDoc,
@@ -45,11 +46,21 @@ const seconds = (n: number) => `${(Math.round(n * 10) / 10).toFixed(1).replace("
 /** The path of a file inside the edit's folder (`prepared/f1.jpg`), for the player's `base`. */
 const inside = (editId: string, path: string) => path.replace(`edits/${editId}/`, "");
 
+/** The brand's accent color, for the editor's labels and the end card's button (null: no brand). */
+export function brandAccent(
+  brand: { stylePreset: string; themeTokens: Record<string, unknown> } | null,
+): string | null {
+  if (!brand) return null;
+  const parsed = parseTheme(brand.stylePreset, brand.themeTokens);
+  return parsed.ok ? parsed.theme.tokens.colors.accent : null;
+}
+
 export function buildEditCut(
   edit: Pick<Edit, "id" | "format">,
   planDoc: Pick<EditDocument, "version" | "data"> | null,
   checkDoc: Pick<EditDocument, "data"> | null,
   assets: readonly EditAsset[],
+  accent: string | null = null,
 ): EditCutView | null {
   const parsed = editPlanDocSchema.safeParse(planDoc?.data);
   if (!parsed.success || !planDoc) return null;
@@ -108,6 +119,7 @@ export function buildEditCut(
       music:
         music?.kind === "music" && music.preparedFile ? inside(edit.id, music.preparedFile) : null,
       logo: logo?.preparedFile ? inside(edit.id, logo.preparedFile) : null,
+      accent,
       base: `/media/edits/${edit.id}/`,
     },
     plan,

@@ -20,7 +20,6 @@ import {
   editCheckAnswerSchema,
   editCheckDocSchema,
   editCheckPlanJson,
-  editFraming,
   editMaterialJson,
   editPlanCorrection,
   editPlanDocSchema,
@@ -29,6 +28,7 @@ import {
   editPlanSchema,
   pickPlanFrames,
   proxyPath,
+  sceneFraming,
 } from "@radev/video";
 import type { EditAi } from "../ai";
 import type { Logger } from "../logger";
@@ -214,10 +214,10 @@ async function checkPlan(
         asset.kind === "video"
           ? deps.absolute(`edits/${edit.id}/${proxyPath(asset.ref)}`)
           : deps.absolute(asset.preparedFile);
-      const framing = editFraming(edit.format, asset.width ?? 0, asset.height ?? 0);
+      const framing = sceneFraming(edit.format, scene, asset.width ?? 0, asset.height ?? 0);
       for (const [k, at] of checkFrameTimes(scene, asset.kind).entries()) {
         const out = posix.join(scratch.path, `${i + 1}-${k + 1}.jpg`);
-        await deps.ffmpeg(checkFrameArgs(input, at, out, edit.format, framing));
+        await deps.ffmpeg(checkFrameArgs(input, at, out, edit.format, framing, scene.position));
         images.push({
           id: `escena ${i + 1}, cuadro ${k + 1}`,
           note: asset.kind === "video" ? `segundo ${at.toFixed(1)} de ${asset.ref}` : "foto",

@@ -12,18 +12,48 @@ import { narrationWords, numbersIn } from "../text";
 // segundo, qué dice la voz y qué textos aparecen. La IA lo propone sin generar nada; el operador
 // lo cambia o le da el OK. Sin I/O: guardarlo es de packages/db y medir los archivos, del worker.
 
+/** Un texto en pantalla puesto a mano en el editor (o el título y los datos de la IA, convertidos). */
+export const editTextSchema = z.object({
+  id: z.string().min(1).max(40).optional(),
+  text: z.string().min(1).max(80),
+  /** Título: grande y blanco. Dato: píldora blanca. Cartel: caja del color de la marca. */
+  style: z.enum(["title", "chip", "label"]),
+  /** El centro del texto, de 0 a 1 sobre el ancho y el alto del cuadro. */
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  /** Cuándo aparece, en segundos desde que empieza la escena. */
+  from: z.number().min(0),
+  /** Cuándo se va (segundos desde que empieza la escena); null: hasta el final de la escena. */
+  until: z.number().min(0).nullable(),
+});
+export type EditText = z.infer<typeof editTextSchema>;
+export type EditTextStyle = EditText["style"];
+
 export const editPlanSceneSchema = z.object({
+  /** Identificador fijo de la escena (lo pone el código): la sigue aunque cambie de lugar. */
+  id: z.string().min(1).max(40).optional(),
   /** El nombre corto del archivo (`v2`, `f1`), nunca el nombre del archivo. */
   asset: z.string().min(1).max(12),
   /** Desde qué segundo de la toma (0 en una foto). */
   from: z.number().min(0),
-  seconds: z.number().min(1).max(12),
+  /** Lo que dura en el video. De la toma usa `seconds × speed`. */
+  seconds: z.number().min(0.5).max(30),
+  /** Velocidad de la toma: de 0,5× (lenta) a 2× (rápida). */
+  speed: z.number().min(0.5).max(2).optional(),
+  /** Por dónde se recorta la toma cuando llena el cuadro (0,5 y 0,5: el centro). */
+  position: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  /** `auto`: como decide `editFraming`. `cover`: llena el cuadro. `fit`: entera sobre fondo desenfocado. */
+  framing: z.enum(["auto", "cover", "fit"]).optional(),
+  /** Movimiento lento de la imagen: `auto` (suave, un poco más en fotos), acercar, alejar o quieta. */
+  motion: z.enum(["auto", "in", "out", "none"]).optional(),
   /** Lo que dice la voz en esta escena; vacío si no habla. */
   say: z.string().max(200),
   /** Texto grande en pantalla; vacío si no lleva. */
   title: z.string().max(60),
   /** Datos cortos del pedido que aparecen en pantalla ("2 habitaciones", "Pileta"). */
   chips: z.array(z.string().min(1).max(24)).max(4),
+  /** Los textos puestos en el editor. Si está, reemplaza a `title` y `chips`. */
+  texts: z.array(editTextSchema).max(8).optional(),
   /** Se escucha el sonido original de la toma. */
   keepSound: z.boolean(),
   /** Por qué esta toma: se la lee el operador. */
@@ -108,7 +138,15 @@ function figures(text: string): string[] {
   return [...numbersIn(text), ...words];
 }
 
-const sceneTexts = (scene: EditPlanScene) => [scene.say, scene.title, ...scene.chips];
+/** Lo que el público lee en una escena: los textos del editor o, si no hay, el título y los datos. */
+export const sceneScreenTexts = (scene: EditPlanScene): string[] =>
+  scene.texts ? scene.texts.map((t) => t.text) : [scene.title, ...scene.chips].filter(Boolean);
+
+const sceneTexts = (scene: EditPlanScene) => [scene.say, ...sceneScreenTexts(scene)];
+
+/** Cuántos segundos de la toma usa una escena (lo que dura por su velocidad). */
+export const sceneSpan = (scene: Pick<EditPlanScene, "seconds" | "speed">) =>
+  scene.seconds * (scene.speed ?? 1);
 
 /**
  * Errores del plan que el código puede ver (vacío = bien), en castellano y con el número de
@@ -133,10 +171,17 @@ export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[
     } else if (asset.kind === "video") {
       if (asset.seconds === null) {
         errors.push(`${at}: todavía no se midió cuánto dura «${scene.asset}».`);
-      } else if (scene.from + scene.seconds > asset.seconds + END_TOLERANCE) {
+      } else if (scene.from + sceneSpan(scene) > asset.seconds + END_TOLERANCE) {
         errors.push(
-          `${at}: el tramo termina en el segundo ${fmt(scene.from + scene.seconds)} y «${scene.asset}» dura ${fmt(asset.seconds)} s.`,
+          `${at}: el tramo termina en el segundo ${fmt(scene.from + sceneSpan(scene))} y «${scene.asset}» dura ${fmt(asset.seconds)} s.`,
         );
+      }
+    }
+    for (const text of scene.texts ?? []) {
+      if (text.from >= scene.seconds) {
+        errors.push(`${at}: el texto «${text.text}» aparece después de que termina la escena.`);
+      } else if (text.until !== null && text.until <= text.from) {
+        errors.push(`${at}: el texto «${text.text}» se va antes de aparecer.`);
       }
     }
 

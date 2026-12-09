@@ -30,29 +30,50 @@ export function editFraming(format: EditFormat, width: number, height: number): 
   return Math.min(source / target, target / source) >= MIN_VISIBLE ? "cover" : "fit";
 }
 
+/** Cómo entra la toma de una escena: lo que eligió el operador en el editor o, si no, `editFraming`. */
+export function sceneFraming(
+  format: EditFormat,
+  scene: Pick<EditPlanScene, "framing">,
+  width: number,
+  height: number,
+): EditFraming {
+  const chosen = scene.framing ?? "auto";
+  return chosen === "auto" ? editFraming(format, width, height) : chosen;
+}
+
 /** Los segundos de la toma que mira el control en una escena: de 3 a 8, repartidos en el tramo. */
 export function checkFrameTimes(
-  scene: Pick<EditPlanScene, "from" | "seconds">,
+  scene: Pick<EditPlanScene, "from" | "seconds" | "speed">,
   kind: EditAssetKind,
 ): number[] {
   if (kind !== "video") return [0];
+  const span = scene.seconds * (scene.speed ?? 1);
   const count = Math.min(8, Math.max(3, Math.ceil(scene.seconds * 2)));
   return Array.from(
     { length: count },
-    (_, k) => Math.round((scene.from + (scene.seconds * (k + 0.5)) / count) * 100) / 100,
+    (_, k) => Math.round((scene.from + (span * (k + 0.5)) / count) * 100) / 100,
   );
 }
 
-/** Un cuadro del control: lo que se ve en el video (el recorte del centro, o la toma entera). */
+/**
+ * Un cuadro del control: lo que se ve en el video (el recorte, del centro o por donde lo movió el
+ * operador, o la toma entera).
+ */
 export function checkFrameArgs(
   input: string,
   at: number,
   output: string,
   format: EditFormat,
   framing: EditFraming,
+  position: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): string[] {
   const { width: W, height: H } = EDIT_SIZE[format];
-  const crop = framing === "cover" ? [`crop='min(iw,ih*${W}/${H})':'min(ih,iw*${H}/${W})'`] : [];
+  const w = `min(iw,ih*${W}/${H})`;
+  const h = `min(ih,iw*${H}/${W})`;
+  const crop =
+    framing === "cover"
+      ? [`crop='${w}':'${h}':'(iw-${w})*${position.x}':'(ih-${h})*${position.y}'`]
+      : [];
   const filters = [...crop, "scale=384:384:force_original_aspect_ratio=decrease"];
   return [
     "-v",
