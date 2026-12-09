@@ -51,6 +51,9 @@ const TASK_HINTS: Record<AiTask, string> = {
   "video.package": "Video: título, capítulos y miniatura para subir a YouTube.",
   "video.ideas": "Video: propone temas sin buscar en la web.",
   "video.ideas.research": "Video: busca en la web temas actuales y trae sus fuentes.",
+  "edit.plan":
+    "Edición: mira los cuadros de tu material y arma el corte. Lo controla el código (tramos y números).",
+  "edit.check": "Edición: mira cada escena del corte y marca si la imagen no acompaña lo que se dice.",
 };
 
 // Which provider and model each AI task uses, and its fallback (docs/ARCHITECTURE.md §7).

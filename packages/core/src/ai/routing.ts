@@ -19,6 +19,8 @@ export const AI_TASK_LABELS: Record<AiTask, string> = {
   "video.package": "Video: título, capítulos y miniatura",
   "video.ideas": "Video: proponer temas",
   "video.ideas.research": "Video: investigar temas actuales",
+  "edit.plan": "Edición: armar el corte",
+  "edit.check": "Edición: controlar el corte",
 };
 
 export const AI_PROVIDER_LABELS: Record<AiProviderId, string> = {
@@ -36,6 +38,8 @@ export const TOOL_TASKS: readonly AiTask[] = [
   "video.review",
   "video.package",
   "video.ideas.research",
+  "edit.plan",
+  "edit.check",
 ];
 
 export const MAX_MODEL_ID_LENGTH = 200;

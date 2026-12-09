@@ -134,6 +134,9 @@ describe("edit plan", () => {
     expect(checkEditPlan(house, { ...context, voice: "none" })).toHaveLength(6);
     const silent = { ...house, scenes: house.scenes.map((s) => ({ ...s, say: "" })) };
     expect(checkEditPlan(silent, { ...context, voice: "none" })).toEqual([]);
+    // The operator's own voice: the plan writes no narration.
+    expect(checkEditPlan(silent, { ...context, voice: "uploaded" })).toEqual([]);
+    expect(checkEditPlan(house, { ...context, voice: "uploaded" })[0]).toMatch(/la grabó el cliente/);
     expect(checkEditPlan(silent, context)).toEqual([
       "El video va con voz y ninguna escena tiene relato.",
     ]);

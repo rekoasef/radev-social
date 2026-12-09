@@ -51,6 +51,12 @@ export const editPlanSchema = z.object({
 });
 export type EditPlan = z.infer<typeof editPlanSchema>;
 
+/** El documento `plan`: el plan más el pedido de cambio del operador que lo originó (si hubo). */
+export const editPlanDocSchema = editPlanSchema.extend({
+  request: z.string().max(2000).nullable(),
+});
+export type EditPlanDoc = z.infer<typeof editPlanDocSchema>;
+
 /** Lo que el código sabe de cada archivo subido, para controlar el plan. */
 export type EditPlanAsset = {
   ref: string;
@@ -137,6 +143,9 @@ export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[
     const words = narrationWords(scene.say).length;
     if (context.voice === "none" && words > 0) {
       errors.push(`${at}: el video va sin voz y la escena tiene relato.`);
+    }
+    if (context.voice === "uploaded" && words > 0) {
+      errors.push(`${at}: la voz la grabó el cliente; la escena no lleva relato.`);
     }
     if (words > scene.seconds * MAX_WORDS_PER_SECOND) {
       errors.push(`${at}: el relato (${words} palabras) no entra en ${fmt(scene.seconds)} s.`);

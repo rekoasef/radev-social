@@ -1,7 +1,9 @@
 // Starts the pg-boss worker of RAdev Studio: one queue per office of the video (ADR 0029,
 // docs/ARCHITECTURE.md §14.1). `index.ts` runs it as a service; `cli.ts` runs it inside one command.
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildBrandClaudeMd,
   createClaudeCodeProvider,
@@ -12,8 +14,11 @@ import {
 import {
   EDIT_JOBS,
   EDIT_QUEUE_OPTIONS,
+  EDIT_STAGE_JOB,
+  type EditJob,
+  type EditPlanJob,
   type EditPrepareJob,
-  editPrepareKey,
+  editJobKey,
   madeVideoTopics,
   OFFICE_JOB,
   VIDEO_JOBS,
@@ -36,6 +41,7 @@ import {
   type Database,
   finishVideoIdeaRequest,
   getBrandById,
+  getCurrentEditDocument,
   getCurrentVideoDocument,
   getDefaultVoice,
   getEdit,
@@ -64,8 +70,9 @@ import {
 } from "@radev/db";
 import { createCommonsClient, imagesDocSchema, probeArgs, scriptSchema } from "@radev/video";
 import { type JobWithMetadata, PgBoss } from "pg-boss";
-import { createVideoAi } from "./ai";
+import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
+import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
@@ -323,6 +330,8 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     if (!absolute) throw new Error(`Ruta de media inválida: ${path}`);
     return absolute;
   };
+  const sendEditJob = (name: (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS], data: EditJob) =>
+    boss.send(name, data, { singletonKey: editJobKey(name, data) });
   const prepareOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare];
   await ensureQueue(boss, EDIT_JOBS.prepare, prepareOptions);
   await boss.work(
@@ -338,7 +347,12 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             listAssets: (id) => listEditAssets(db, id),
             setPrepared: (id, prepared) => setEditAssetPrepared(db, id, prepared),
             setProblem: (id, problem) => setEditAssetProblem(db, id, problem),
-            complete: (id) => completeEditJob(db, id, []),
+            complete: async (id) => {
+              const outcome = await completeEditJob(db, id, []);
+              // Next, the AI's first cut. If this send fails, the sweep queues it.
+              if (outcome.ok) await sendEditJob(EDIT_JOBS.plan, { editId: id });
+              return outcome;
+            },
             fail: (id, failure) => recordEditFailure(db, id, failure),
             clearUploads: (id) => removeMediaFolder(`edits/${id}/uploads`),
             absolute: mediaPath,
@@ -415,6 +429,53 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     );
   });
 
+  // The AI's cut of an edit and its check (ADR 0037). They share the AI lock with the offices.
+  const editAi = createEditAi({ db, router, lock });
+  const planOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan];
+  await ensureQueue(boss, EDIT_JOBS.plan, planOptions);
+  await boss.work(
+    EDIT_JOBS.plan,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditPlanJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.plan, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await planEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            listAssets: (id) => listEditAssets(db, id),
+            currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
+            brandNotes,
+            ai: editAi,
+            complete: (id, documents) => completeEditJob(db, id, documents),
+            fail: (id, failure) => recordEditFailure(db, id, failure),
+            absolute: mediaPath,
+            readFile: (path) => readFile(path),
+            ffmpeg: (args) => runTool("ffmpeg", args),
+            tempDir: async () => {
+              const path = await mkdtemp(join(tmpdir(), "edit-check-"));
+              return { path, remove: () => rm(path, { recursive: true, force: true }) };
+            },
+            now: () => new Date(),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit plan finished", { outcome });
+      } catch (error) {
+        if (job.retryCount >= planOptions.retryLimit) {
+          await recordEditFailure(db, job.data.editId, {
+            stage: "planning",
+            message: "No se pudo armar el corte. Probá de nuevo.",
+            retryable: true,
+            at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
   // The sweep: a video at a working stage with no activity for a while lost its job (the send after
   // the commit failed, or the process was killed): queue it again. Doing it twice is harmless.
   await ensureQueue(boss, VIDEO_JOBS.sweep, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.sweep]);
@@ -429,8 +490,8 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     if (stuck.length > 0) log.info("sweep queued videos again", { count: stuck.length });
     const stuckEdits = await listStuckEdits(db, new Date(Date.now() - STUCK_AFTER_MS));
     for (const edit of stuckEdits) {
-      const data: EditPrepareJob = { editId: edit.id };
-      await boss.send(EDIT_JOBS.prepare, data, { singletonKey: editPrepareKey(data) });
+      const name = EDIT_STAGE_JOB[edit.stage];
+      if (name) await sendEditJob(name, { editId: edit.id });
     }
     if (stuckEdits.length > 0) log.info("sweep queued edits again", { count: stuckEdits.length });
   });

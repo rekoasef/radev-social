@@ -1,15 +1,31 @@
+import type { EditStage } from "./constants";
+
 // Jobs of the video-worker for the edits (ADR 0037). Names and payloads live here so the web and
 // the worker agree without depending on each other (rule 1).
 
 export const EDIT_JOBS = {
   /** Measures the uploaded files and makes the copies the editor and the render use. */
   prepare: "edit.prepare",
+  /** The AI's cut (first one, a requested change or with new material) and its check. */
+  plan: "edit.plan",
 } as const;
 
-export type EditPrepareJob = { editId: string };
+export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
 
-/** One waiting job per edit: sending it twice queues it once (rule 8). */
-export const editPrepareKey = (job: EditPrepareJob) => `edit-prepare:${job.editId}`;
+export type EditJob = { editId: string };
+export type EditPrepareJob = EditJob;
+export type EditPlanJob = EditJob;
+
+/** The job that works an edit at each of its working stages (the rest wait for the operator). */
+export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
+  preparing: EDIT_JOBS.prepare,
+  planning: EDIT_JOBS.plan,
+};
+
+/** One waiting job per edit and job: sending it twice queues it once (rule 8). */
+export const editJobKey = (name: EditJobName, job: EditJob) =>
+  `${name.replace(".", "-")}:${job.editId}`;
+export const editPrepareKey = (job: EditPrepareJob) => editJobKey(EDIT_JOBS.prepare, job);
 
 /** Times in seconds. */
 export const EDIT_QUEUE_OPTIONS = {
@@ -20,5 +36,12 @@ export const EDIT_QUEUE_OPTIONS = {
     retryDelay: 60,
     retryBackoff: true,
     expireInSeconds: 90 * 60,
+  },
+  // Up to three AI calls of 8 minutes (cut, its correction, check), waiting their turn for the lock.
+  [EDIT_JOBS.plan]: {
+    retryLimit: 1,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 60 * 60,
   },
 } as const;

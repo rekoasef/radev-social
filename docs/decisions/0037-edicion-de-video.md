@@ -59,7 +59,7 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - El worker deja de cada video **dos copias en una pasada** (colores normales si viene en HDR, H.264, 30 cuadros): una para el render (1920 px) y una liviana para el editor (1280 px, un cuadro clave cada medio segundo para que salte rápido), más cuadros chicos para la IA y las miniaturas.
 - El material de una edición se sirve **solo con la sesión del operador** (es material de otros, como el del amigo).
 - Los trabajos son colas nuevas del `video-worker`. La web solo guarda archivos y encola (regla 5). **Un render a la vez** (el servidor tiene 2 núcleos).
-- **IA:** tareas `edit.plan` y `edit.check` en Ruteo de IA, con `claude -p` fuera del repo (regla 7).
+- **IA:** tareas `edit.plan` y `edit.check` en Ruteo de IA, con `claude -p` fuera del repo (regla 7). Su consumo queda en `generation_runs` con la edición (`edit_id`), como el de los videos.
 
 ### Archivos
 - En `media/edits/<id>/`, **fuera del backup** (como `media/videos/`).
@@ -71,7 +71,7 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 
 ## Consecuencias
 - Es lo más grande del módulo de video: el editor se hace en varias etapas, y cada una deja algo que se puede usar.
-- Un video puede pedir varias vueltas de plan. Medido con 6 tomas: plan ~USD 0,15 de lista y control ~USD 0,12, de la suscripción. Editar a mano no gasta nada.
+- Un video puede pedir varias vueltas de plan. Medido con 6 tomas: plan ~USD 0,15 de lista y control ~USD 0,05-0,12, de la suscripción (en el sistema, el 2026-12-09: 94 s las dos pasadas). Editar a mano no gasta nada.
 - Después de borrar los originales, esa edición ya no se puede volver a renderizar ni editar.
 - La calidad depende del material: la IA no puede mostrar lo que no se grabó.
 

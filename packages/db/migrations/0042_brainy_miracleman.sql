@@ -1,0 +1,9 @@
+ALTER TABLE "ai_routes" DROP CONSTRAINT "ai_routes_task_valid";--> statement-breakpoint
+ALTER TABLE "generation_runs" DROP CONSTRAINT "generation_runs_task_valid";--> statement-breakpoint
+ALTER TABLE "generation_runs" DROP CONSTRAINT "generation_runs_owner";--> statement-breakpoint
+ALTER TABLE "generation_runs" ADD COLUMN "edit_id" uuid;--> statement-breakpoint
+ALTER TABLE "generation_runs" ADD CONSTRAINT "generation_runs_edit_id_edits_id_fk" FOREIGN KEY ("edit_id") REFERENCES "public"."edits"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "generation_runs_edit_idx" ON "generation_runs" USING btree ("edit_id");--> statement-breakpoint
+ALTER TABLE "ai_routes" ADD CONSTRAINT "ai_routes_task_valid" CHECK ("ai_routes"."task" in ('carousel.generate', 'slide.rewrite', 'ideas.generate', 'ideas.research', 'caption.variants', 'metrics.extract', 'video.research', 'video.sources', 'video.images', 'video.script', 'video.review', 'video.package', 'video.ideas', 'video.ideas.research', 'edit.plan', 'edit.check'));--> statement-breakpoint
+ALTER TABLE "generation_runs" ADD CONSTRAINT "generation_runs_task_valid" CHECK ("generation_runs"."task" in ('carousel.generate', 'slide.rewrite', 'ideas.generate', 'ideas.research', 'caption.variants', 'metrics.extract', 'video.research', 'video.sources', 'video.images', 'video.script', 'video.review', 'video.package', 'video.ideas', 'video.ideas.research', 'edit.plan', 'edit.check'));--> statement-breakpoint
+ALTER TABLE "generation_runs" ADD CONSTRAINT "generation_runs_owner" CHECK ("generation_runs"."brand_id" is not null or "generation_runs"."video_id" is not null or "generation_runs"."edit_id" is not null);

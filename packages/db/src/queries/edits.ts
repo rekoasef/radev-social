@@ -132,7 +132,12 @@ export async function transitionEdit(
       const checked = checkRejectionNote(options.note);
       if (!checked.ok) return checked;
       note = checked.note;
-    } else if (event === "export" || event === "approveVideo") {
+    } else if (
+      event === "export" ||
+      event === "approveVideo" ||
+      // The AI used the operator's request: it stays in the plan document, not on the edit.
+      (event === "jobDone" && edit.stage === "planning")
+    ) {
       note = null;
     }
 
@@ -340,7 +345,8 @@ export async function setEditAssetProblem(
 }
 
 /**
- * Edits being prepared that nobody touched for a while, to queue them again (the sweep). A paused
+ * Edits at a working stage (preparing, planning) that nobody touched for a while, to queue them
+ * again (the sweep). A paused
  * or failed edit is not stuck: it waits for its own reason.
  */
 export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
@@ -349,7 +355,7 @@ export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
     .from(edits)
     .where(
       and(
-        eq(edits.stage, "preparing"),
+        inArray(edits.stage, ["preparing", "planning"]),
         isNull(edits.failure),
         isNull(edits.pausedAt),
         lt(edits.updatedAt, olderThan),

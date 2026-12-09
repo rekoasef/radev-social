@@ -18,6 +18,9 @@ export const AI_TASKS = [
   // Topic ideas for a new video, without and with web search.
   "video.ideas",
   "video.ideas.research",
+  // Edits with the operator's own footage (ADR 0037): the first cut and its check.
+  "edit.plan",
+  "edit.check",
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];

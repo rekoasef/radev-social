@@ -1,5 +1,11 @@
 import { EDIT_FORMAT_LABELS, type EditUploadZone, isSceneAssetKind } from "@radev/core";
-import { editBytes, getEdit, listEditAssets, mediaFreeBytes } from "@radev/db";
+import {
+  editBytes,
+  getCurrentEditDocument,
+  getEdit,
+  listEditAssets,
+  mediaFreeBytes,
+} from "@radev/db";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -13,26 +19,31 @@ import {
   DiscardEditButton,
   RetryEditButton,
 } from "@/components/edits/edit-controls";
+import { EditCut } from "@/components/edits/edit-cut";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
+import { buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
 
 export const metadata: Metadata = { title: "Edición · RAdev Social" };
 
 const VOICE_LABELS = { elevenlabs: "Voz de IA", uploaded: "Tu audio", none: "Sin voz" } as const;
 
-// One edit (ADR 0037). For now: its material while it is uploaded and prepared. The AI's first cut
-// and the editor come in the next stages.
+// One edit (ADR 0037): its material while it is uploaded and prepared, then the AI's cut playing
+// in the editor. Editing by hand comes in E4.
 export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
-  const [assets, used, free] = await Promise.all([
+  const [assets, used, free, planDoc, checkDoc] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
+    getCurrentEditDocument(db, edit.id, "plan"),
+    getCurrentEditDocument(db, edit.id, "check"),
   ]);
+  const cut = edit.stage === "editing" ? buildEditCut(edit, planDoc, checkDoc, assets) : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
     "media",
@@ -93,19 +104,46 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         </p>
       )}
 
-      {edit.stage === "planning" && (
+      {edit.stage === "planning" && !edit.failure && (
         <p className="text-sm text-ink">
-          Material listo: {usable.length} {usable.length === 1 ? "toma o foto" : "tomas y fotos"}{" "}
-          para usar. La IA que arma el primer corte todavía no está hecha: llega en la próxima
-          etapa.
+          La IA está mirando{" "}
+          {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando el
+          corte; después otra pasada controla cada escena. Tarda unos minutos.
         </p>
+      )}
+
+      {cut && (
+        <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
+          <Plate id="cut-heading" aside="Editor">
+            El corte
+          </Plate>
+          <EditCut editId={edit.id} cut={cut} />
+        </section>
+      )}
+      {edit.stage === "editing" && !cut && (
+        <p className="text-sm text-tally-red">
+          No se pudo leer el corte. Pedile a la IA que lo arme de nuevo o volvé a subir material.
+        </p>
+      )}
+
+      {edit.stage === "editing" && (
+        <BackToUploadButton editId={edit.id} label="Sumar más material" />
       )}
 
       <section aria-labelledby="material-heading" className="flex flex-col gap-4">
         <Plate id="material-heading" aside={`${assets.length} archivos`}>
           Material
         </Plate>
-        <AssetList assets={assets} deletable={edit.stage === "uploading"} />
+        {cut ? (
+          <details>
+            <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
+            <div className="mt-4">
+              <AssetList assets={assets} deletable={false} />
+            </div>
+          </details>
+        ) : (
+          <AssetList assets={assets} deletable={edit.stage === "uploading"} />
+        )}
       </section>
 
       <DiscardEditButton editId={edit.id} />

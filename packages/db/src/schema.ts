@@ -733,6 +733,8 @@ export const generationRuns = pgTable(
     postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
     // Cascade: a video's AI runs die with it (set null would leave a brandless run without an owner).
     videoId: uuid("video_id").references((): AnyPgColumn => videos.id, { onDelete: "cascade" }),
+    // The same for an edit (ADR 0037).
+    editId: uuid("edit_id").references((): AnyPgColumn => edits.id, { onDelete: "cascade" }),
     task: text("task", { enum: AI_TASKS }).notNull(),
     role: text("role", { enum: ROUTE_ROLES }).notNull(),
     provider: text("provider", { enum: AI_PROVIDERS }).notNull(),
@@ -759,8 +761,12 @@ export const generationRuns = pgTable(
     check("generation_runs_role_valid", sql`${t.role} in (${inList(ROUTE_ROLES)})`),
     check("generation_runs_provider_valid", sql`${t.provider} in (${inList(AI_PROVIDERS)})`),
     check("generation_runs_status_valid", sql`${t.status} in (${inList(GENERATION_RUN_STATUSES)})`),
-    check("generation_runs_owner", sql`${t.brandId} is not null or ${t.videoId} is not null`),
+    check(
+      "generation_runs_owner",
+      sql`${t.brandId} is not null or ${t.videoId} is not null or ${t.editId} is not null`,
+    ),
     index("generation_runs_video_idx").on(t.videoId),
+    index("generation_runs_edit_idx").on(t.editId),
   ],
 );
 

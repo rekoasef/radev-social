@@ -7,8 +7,10 @@ import {
   dataRefreshKey,
   EDIT_JOBS,
   EDIT_QUEUE_OPTIONS,
-  type EditPrepareJob,
-  editPrepareKey,
+  EDIT_STAGE_JOB,
+  type EditJob,
+  type EditStage,
+  editJobKey,
   IDEA_REQUEST_TASKS,
   type IdeaRequestTask,
   ideaRequestKey,
@@ -79,6 +81,7 @@ function boss(): Promise<PgBoss> {
     await client.createQueue(VIDEO_JOBS.ideas, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.ideas]);
     await client.createQueue(VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
     await client.createQueue(EDIT_JOBS.prepare, EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare]);
+    await client.createQueue(EDIT_JOBS.plan, EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan]);
     return client;
   })();
   return globalForBoss.radevBoss;
@@ -282,8 +285,13 @@ export async function pinStatus(
   return { state: "waiting" };
 }
 
-/** Asks the video-worker to prepare an edit's material (ADR 0037). Sending it twice queues it once. */
-export async function queueEditPrepare(editId: string): Promise<void> {
-  const data: EditPrepareJob = { editId };
-  await (await boss()).send(EDIT_JOBS.prepare, data, { singletonKey: editPrepareKey(data) });
+/**
+ * Queues the job of an edit's working stage (preparing: the copies; planning: the AI's cut). A
+ * stage without a job queues nothing. Twice is harmless: one waiting job per edit and job.
+ */
+export async function queueEditJob(editId: string, stage: EditStage): Promise<void> {
+  const name = EDIT_STAGE_JOB[stage];
+  if (!name) return;
+  const data: EditJob = { editId };
+  await (await boss()).send(name, data, { singletonKey: editJobKey(name, data) });
 }

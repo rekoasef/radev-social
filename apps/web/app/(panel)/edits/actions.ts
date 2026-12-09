@@ -18,7 +18,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { newEditSchema } from "@/lib/edit-form";
 import { editFolder } from "@/lib/edit-paths";
-import { queueEditPrepare } from "@/lib/jobs";
+import { queueEditJob } from "@/lib/jobs";
 import { requireOperator } from "@/lib/session";
 
 // The web only stores, changes the stage (through `transitionEdit`) and queues: the video-worker
@@ -71,7 +71,9 @@ export async function finishUploadingAction(
   const outcome = await transitionEdit(db, id.data, "uploaded");
   if (!outcome.ok) return error(outcome.reason);
   // If the queue is down the edit stays at «preparing» and the worker's sweep picks it up.
-  await queueEditPrepare(id.data).catch((cause) => console.error("edit: not queued", cause));
+  await queueEditJob(id.data, "preparing").catch((cause) =>
+    console.error("edit: not queued", cause),
+  );
   revalidatePath(`/edits/${id.data}`);
   return { status: "idle" };
 }
@@ -97,7 +99,7 @@ export async function deleteEditAssetAction(
   return { status: "idle" };
 }
 
-/** «Reintentar» after a failure of the preparation. */
+/** «Reintentar» after a failure of the preparation or of the AI's cut. */
 export async function retryEditAction(
   _previous: EditActionState,
   form: FormData,
@@ -106,10 +108,32 @@ export async function retryEditAction(
   const id = editId.safeParse(form.get("editId"));
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit) return error("Esa edición no existe.");
-  if (edit.stage !== "preparing" || !edit.failure) return error("La edición no está frenada.");
+  if (!edit.failure || (edit.stage !== "preparing" && edit.stage !== "planning")) {
+    return error("La edición no está frenada.");
+  }
   await retryEdit(db, edit.id);
-  await queueEditPrepare(edit.id);
+  await queueEditJob(edit.id, edit.stage);
   revalidatePath(`/edits/${edit.id}`);
+  return { status: "idle" };
+}
+
+/** «Pedirle a la IA»: the operator's request goes with the current cut and the AI redoes it. */
+export async function askAiAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  await requireOperator();
+  const id = editId.safeParse(form.get("editId"));
+  if (!id.success) return error("Esa edición no existe.");
+  const outcome = await transitionEdit(db, id.data, "askAi", {
+    note: String(form.get("note") ?? ""),
+  });
+  if (!outcome.ok) return error(outcome.reason);
+  // If the queue is down the edit stays at «planning» and the worker's sweep picks it up.
+  await queueEditJob(id.data, "planning").catch((cause) =>
+    console.error("edit: not queued", cause),
+  );
+  revalidatePath(`/edits/${id.data}`);
   return { status: "idle" };
 }
 

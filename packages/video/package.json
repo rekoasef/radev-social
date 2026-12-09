@@ -7,12 +7,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./render": "./src/render/index.ts",
-    "./render/entry": "./src/render/entry.ts"
+    "./render/entry": "./src/render/entry.ts",
+    "./render/edit": "./src/render/EditVideo.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.0",
     "@fontsource-variable/inter-tight": "5.3.0",
     "@radev/core": "workspace:*",
     "react": "19.2.8",
