@@ -200,7 +200,8 @@ export function officeView(input: {
     const base = {
       key: event.id,
       at: event.createdAt,
-      videoId: event.videoId,
+      // Joined with the video: never an edit's.
+      videoId: event.videoId ?? "",
       video: name(event),
     };
     if (event.kind === "return") {

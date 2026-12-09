@@ -68,12 +68,63 @@ const build = (over: Partial<Parameters<typeof buildEditCut>[0]> = {}) =>
     edit,
     plan: { version: 3, data: plan },
     check: null,
+    voice: null,
     checkedPlan: null,
     assets,
     brand: { accent: null, font: null, logo: null },
     versions,
     ...over,
   });
+
+describe("the voice on the editor page (E6)", () => {
+  const voiceDoc = {
+    source: "elevenlabs",
+    fingerprint: "x",
+    voiceId: "voz",
+    model: "eleven_v3",
+    speed: null,
+    characters: 12,
+    parts: [
+      {
+        text: "Una casa.",
+        audio: "voice/t1/p01.wav",
+        seconds: 1.2,
+        words: [{ word: "Una", start: 0.1, end: 0.3 }],
+      },
+    ],
+  };
+
+  it("passes the voice made to the player and the editor", () => {
+    const cut = build({
+      edit: { ...edit, voiceSource: "elevenlabs" },
+      voice: { data: voiceDoc },
+    });
+    expect(cut?.voice).toEqual({ source: "elevenlabs", parts: voiceDoc.parts });
+    expect(cut?.player.voice).toEqual(cut?.voice);
+    expect(cut?.player.voiceSource).toBe("elevenlabs");
+  });
+
+  it("the client's recording plays before Whisper listens to it, without words", () => {
+    const cut = build({
+      edit: { ...edit, voiceSource: "uploaded" },
+      assets: [
+        ...assets,
+        asset("a1", { kind: "voice", preparedFile: "edits/e1/prepared/a1.m4a", seconds: 9 }),
+      ],
+    });
+    expect(cut?.voice).toBeNull();
+    expect(cut?.player.voice).toEqual({
+      source: "uploaded",
+      parts: [{ text: "", audio: "prepared/a1.m4a", seconds: 9, words: [] }],
+    });
+  });
+
+  it("without a voice, nothing plays", () => {
+    const cut = build({ voice: { data: voiceDoc } });
+    expect(cut?.voice).toBeNull();
+    expect(cut?.player.voice).toBeNull();
+  });
+});
 
 describe("the cut on the editor page", () => {
   it("plays the editor's copies, with an id on every scene", () => {

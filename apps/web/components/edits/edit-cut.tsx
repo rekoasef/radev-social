@@ -2,7 +2,9 @@
 
 import {
   CENTER,
+  captionsOf,
   checkEditPlan,
+  checkEditVoice,
   deleteScene,
   duplicateScene,
   EDIT_FPS,
@@ -10,6 +12,7 @@ import {
   type EditPlanScene,
   editSceneAt,
   editSceneStarts,
+  editVoiceTexts,
   MIN_SCENE_SECONDS,
   moveScene,
   nearestFrame,
@@ -18,6 +21,7 @@ import {
   slideScene,
   splitScene,
   trimScene,
+  voiceMatchesPlan,
 } from "@radev/video";
 import type { PlayerRef } from "@remotion/player";
 import {
@@ -33,6 +37,7 @@ import {
 import {
   askAiAction,
   type EditActionState,
+  makeVoiceAction,
   restoreEditPlanAction,
   saveEditPlanAction,
 } from "@/app/(panel)/edits/actions";
@@ -92,14 +97,32 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
   const scene = plan.scenes[index];
   const starts = editSceneStarts(plan);
   const total = plan.scenes.reduce((sum, s) => sum + s.seconds, 0);
-  const problems = useMemo(() => checkEditPlan(plan, cut.context), [plan, cut.context]);
+  const voiceSource = cut.context.voice;
+  const problems = useMemo(
+    () => [...checkEditPlan(plan, cut.context), ...checkEditVoice(plan, cut.voice, voiceSource)],
+    [plan, cut.context, cut.voice, voiceSource],
+  );
   const player = useMemo(
     () => ({
       ...cut.player,
-      plan: { scenes: plan.scenes, end: plan.end, music: plan.music, audio: plan.audio },
+      plan: {
+        scenes: plan.scenes,
+        end: plan.end,
+        music: plan.music,
+        audio: plan.audio,
+        captions: plan.captions,
+      },
     }),
     [cut.player, plan],
   );
+  const voiceState: VoiceState =
+    voiceSource === "none"
+      ? "none"
+      : !cut.voice
+        ? "missing"
+        : voiceMatchesPlan(plan, cut.voice)
+          ? "ready"
+          : "stale";
   const assetSeconds = (s: EditPlanScene) => cut.assets[s.asset]?.seconds ?? null;
   const seek = (frame: number) => playerRef.current?.seekTo(Math.max(0, frame));
   const frameNow = () => playerRef.current?.getCurrentFrame() ?? 0;
@@ -232,7 +255,7 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
           />
           <p className="text-sm text-ink-dim">
             {plan.scenes.length} escenas · {clock(total)} · versión {saved.version}
-            {dirty ? " · cambios sin guardar" : ""}. Todavía sin voz: el relato está en cada escena.
+            {dirty ? " · cambios sin guardar" : ""}. {VOICE_LINE[voiceSource][voiceState]}
           </p>
           <div className="hidden flex-wrap items-center gap-2 lg:flex">
             <button
@@ -419,11 +442,28 @@ export function EditCut({ editId, cut }: { editId: string; cut: EditCutView }) {
               onChange={(next, merge) => history.apply(next, merge)}
             />
           </div>
+          {voiceSource !== "none" && (
+            <div className="hidden lg:block">
+              <CaptionsPanel
+                plan={plan}
+                format={cut.player.format}
+                voice={voiceSource}
+                onChange={(next, merge) => history.apply(next, merge)}
+              />
+            </div>
+          )}
           <List title="La IA te pregunta" items={plan.questions} />
           <List title="Lo que pediste y no aparece en el material" items={plan.missing} />
           <List title="Lo que dejó afuera" items={plan.discarded} />
         </div>
         <div className="flex flex-col gap-4">
+          <VoicePanel
+            editId={editId}
+            source={voiceSource}
+            state={voiceState}
+            characters={editVoiceTexts(plan).join(" ").length}
+            dirty={dirty}
+          />
           <AskAi editId={editId} dirty={dirty} />
           <Versions
             versions={cut.versions}
@@ -610,6 +650,7 @@ function AudioPanel({
   onChange: (next: (plan: Plan) => Plan, merge?: string) => void;
 }) {
   const volumeId = useId();
+  const voiceId = useId();
   const duck = plan.audio?.duck ?? true;
   return (
     <fieldset className="flex flex-col gap-2 rounded-md border border-bezel p-3">
@@ -638,20 +679,191 @@ function AudioPanel({
         </p>
       )}
       {voice !== "none" && (
+        <div className="flex items-center gap-3 text-sm">
+          <label htmlFor={voiceId} className="w-40 shrink-0 text-ink-dim">
+            Volumen de la voz
+          </label>
+          <input
+            id={voiceId}
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round((plan.audio?.voice ?? 1) * 100)}
+            onChange={(e) => {
+              const level = Number(e.currentTarget.value) / 100;
+              onChange(
+                (p) => ({ ...p, audio: { duck: p.audio?.duck ?? true, voice: level } }),
+                "voice-volume",
+              );
+            }}
+            className="w-full"
+          />
+        </div>
+      )}
+      {voice !== "none" && (
         <label className="flex items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
             checked={duck}
             onChange={(e) => {
               const checked = e.currentTarget.checked;
-              onChange((p) => ({ ...p, audio: { duck: checked } }));
+              onChange((p) => ({ ...p, audio: { ...p.audio, duck: checked } }));
             }}
           />
           Bajar la música cuando habla la voz
         </label>
       )}
+      <p className="text-xs text-ink-dim">El volumen de cada toma se elige en su escena.</p>
+    </fieldset>
+  );
+}
+
+type VoiceState = "none" | "missing" | "stale" | "ready";
+
+/** The line under the player: whether the voice plays. */
+const VOICE_LINE: Record<EditCutView["context"]["voice"], Record<VoiceState, string>> = {
+  elevenlabs: {
+    none: "",
+    missing: "Todavía sin voz: el relato está en cada escena.",
+    stale: "Cambiaste el relato: la voz no suena hasta que la generes de nuevo.",
+    ready: "Con voz y subtítulos.",
+  },
+  uploaded: {
+    none: "",
+    missing: "Con tu audio; los subtítulos, cuando prepares la voz.",
+    stale: "",
+    ready: "Con tu audio y subtítulos.",
+  },
+  none: { none: "Sin voz.", missing: "Sin voz.", stale: "Sin voz.", ready: "Sin voz." },
+};
+
+/**
+ * «Generar voz» (E6): ElevenLabs reads the saved narration (paid) and the scenes where it does not
+ * fit get longer by themselves. With the client's recording, «Preparar la voz» listens to it (free)
+ * for the captions.
+ */
+function VoicePanel({
+  editId,
+  source,
+  state,
+  characters,
+  dirty,
+}: {
+  editId: string;
+  source: EditCutView["context"]["voice"];
+  state: VoiceState;
+  characters: number;
+  dirty: boolean;
+}) {
+  const [result, action, pending] = useActionState(makeVoiceAction, idle);
+  if (source === "none") return null;
+  const own = source === "uploaded";
+  const text = own
+    ? state === "ready"
+      ? "Tu audio ya está escuchado: los subtítulos salen de ahí."
+      : "Tu audio ya suena. «Preparar la voz» lo escucha (gratis) para armar los subtítulos palabra por palabra."
+    : state === "ready"
+      ? "La voz está al día con el relato. Si cambiás lo que dice una escena, hay que generarla de nuevo."
+      : state === "stale"
+        ? `Cambiaste el relato después de generar la voz. Generarla de nuevo paga unos ${characters} caracteres de ElevenLabs.`
+        : `Generar la voz paga unos ${characters} caracteres de ElevenLabs. Las escenas donde no entre el relato se alargan solas.`;
+  const show = own ? state !== "ready" : state !== "ready" && characters > 0;
+  return (
+    <form action={action} className="flex flex-col gap-2 rounded-md border border-bezel p-3">
+      <input type="hidden" name="editId" value={editId} />
+      <h3 className="plate-text text-ink-dim">{own ? "Tu voz" : "La voz"}</h3>
+      <p className="text-sm text-ink">{text}</p>
+      {!own && characters === 0 && (
+        <p className="text-sm text-tally-amber">Ninguna escena tiene relato todavía.</p>
+      )}
+      {show && dirty && (
+        <p className="text-sm text-tally-amber">
+          La voz sale de la última versión guardada: guardá antes tus cambios.
+        </p>
+      )}
+      {show && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            className="console-button console-button-primary"
+            disabled={pending || dirty}
+          >
+            {pending ? "Enviando…" : own ? "Preparar la voz" : "Generar voz"}
+          </button>
+          {result.status === "error" && (
+            <p role="alert" className="text-sm text-tally-red">
+              {result.message}
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** Word-by-word captions: whether they show, how high and how big. */
+function CaptionsPanel({
+  plan,
+  format,
+  voice,
+  onChange,
+}: {
+  plan: Plan;
+  format: EditCutView["player"]["format"];
+  voice: EditCutView["context"]["voice"];
+  onChange: (next: (plan: Plan) => Plan, merge?: string) => void;
+}) {
+  const heightId = useId();
+  const sizeId = useId();
+  const captions = captionsOf(plan, format, voice);
+  const set = (change: Partial<typeof captions>, merge?: string) =>
+    onChange((p) => ({ ...p, captions: { ...captionsOf(p, format, voice), ...change } }), merge);
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-bezel p-3">
+      <legend className="plate-text px-1 text-ink-dim">Subtítulos</legend>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          checked={captions.show}
+          onChange={(e) => set({ show: e.currentTarget.checked })}
+        />
+        Subtítulos palabra por palabra (la que se dice, en el color de la marca)
+      </label>
+      {captions.show && (
+        <>
+          <div className="flex items-center gap-3 text-sm">
+            <label htmlFor={heightId} className="w-40 shrink-0 text-ink-dim">
+              Altura
+            </label>
+            <input
+              id={heightId}
+              type="range"
+              min={5}
+              max={95}
+              value={Math.round(captions.y * 100)}
+              onChange={(e) => set({ y: Number(e.currentTarget.value) / 100 }, "captions-y")}
+              className="w-full"
+            />
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            <label htmlFor={sizeId} className="w-40 shrink-0 text-ink-dim">
+              Tamaño
+            </label>
+            <select
+              id={sizeId}
+              value={captions.size}
+              onChange={(e) => set({ size: e.currentTarget.value as typeof captions.size })}
+              className="console-field"
+            >
+              <option value="small">Chicos</option>
+              <option value="medium">Medianos</option>
+              <option value="large">Grandes</option>
+            </select>
+          </div>
+        </>
+      )}
       <p className="text-xs text-ink-dim">
-        El volumen de cada toma se elige en su escena; el de la voz, cuando la generes.
+        No se ven sobre la placa final. Salen de la voz: sin voz generada, no hay.
       </p>
     </fieldset>
   );

@@ -3,8 +3,10 @@ import { fonts, parseTheme } from "@radev/slides";
 import {
   type EditPlanContext,
   type EditPlanDoc,
+  type EditVoiceTake,
   editCheckDocSchema,
   editPlanDocSchema,
+  editVoiceDocSchema,
   normalizeEditPlan,
   proxyPath,
 } from "@radev/video";
@@ -45,6 +47,8 @@ export type EditCutView = {
   assets: Record<string, EditorAsset>;
   context: EditPlanContext;
   versions: EditPlanVersion[];
+  /** The voice made (E6), or null: the editor says whether it still matches the narration. */
+  voice: EditVoiceTake | null;
 };
 
 type Doc = Pick<EditDocument, "version" | "data">;
@@ -53,6 +57,7 @@ export type BuildEditCutInput = {
   edit: Pick<Edit, "id" | "format" | "brief" | "facts" | "voiceSource">;
   plan: Doc | null;
   check: Pick<EditDocument, "data"> | null;
+  voice: Pick<EditDocument, "data"> | null;
   /** The version of the plan the check looked at (the current one, or an older one). */
   checkedPlan: Doc | null;
   assets: readonly EditAsset[];
@@ -92,6 +97,26 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
   }
   const music = plan.music.asset ? usable.find((a) => a.ref === plan.music.asset) : undefined;
   const logo = usable.find((a) => a.kind === "logo");
+  const voiceDoc = editVoiceDocSchema.safeParse(input.voice?.data);
+  const voice: EditVoiceTake | null = voiceDoc.success
+    ? { source: voiceDoc.data.source, parts: voiceDoc.data.parts }
+    : null;
+  // The client's recording plays before Whisper listens to it (only without captions).
+  const recording = usable.find((a) => a.kind === "voice");
+  const heard: EditVoiceTake | null =
+    edit.voiceSource === "uploaded" && recording?.preparedFile && recording.seconds
+      ? {
+          source: "uploaded",
+          parts: [
+            {
+              text: "",
+              audio: inside(edit.id, recording.preparedFile),
+              seconds: recording.seconds,
+              words: [],
+            },
+          ],
+        }
+      : null;
 
   const { checkedVersion, doubts } = readDoubts(input, edit.format);
 
@@ -109,6 +134,8 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
           : null,
       accent: input.brand.accent,
       font: input.brand.font,
+      voiceSource: edit.voiceSource,
+      voice: edit.voiceSource === "none" ? null : (voice ?? heard),
       base: `/media/edits/${edit.id}/`,
     },
     plan,
@@ -122,6 +149,7 @@ export function buildEditCut(input: BuildEditCutInput): EditCutView | null {
       byHand: v.origin === "operator",
       when: formatDateTime(v.createdAt, STUDIO_TIME_ZONE),
     })),
+    voice: edit.voiceSource === "none" ? null : voice,
   };
 }
 

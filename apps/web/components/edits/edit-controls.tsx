@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import {
+  backToEditorAction,
   backToUploadAction,
   deleteEditAssetAction,
   discardEditAction,
@@ -50,6 +51,15 @@ export const RetryEditButton = ({ editId }: { editId: string }) => (
 
 export const BackToUploadButton = ({ editId, label }: { editId: string; label: string }) => (
   <EditButton editId={editId} action={backToUploadAction} label={label} busy="Volviendo…" />
+);
+
+export const BackToEditorButton = ({ editId }: { editId: string }) => (
+  <EditButton
+    editId={editId}
+    action={backToEditorAction}
+    label="Volver al editor"
+    busy="Volviendo…"
+  />
 );
 
 /** «Borrar» on a file, while the material is still being uploaded. */

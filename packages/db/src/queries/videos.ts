@@ -516,7 +516,9 @@ export function decideVideo(
 // ───────────── usage ─────────────
 
 export type RecordUsageInput = {
-  videoId: string;
+  /** The video's, or (with `editId`) null: the voice of an edit. */
+  videoId: string | null;
+  editId?: string | null;
   kind: UsageKind;
   office?: WorkingStage | null;
   quantity: number;
@@ -530,6 +532,7 @@ export async function recordUsageEvent(db: Executor, input: RecordUsageInput): P
     .insert(usageEvents)
     .values({
       videoId: input.videoId,
+      editId: input.editId ?? null,
       kind: input.kind,
       office: input.office ?? null,
       quantity: input.quantity,

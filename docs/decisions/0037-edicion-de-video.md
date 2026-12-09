@@ -40,6 +40,9 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - **La marca en los textos** (aprobado el 2026-12-09): el color de acento en E4; la tipografía en E5.
 - **Transiciones sin mover nada** (E5): la escena anterior sigue medio segundo debajo de la que entra, así ninguna escena cambia de lugar ni de largo y la voz no se desfasa. La música baja sola en las escenas con relato. Sin logo subido, la placa final usa el de la marca.
 - **Mientras no hay voz**, el relato se muestra como texto. La voz se rehace solo si cambió lo que se dice (`needsNewVoice`).
+- **La voz manda en el largo de las escenas que hablan** (aprobado el 2026-12-09, E6): al generarla, la escena donde no entra su relato se alarga sola hasta la última palabra más un respiro (si a la toma no le queda material, empieza antes). Las más largas no cambian. Cada parte de la voz suena desde el comienzo de su escena.
+- **Subtítulos como la prueba de la casa** (aprobado el 2026-12-09, E6): grupos de hasta 3 palabras, blancos, la que se dice en el color de la marca, en el tercio de abajo; se apagan, se suben o bajan y cambian de tamaño. No van sobre la placa final.
+- **Si la voz falla** (sin créditos de ElevenLabs), se vuelve al editor y se sigue; la voz, cuando haya créditos.
 
 ### Reglas
 - Los datos salen solo de lo que cargó el operador (regla 9), también en lo que se escribe a mano en el editor.
@@ -87,6 +90,6 @@ Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y e
 - **E3** Primer corte con IA y control; el reproductor en el panel.
 - **E4** Editor básico: línea de tiempo, encuadre, velocidad y textos.
 - **E5** Filtros, transiciones y audio.
-- **E6** Voz y subtítulos.
+- **E6** Voz y subtítulos. *(Programada el 2026-12-09.)*
 - **E7** Exportar, revisar, descargar y borrar originales.
 - **E8** Prueba real con otro material, distinto al de la casa.

@@ -8,6 +8,8 @@ export const EDIT_JOBS = {
   prepare: "edit.prepare",
   /** The AI's cut (first one, a requested change or with new material) and its check. */
   plan: "edit.plan",
+  /** «Generar voz»: ElevenLabs reads the narration, or Whisper listens to the uploaded voice. */
+  voice: "edit.voice",
 } as const;
 
 export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
@@ -15,11 +17,13 @@ export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
 export type EditJob = { editId: string };
 export type EditPrepareJob = EditJob;
 export type EditPlanJob = EditJob;
+export type EditVoiceJob = EditJob;
 
 /** The job that works an edit at each of its working stages (the rest wait for the operator). */
 export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
   preparing: EDIT_JOBS.prepare,
   planning: EDIT_JOBS.plan,
+  voicing: EDIT_JOBS.voice,
 };
 
 /** One waiting job per edit and job: sending it twice queues it once (rule 8). */
@@ -43,5 +47,11 @@ export const EDIT_QUEUE_OPTIONS = {
     retryDelay: 60,
     retryBackoff: true,
     expireInSeconds: 60 * 60,
+  },
+  // One ElevenLabs call (up to 5 minutes) or Whisper on a recording of 90 s at most. A failure is
+  // left on the edit for «Reintentar»: a retry by itself could pay the voice twice.
+  [EDIT_JOBS.voice]: {
+    retryLimit: 0,
+    expireInSeconds: 20 * 60,
   },
 } as const;

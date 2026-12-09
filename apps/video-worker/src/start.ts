@@ -18,6 +18,7 @@ import {
   type EditJob,
   type EditPlanJob,
   type EditPrepareJob,
+  type EditVoiceJob,
   editJobKey,
   madeVideoTopics,
   OFFICE_JOB,
@@ -59,6 +60,7 @@ import {
   readMediaFile,
   recentScriptForms,
   recordEditFailure,
+  recordUsageEvent,
   removeMediaFolder,
   resolveMediaPath,
   setEditAssetPrepared,
@@ -74,6 +76,7 @@ import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
+import { voiceEdit } from "./edits/voice";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
 import { decodeFileToPcm, decodeToPcm, fetchPage, runTool, shrinkImage, sizeOf } from "./io";
@@ -471,6 +474,68 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             at: new Date(),
           });
         }
+        throw error;
+      }
+    },
+  );
+
+  // «Generar voz» of an edit (ADR 0037, E6): ElevenLabs, or Whisper on the client's recording.
+  const voiceOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.voice];
+  await ensureQueue(boss, EDIT_JOBS.voice, voiceOptions);
+  await boss.work(
+    EDIT_JOBS.voice,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditVoiceJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.voice, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await voiceEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
+            currentVoice: (id) => getCurrentEditDocument(db, id, "voice"),
+            listAssets: (id) => listEditAssets(db, id),
+            voice: async (edit) => {
+              const voice =
+                (edit.voiceId ? await getVoiceById(db, edit.voiceId) : null) ??
+                (await getDefaultVoice(db, "commercial"));
+              return voice ? { externalId: voice.externalId, speed: voice.speed } : null;
+            },
+            tts,
+            decode: decodeToPcm,
+            decodeFile: decodeFileToPcm,
+            listen,
+            readFile: (path) => readMediaFile(path),
+            writeFile: (path, bytes) => writeMediaFile(path, bytes),
+            absolute: mediaPath,
+            complete: (id, documents) => completeEditJob(db, id, documents),
+            recordTts: async (editId, usage) => {
+              await recordUsageEvent(db, {
+                videoId: null,
+                editId,
+                kind: "tts",
+                quantity: usage.characters,
+                unit: "characters",
+                durationMs: usage.durationMs,
+                data: usage.quota ? { quota: usage.quota } : null,
+              });
+            },
+            fail: (id, failure) => recordEditFailure(db, id, failure),
+            takeId: () => Date.now().toString(36),
+            now: () => new Date(),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit voice finished", { outcome });
+      } catch (error) {
+        // No retry by itself (it could pay twice): the failure waits for «Reintentar».
+        await recordEditFailure(db, job.data.editId, {
+          stage: "voicing",
+          message: "No se pudo hacer la voz. Probá de nuevo.",
+          retryable: true,
+          at: new Date(),
+        });
         throw error;
       }
     },

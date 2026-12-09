@@ -18,6 +18,7 @@ import { Tally } from "@/components/console/tally";
 import { AssetList } from "@/components/edits/asset-list";
 import { DiskWarning } from "@/components/edits/disk-warning";
 import {
+  BackToEditorButton,
   BackToUploadButton,
   DiscardEditButton,
   RetryEditButton,
@@ -40,12 +41,13 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
   const editing = edit.stage === "editing";
-  const [assets, used, free, versions, checkDoc, brand, brandFiles] = await Promise.all([
+  const [assets, used, free, versions, checkDoc, voiceDoc, brand, brandFiles] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
     editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
     editing ? getCurrentEditDocument(db, edit.id, "check") : null,
+    editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
     editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
     editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
   ]);
@@ -56,6 +58,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         edit,
         plan: planDoc,
         check: checkDoc,
+        voice: voiceDoc,
         checkedPlan: versions.find((v) => v.version === checkedVersion) ?? null,
         assets,
         brand: brandStyle(brand ? { ...brand, assets: brandFiles } : null),
@@ -98,7 +101,11 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <p className="text-sm text-ink">{edit.failure.message}</p>
           <div className="flex flex-wrap gap-3">
             {edit.failure.retryable && <RetryEditButton editId={edit.id} />}
-            <BackToUploadButton editId={edit.id} label="Volver a subir material" />
+            {edit.stage === "voicing" ? (
+              <BackToEditorButton editId={edit.id} />
+            ) : (
+              <BackToUploadButton editId={edit.id} label="Volver a subir material" />
+            )}
           </div>
         </div>
       )}
@@ -127,6 +134,14 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           La IA está mirando{" "}
           {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando el
           corte; después otra pasada controla cada escena. Tarda unos minutos.
+        </p>
+      )}
+
+      {edit.stage === "voicing" && !edit.failure && (
+        <p className="text-sm text-ink">
+          {edit.voiceSource === "uploaded"
+            ? "Escuchando tu audio para armar los subtítulos. Tarda más o menos lo que dura el audio."
+            : "Generando la voz con ElevenLabs. Tarda menos de un minuto; después vuelve al editor."}
         </p>
       )}
 

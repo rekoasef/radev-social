@@ -889,10 +889,10 @@ export const usageEvents = pgTable(
   "usage_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    videoId: uuid("video_id")
-      .notNull()
-      .references(() => videos.id, { onDelete: "cascade" }),
-    /** The office that did the work; null for a download. */
+    /** The video, or the edit (ADR 0037: the voice of an edit is paid the same way). */
+    videoId: uuid("video_id").references(() => videos.id, { onDelete: "cascade" }),
+    editId: uuid("edit_id").references((): AnyPgColumn => edits.id, { onDelete: "cascade" }),
+    /** The office that did the work; null for a download or an edit. */
     office: text("office", { enum: WORKING_STAGES }),
     kind: text("kind", { enum: USAGE_KINDS }).notNull(),
     quantity: real("quantity").notNull(),
@@ -904,6 +904,8 @@ export const usageEvents = pgTable(
   },
   (t) => [
     index("usage_events_video_idx").on(t.videoId, t.createdAt),
+    index("usage_events_edit_idx").on(t.editId),
+    check("usage_events_owner", sql`${t.videoId} is not null or ${t.editId} is not null`),
     check("usage_events_kind_valid", sql`${t.kind} in (${inList(USAGE_KINDS)})`),
     check("usage_events_office_valid", sql`${t.office} in (${inList(WORKING_STAGES)})`),
   ],

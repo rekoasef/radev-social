@@ -117,6 +117,11 @@ export async function transitionEdit(
     const advance = canAdvanceEdit(editCondition(edit), event, now);
     if (!advance.ok) return advance;
 
+    // While the voice is being made it is not left behind: it may already be paid for.
+    if (event === "backToEditor" && edit.stage === "voicing" && !edit.failure) {
+      return { ok: false, reason: "La voz se está generando: esperá a que termine." };
+    }
+
     if (event === "uploaded") {
       const [shown] = await tx
         .select({ n: count() })
@@ -345,7 +350,7 @@ export async function setEditAssetProblem(
 }
 
 /**
- * Edits at a working stage (preparing, planning) that nobody touched for a while, to queue them
+ * Edits at a working stage (preparing, planning, voicing) that nobody touched for a while, to queue them
  * again (the sweep). A paused
  * or failed edit is not stuck: it waits for its own reason.
  */
@@ -355,7 +360,7 @@ export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
     .from(edits)
     .where(
       and(
-        inArray(edits.stage, ["preparing", "planning"]),
+        inArray(edits.stage, ["preparing", "planning", "voicing"]),
         isNull(edits.failure),
         isNull(edits.pausedAt),
         lt(edits.updatedAt, olderThan),

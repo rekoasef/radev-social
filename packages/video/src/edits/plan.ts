@@ -85,8 +85,22 @@ export const editPlanSchema = z.object({
     asset: z.string().max(12).nullable(),
     volume: z.number().min(0).max(1),
   }),
-  /** La música baja sola cuando habla la voz (sí, si no se eligió). */
-  audio: z.object({ duck: z.boolean() }).optional(),
+  /**
+   * La música baja sola cuando habla la voz (sí, si no se eligió) y el volumen de la voz (1, si no
+   * se eligió).
+   */
+  audio: z.object({ duck: z.boolean(), voice: z.number().min(0).max(1).optional() }).optional(),
+  /**
+   * Subtítulos palabra por palabra (E6): se ven, a qué altura (el centro, de 0 a 1 sobre el alto) y
+   * de qué tamaño. Sin elegir: se ven si hay voz, en el tercio de abajo y medianos.
+   */
+  captions: z
+    .object({
+      show: z.boolean(),
+      y: z.number().min(0.05).max(0.95),
+      size: z.enum(["small", "medium", "large"]),
+    })
+    .optional(),
   /** Lo que el pedido nombra y ninguna toma muestra. */
   missing: z.array(z.string().max(200)).max(8),
   /** El material que no usa y por qué. */

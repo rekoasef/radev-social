@@ -90,6 +90,8 @@ describe("edit state machine", () => {
   it("the voice goes back to the editor, and the review can go back to it too", () => {
     expect(nextEditStage("voicing", "jobDone")).toEqual({ ok: true, to: "editing" });
     expect(nextEditStage("in_review", "backToEditor")).toEqual({ ok: true, to: "editing" });
+    // A failed voice (no credits) lets the operator keep editing.
+    expect(nextEditStage("voicing", "backToEditor")).toEqual({ ok: true, to: "editing" });
   });
 
   it("can add material from the editor or the review, and it is prepared and cut again", () => {

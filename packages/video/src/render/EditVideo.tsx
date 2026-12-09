@@ -1,6 +1,6 @@
 import "./edit-fonts";
-import type { EditFormat } from "@radev/core";
-import { type CSSProperties, createContext, useContext, useEffect, useState } from "react";
+import type { EditFormat, EditVoiceSource } from "@radev/core";
+import { type CSSProperties, createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   AbsoluteFill,
   Audio,
@@ -29,11 +29,21 @@ import {
   TRANSITION_FRAMES,
 } from "../edits/look";
 import type { EditPlan, EditPlanScene, EditText } from "../edits/plan";
+import {
+  CAPTION_FONT_SIZE,
+  captionAt,
+  captionGroups,
+  captionsOf,
+  type EditCaptions,
+  type EditVoiceTake,
+  editVoiceTrack,
+  voiceWindows,
+} from "../edits/voice";
 
 // Un video armado con el material del operador (ADR 0037). La misma composición la dibuja el
 // reproductor del panel (en el navegador, con las copias livianas) y la renderiza el worker (con las
 // de 1920 px): lo que se ve en el editor es lo que sale. Parte del aviso de la casa
-// (`spikes/video-edit`). Todavía sin voz ni subtítulos (E6). De la marca: el color y la tipografía.
+// (`spikes/video-edit`): voz, subtítulos palabra por palabra y, de la marca, el color y la tipografía.
 
 export type EditVideoAsset = {
   kind: "video" | "photo";
@@ -47,7 +57,7 @@ export type EditVideoAsset = {
 
 export type EditVideoProps = {
   format: EditFormat;
-  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio">;
+  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio" | "captions">;
   /** Las tomas y fotos del plan, por su nombre corto (`v1`, `f2`). */
   assets: Record<string, EditVideoAsset>;
   /** La música subida (ruta como `src`), o null. */
@@ -57,6 +67,13 @@ export type EditVideoProps = {
   accent: string | null;
   /** La tipografía de títulos de la marca (familia CSS y peso); null: Hanken Grotesk. */
   font: { family: string; weight: number } | null;
+  /** De dónde sale la voz (para saber si van subtítulos cuando el operador no eligió). */
+  voiceSource: EditVoiceSource;
+  /**
+   * La voz hecha (sus audios, relativos como `src`), o null. Si ya no corresponde al relato, no
+   * suena: el editor avisa que hay que generarla de nuevo.
+   */
+  voice: EditVoiceTake | null;
   /** Vacío en el render (`staticFile`); en el panel, la URL de la carpeta de la edición con `/`. */
   base: string;
 };
@@ -101,6 +118,58 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 /** Los cuadros del video entero. */
 export const editVideoFrames = (plan: Pick<EditPlan, "scenes">) =>
   plan.scenes.reduce((sum, scene) => sum + editSceneFrames(scene), 0);
+
+/**
+ * Subtítulos palabra por palabra, como en la prueba de la casa: grupos de hasta 3 palabras, blancos
+ * con sombra, y la que se está diciendo en el color de la marca.
+ */
+function Captions({
+  groups,
+  settings,
+  accent,
+}: {
+  groups: ReturnType<typeof captionGroups>;
+  settings: EditCaptions;
+  accent: string;
+}) {
+  const look = useLook();
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const unit = useUnit();
+  const t = frame / fps;
+  const group = captionAt(groups, t);
+  if (!group) return null;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: width * 0.06,
+        right: width * 0.06,
+        top: settings.y * height,
+        transform: "translateY(-50%)",
+        display: "flex",
+        justifyContent: "center",
+        flexWrap: "wrap",
+        gap: `0 ${20 * unit}px`,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        fontSize: CAPTION_FONT_SIZE[settings.size] * unit,
+        lineHeight: 1.15,
+        textAlign: "center",
+        textShadow: SHADOW,
+      }}
+    >
+      {group.words.map((w) => (
+        <span
+          key={`${w.start}-${w.word}`}
+          style={{ color: t >= w.start && t < w.end + 0.08 ? accent : "white" }}
+        >
+          {w.word}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** A file of the edit (relative to `base`, or `staticFile` in the render), or an absolute URL. */
 const resolve = (base: string, path: string) =>
@@ -477,9 +546,18 @@ export function EditVideo(props: EditVideoProps) {
   const count = props.plan.scenes.length;
   const tails = sceneTails(props.plan);
   const look = lookOf(props.font);
+  const track = useMemo(() => editVoiceTrack(props.plan, props.voice), [props.plan, props.voice]);
+  const groups = useMemo(() => captionGroups(track?.words ?? []), [track]);
+  const captions = captionsOf(props.plan, props.format, props.voiceSource);
+  // Over the end card the captions would cover its button: the card says it.
+  const lastFrom = props.plan.end
+    ? editVideoFrames(props.plan) - editSceneFrames(props.plan.scenes.at(-1) ?? { seconds: 0 })
+    : null;
   const duck = props.plan.audio?.duck ?? true;
-  const windows = duck ? speechWindows(props.plan) : [];
+  // With a voice, the music goes down while it actually speaks; without one, in scenes with narration.
+  const windows = !duck ? [] : track ? voiceWindows(track.words) : speechWindows(props.plan);
   const music = props.plan.music.volume;
+  const voiceVolume = props.plan.audio?.voice ?? 1;
   return (
     <LookContext.Provider value={look}>
       <AbsoluteFill style={{ backgroundColor: "black" }}>
@@ -499,6 +577,16 @@ export function EditVideo(props: EditVideoProps) {
             </Sequence>
           );
         })}
+        {track?.clips.map((clip) => (
+          <Sequence key={`${clip.at}-${clip.src}`} from={clip.at} durationInFrames={clip.frames}>
+            <Audio src={resolve(props.base, clip.src)} volume={voiceVolume} />
+          </Sequence>
+        ))}
+        {captions.show && groups.length > 0 && lastFrom !== 0 ? (
+          <Sequence durationInFrames={lastFrom ?? undefined}>
+            <Captions groups={groups} settings={captions} accent={props.accent ?? WARM} />
+          </Sequence>
+        ) : null}
         {props.music ? (
           <Audio
             src={resolve(props.base, props.music)}

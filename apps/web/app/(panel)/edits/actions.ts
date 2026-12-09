@@ -112,7 +112,7 @@ export async function retryEditAction(
   const id = editId.safeParse(form.get("editId"));
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit) return error("Esa edición no existe.");
-  if (!edit.failure || (edit.stage !== "preparing" && edit.stage !== "planning")) {
+  if (!edit.failure || !["preparing", "planning", "voicing"].includes(edit.stage)) {
     return error("La edición no está frenada.");
   }
   await retryEdit(db, edit.id);
@@ -137,6 +137,39 @@ export async function askAiAction(
   await queueEditJob(id.data, "planning").catch((cause) =>
     console.error("edit: not queued", cause),
   );
+  revalidatePath(`/edits/${id.data}`);
+  return { status: "idle" };
+}
+
+/**
+ * «Generar voz» (ADR 0037, E6): only now the voice is paid. The worker reads the saved plan, so the
+ * editor asks to save first. With the client's recording, Whisper listens to it (free).
+ */
+export async function makeVoiceAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  await requireOperator();
+  const id = editId.safeParse(form.get("editId"));
+  if (!id.success) return error("Esa edición no existe.");
+  const outcome = await transitionEdit(db, id.data, "makeVoice");
+  if (!outcome.ok) return error(outcome.reason);
+  // If the queue is down the edit stays at «voicing» and the worker's sweep picks it up.
+  await queueEditJob(id.data, "voicing").catch((cause) => console.error("edit: not queued", cause));
+  revalidatePath(`/edits/${id.data}`);
+  return { status: "idle" };
+}
+
+/** Back to the editor: after a failed voice (no credits), or from the review. */
+export async function backToEditorAction(
+  _previous: EditActionState,
+  form: FormData,
+): Promise<EditActionState> {
+  await requireOperator();
+  const id = editId.safeParse(form.get("editId"));
+  if (!id.success) return error("Esa edición no existe.");
+  const outcome = await transitionEdit(db, id.data, "backToEditor");
+  if (!outcome.ok) return error(outcome.reason);
   revalidatePath(`/edits/${id.data}`);
   return { status: "idle" };
 }
