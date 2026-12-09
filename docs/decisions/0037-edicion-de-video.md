@@ -1,6 +1,6 @@
 # ADR 0037 — Edición de video con material propio
 
-- Fecha: 2026-12-08
+- Fecha: 2026-12-08 · ampliada el 2026-12-09 (editor de video)
 - Estado: **aprobada** (2026-12-09)
 - Amplía el ADR 0029 (RAdev Studio hasta acá solo **crea** videos).
 
@@ -8,53 +8,80 @@
 
 El operador (y un amigo suyo) quieren editar material propio: subir videos, fotos y audio, explicar qué quieren y recibir el video armado. La prueba `spikes/video-edit` (aviso de una casa, 25 s) mostró que con Remotion y ffmpeg el resultado gusta. Dejar que `claude -p` arme el plan solo mostró sus límites: dijo que se veían cosas que no se ven (un quincho, una parrilla) y dio por hecha una acción que no estaba en el tramo. Un segundo control marcó parte de esos errores, no todos.
 
+El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencial**: que la IA arme sola el primer corte y que después se pueda cambiar todo a mano, filtros incluidos.
+
 ## Decisión
 
 ### Flujo
 1. **Subir** el material y **explicar** qué se quiere (texto libre) más los **datos** (precio, comodidades, contacto).
-2. La IA **cuenta su plan, sin generar nada**: idea, escenas con miniatura, relato, textos, qué falta y qué no usa. El control marca las dudas **a la vista del operador**; no se corrige solo.
-3. El operador **pide cambios** (la IA rehace el plan) o **edita a mano**, hasta dar el **OK**.
-4. Recién ahí: voz y render.
-5. **Mirar el video y corregir** a mano o pidiéndole a la IA. Aprobar y descargar.
+2. La IA arma **el primer corte** (el plan) y un control marca sus dudas, **a la vista del operador**; no se corrige solo.
+3. El corte se abre en el **editor**: se reproduce en vivo en el navegador, sin renderizar nada. El operador lo cambia a mano o le pide cambios a la IA, las veces que quiera.
+4. Con el texto bien, **«Generar voz»** (recién ahí se paga). Se sigue editando con la voz puesta.
+5. **«Exportar»**: render en el servidor. Mirar el video y aprobarlo, volver al editor o pedirle una corrección a la IA. Aprobar y descargar.
+
+### El editor
+- **El reproductor de Remotion** (`@remotion/player`) dibuja el video en la página a partir del plan, con la **misma composición** que renderiza el worker: lo que se ve es lo que sale. La web no renderiza (regla 5): el reproductor corre en el navegador del operador.
+- El **plan es el proyecto**: lo escribe la IA, lo cambia el editor y lo renderiza el worker. Cada cambio guardado es una versión nueva (deshacer entre sesiones = volver a una versión).
+- **Lo esencial** (aprobado por el operador el 2026-12-09):
+
+| Grupo | Qué incluye |
+|---|---|
+| Línea de tiempo | ordenar arrastrando, recortar inicio y fin, dividir, borrar, duplicar, deshacer y rehacer |
+| Encuadre | mover el recorte (horizontal en vertical y al revés), zoom lento en fotos, velocidad de 0,5× a 2× |
+| Textos | agregar, editar, mover, estilos de la marca, cuándo aparecen y desaparecen |
+| Subtítulos | automáticos palabra por palabra: los tiempos de ElevenLabs o, con audio propio, el Whisper que ya usa el estudio |
+| Filtros y color | presets (cálido, frío, vívido, B&N, cine) más brillo, contraste y saturación, como filtros CSS (Remotion renderiza en Chrome: salen iguales) |
+| Transiciones | corte, fundido, deslizar, zoom |
+| Audio | volumen de la música, la voz y el sonido original; la música baja sola cuando habla la voz |
+| Cierre | logo y placa final |
+
+- **En la PC.** En el celular: mirar, aprobar y pedirle cambios a la IA.
+- **Mientras no hay voz**, el relato se muestra como texto. La voz se rehace solo si cambió lo que se dice (`needsNewVoice`).
 
 ### Reglas
-- Los datos salen solo de lo que cargó el operador (regla 9).
+- Los datos salen solo de lo que cargó el operador (regla 9), también en lo que se escribe a mano en el editor.
 - Algo sin toma **puede aparecer como cartel** sobre otra imagen. La voz y los textos **nunca** dicen que se está viendo.
-- Nada se genera sin el OK del plan.
-- El plan se valida con Zod, y que cada tramo exista en su archivo lo controla el código (regla 4).
+- Nada se paga sin pedirlo: la voz con «Generar voz», el render con «Exportar».
+- El plan se valida con Zod y el código controla que cada tramo exista en su archivo (regla 4), en cada versión: la de la IA y la del editor.
 
 ### Alcance de la primera versión
-- **Videos por tomas** (como la casa). A cámara (con transcripción, cortes y subtítulos) es la segunda versión.
+- **Videos por tomas** (como la casa). A cámara (con transcripción, cortes y subtítulos) es la segunda versión; el amigo puede esperarla.
 - Vertical u horizontal, de 10 a 90 s.
 - Se sube: videos, fotos, logo, música y un audio de voz. La voz es una de tres: de ElevenLabs, el audio subido o ninguna. Sin música subida, una generada por código.
-- Editar a mano es **editar la lista de escenas**: texto, orden, borrar, otra toma, desde qué segundo, duración, volumen de la música. Sin línea de tiempo.
+- Fotos JPG, PNG o WebP. Una HEIC se rechaza con el aviso de exportarla como JPG (Safari ya la convierte al subir desde el iPhone).
 - Marca opcional: colores, tipografía y logo salen de la marca (regla 6); sin marca, un estilo neutro.
+- En el panel: botón «Editar mi material» dentro de Videos, sin sección nueva en el menú.
 
 ### Dónde vive
-- **Tablas aparte** de las de creación: `edits` (pedido, marca, formato, etapa), `edit_assets` (archivo, tipo, duración, medidas, miniaturas) y `edit_documents` (plan, control, voz, render, versionados). La tabla `videos` tiene etapas propias de los documentales y mezclarlas complicaría las dos.
-- **Máquina de estados** propia en `core`: `uploading → preparing → planning → plan_review → voicing → rendering → in_review → approved` (y `archived`).
+- **Tablas aparte** de las de creación: `edits` (pedido, marca, formato, etapa), `edit_assets` (archivo, tipo, duración, medidas, cuadros) y `edit_documents` (plan, control, voz, render, versionados). La tabla `videos` tiene etapas propias de los documentales y mezclarlas complicaría las dos.
+- **Máquina de estados** propia en `core`: `uploading → preparing → planning → editing ⇄ voicing → rendering → in_review → approved` (y `archived`). Desde el editor se vuelve a la IA (`planning`) o a subir material; desde la revisión, al editor.
+- **Subida por partes** (8 MB cada una, reintento por parte): un archivo de 500 MB nunca entra entero en la memoria de la web.
+- El worker deja de cada video una **copia preparada** (colores normales si viene en HDR, H.264, 30 cuadros, un cuadro clave cada medio segundo para que el editor salte rápido) y cuadros chicos para la IA y las miniaturas.
 - Los trabajos son colas nuevas del `video-worker`. La web solo guarda archivos y encola (regla 5). **Un render a la vez** (el servidor tiene 2 núcleos).
 - **IA:** tareas `edit.plan` y `edit.check` en Ruteo de IA, con `claude -p` fuera del repo (regla 7).
 
 ### Archivos
 - En `media/edits/<id>/`, **fuera del backup** (como `media/videos/`).
-- Hasta 500 MB por archivo y 2 GB por edición. Al servidor le quedan 75 GB libres (2026-12-08).
+- Hasta 500 MB por archivo y 2 GB por edición. Al servidor le quedan 74 GB libres (2026-12-09).
 - Los **originales se borran 7 días después de aprobar**, con aviso en el panel. El video final queda.
 - **Aviso de espacio:** cuando al servidor le quedan **menos de 15 GB libres**, el panel lo avisa y recomienda borrar archivos viejos o sin uso de `media/`. No borra nada solo.
 - Espacio medido el 2026-12-09: 74 GB libres de 96 (~50 GB útiles dejando margen): ~25 ediciones de 1 GB a la vez, ~12 en el peor caso (2 GB más la copia preparada).
 
 ## Consecuencias
-- Un video puede pedir varias vueltas de plan. Medido con 6 tomas: plan ~USD 0,15 de lista y control ~USD 0,12, de la suscripción.
-- Después de borrar los originales, esa edición ya no se puede volver a renderizar.
+- Es lo más grande del módulo de video: el editor se hace en varias etapas, y cada una deja algo que se puede usar.
+- Un video puede pedir varias vueltas de plan. Medido con 6 tomas: plan ~USD 0,15 de lista y control ~USD 0,12, de la suscripción. Editar a mano no gasta nada.
+- Después de borrar los originales, esa edición ya no se puede volver a renderizar ni editar.
 - La calidad depende del material: la IA no puede mostrar lo que no se grabó.
 
 ## Queda afuera
-Línea de tiempo, texto detrás de la persona, publicar solo en redes, instalaciones para otros clientes (se decide después).
+Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; texto detrás de la persona; publicar solo en redes; instalaciones para otros clientes (se decide después).
 
 ## Etapas
-- **E1** Máquina de estados, tablas y schemas del plan.
-- **E2** Crear una edición y subir material; el worker lo prepara (HDR a SDR, miniaturas).
-- **E3** Plan y control, con el escritorio del plan: pedir cambios y dar el OK.
-- **E4** Voz y render.
-- **E5** Escritorio del video: correcciones a mano y por IA, descarga y borrado de originales.
-- **E6** Prueba real con otro material, distinto al de la casa.
+- **E1** Máquina de estados, tablas y schemas del plan. *(Hecha el 2026-12-09; E2 ajusta las etapas al editor.)*
+- **E2** Crear una edición, subir material por partes y prepararlo en el worker.
+- **E3** Primer corte con IA y control; el reproductor en el panel.
+- **E4** Editor básico: línea de tiempo, encuadre, velocidad y textos.
+- **E5** Filtros, transiciones y audio.
+- **E6** Voz y subtítulos.
+- **E7** Exportar, revisar, descargar y borrar originales.
+- **E8** Prueba real con otro material, distinto al de la casa.

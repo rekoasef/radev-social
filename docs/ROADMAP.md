@@ -188,11 +188,13 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 
 - [x] Prueba: un aviso armado con material del operador (`spikes/video-edit`) y `claude -p` armando el plan
 - [x] E1 Máquina de estados, tablas y schemas del plan (2026-12-09, migración `0040`)
-- [ ] E2 Subir material y prepararlo
-- [ ] E3 Plan, control y escritorio del plan
-- [ ] E4 Voz y render
-- [ ] E5 Escritorio del video: correcciones, descarga y borrado de originales
-- [ ] E6 Prueba real con otro material
+- [ ] E2 Crear una edición, subir material por partes y prepararlo (y las etapas del editor)
+- [ ] E3 Primer corte con IA y control; el reproductor en el panel
+- [ ] E4 Editor básico: línea de tiempo, encuadre, velocidad y textos
+- [ ] E5 Filtros, transiciones y audio
+- [ ] E6 Voz y subtítulos
+- [ ] E7 Exportar, revisar, descargar y borrar originales
+- [ ] E8 Prueba real con otro material
 
 ## Después de la v1
 
