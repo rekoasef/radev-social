@@ -27,6 +27,13 @@
 {$MEDIA_DOMAIN} {
 	root * /srv/media
 
+	# El material de las ediciones (ADR 0037) es privado: solo la web lo sirve, con sesión.
+	# Va en un `handle` antes que el de las imágenes: Caddy corre los `handle` antes que `respond`.
+	@edits path /edits /edits/*
+	handle @edits {
+		respond "No encontrado" 404
+	}
+
 	@image path_regexp \.(png|jpe?g|webp|svg)$
 	handle @image {
 		header {

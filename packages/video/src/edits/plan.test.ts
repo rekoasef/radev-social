@@ -111,6 +111,12 @@ describe("edit plan", () => {
     expect(checkEditPlan(end, context)).toEqual(["Placa final: 50000 no está en lo que cargaste."]);
   });
 
+  it("checks the AI's title and chips also when it sends an empty list of texts", () => {
+    const plan = { ...house, scenes: [...house.scenes] };
+    plan.scenes[1] = scene({ chips: ["Desde 9 €"], texts: [] });
+    expect(checkEditPlan(plan, context)).toEqual(["Escena 2: 9 no está en lo que cargaste."]);
+  });
+
   it("refuses a voice that does not fit its scene", () => {
     const plan = { ...house, scenes: [...house.scenes] };
     plan.scenes[3] = scene({
@@ -124,10 +130,27 @@ describe("edit plan", () => {
   });
 
   it("keeps the video between 10 and 90 seconds", () => {
-    const short = { ...house, scenes: house.scenes.slice(0, 3) };
+    const short = { ...house, end: null, scenes: house.scenes.slice(0, 3) };
     expect(checkEditPlan(short, context)).toEqual([
       "El video dura 9 s: tiene que durar entre 10 y 90.",
     ]);
+  });
+
+  it("marks the texts of the last scene: the end card hides them", () => {
+    const covered = {
+      ...house,
+      scenes: [...house.scenes.slice(0, -1), scene({ seconds: 4, chips: ["Mar a dom"] })],
+    };
+    expect(checkEditPlan(covered, context)).toEqual([
+      `Escena ${house.scenes.length}: la placa final la tapa y no se lee «Mar a dom». Pasalo a otra escena o a la placa.`,
+    ]);
+    // Without an end card they are seen; the narration is heard under the card anyway.
+    expect(checkEditPlan({ ...covered, end: null }, context)).toEqual([]);
+    const spoken = {
+      ...covered,
+      scenes: [...house.scenes.slice(0, -1), scene({ say: "Te esperamos." })],
+    };
+    expect(checkEditPlan(spoken, context)).toEqual([]);
   });
 
   it("agrees with the voice the operator chose", () => {

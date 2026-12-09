@@ -169,7 +169,9 @@ function figures(text: string): string[] {
 
 /** Lo que el público lee en una escena: los textos del editor o, si no hay, el título y los datos. */
 export const sceneScreenTexts = (scene: EditPlanScene): string[] =>
-  scene.texts ? scene.texts.map((t) => t.text) : [scene.title, ...scene.chips].filter(Boolean);
+  scene.texts?.length
+    ? scene.texts.map((t) => t.text)
+    : [scene.title, ...scene.chips].filter(Boolean);
 
 const sceneTexts = (scene: EditPlanScene) => [scene.say, ...sceneScreenTexts(scene)];
 
@@ -242,6 +244,14 @@ export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[
     errors.push("El video va con voz y ninguna escena tiene relato.");
   }
   if (plan.end) {
+    // The end card goes over the last scene and hides its texts (EditVideo): what is in them is lost.
+    const last = plan.scenes.at(-1);
+    const hidden = last ? sceneScreenTexts(last).filter((text) => text.trim()) : [];
+    if (hidden.length > 0) {
+      errors.push(
+        `Escena ${plan.scenes.length}: la placa final la tapa y no se lee ${hidden.map((t) => `«${t}»`).join(", ")}. Pasalo a otra escena o a la placa.`,
+      );
+    }
     const invented = [plan.end.title, plan.end.cta].flatMap(figures).filter((n) => !known.has(n));
     if (invented.length > 0) errors.push(`Placa final: ${unknownNumbers(invented)}`);
   }

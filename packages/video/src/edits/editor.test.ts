@@ -67,6 +67,18 @@ describe("textsFromAi", () => {
 });
 
 describe("normalizeEditPlan", () => {
+  it("una lista de textos vacía no borra el título ni los datos de la IA", () => {
+    const out = normalizeEditPlan(
+      plan([scene({ title: "Hola", chips: ["48 horas"], texts: [] })]),
+      "16x9",
+    );
+    expect(out.scenes[0]?.texts?.map((t) => t.text)).toEqual(["Hola", "48 horas"]);
+    expect(normalizeEditPlan(out, "16x9").scenes[0]?.texts).toHaveLength(2);
+    // Borrados a mano: el plan guardado deja vacíos el título y los datos, y no vuelven.
+    const cleared = { ...out, scenes: out.scenes.map((s) => ({ ...s, texts: [] })) };
+    expect(normalizeEditPlan(cleared, "16x9").scenes[0]?.texts).toEqual([]);
+  });
+
   it("da identificadores por el lugar y pasa el título y los datos a textos", () => {
     const out = normalizeEditPlan(plan([scene({ title: "Hola" }), scene()]), "9x16");
     expect(out.scenes.map((s) => s.id)).toEqual(["s1", "s2"]);
@@ -85,9 +97,16 @@ describe("normalizeEditPlan", () => {
     expect(normalizeEditPlan(old, "9x16")).toEqual(normalizeEditPlan(old, "9x16"));
   });
 
-  it("deja los textos del editor como están (también una lista vacía)", () => {
-    const out = normalizeEditPlan(plan([scene({ title: "Viejo", texts: [] })]), "9x16");
-    expect(out.scenes[0]?.texts).toEqual([]);
+  it("deja los textos del editor como están", () => {
+    const own = normalizeEditPlan(plan([scene({ title: "Hola" })]), "9x16");
+    const moved = {
+      ...own,
+      scenes: own.scenes.map((s) => ({
+        ...s,
+        texts: (s.texts ?? []).map((t) => ({ ...t, y: 0.5 })),
+      })),
+    };
+    expect(normalizeEditPlan(moved, "9x16").scenes[0]?.texts?.[0]?.y).toBe(0.5);
   });
 });
 

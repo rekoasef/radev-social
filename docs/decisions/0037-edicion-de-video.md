@@ -93,4 +93,4 @@ Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y e
 - **E5** Filtros, transiciones y audio.
 - **E6** Voz y subtítulos. *(Programada el 2026-12-09.)*
 - **E7** Exportar, revisar, descargar y borrar originales. *(Programada el 2026-12-09.)*
-- **E8** Prueba real con otro material, distinto al de la casa.
+- **E8** Prueba real con otro material, distinto al de la casa. *(Hecha el 2026-12-09, con material libre de Wikimedia Commons.)*

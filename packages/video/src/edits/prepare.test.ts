@@ -155,4 +155,8 @@ describe("frames for the AI", () => {
     const args = frameArgs("v.mp4", 3.5, "f.jpg");
     expect(args.indexOf("-ss")).toBeLessThan(args.indexOf("-i"));
   });
+
+  it("does not seek at 0: on a photo ffmpeg would skip its only frame and write nothing", () => {
+    expect(frameArgs("f1.jpg", 0, "f.jpg")).not.toContain("-ss");
+  });
 });

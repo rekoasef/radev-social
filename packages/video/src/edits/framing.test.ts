@@ -37,6 +37,8 @@ describe("the check's frames", () => {
     expect(cover).toContain("-ss 3.46");
     expect(cover).toContain("crop='min(iw,ih*1080/1920)':'min(ih,iw*1920/1080)'");
     expect(checkFrameArgs("in.mp4", 0, "o.jpg", "16x9", "fit").join(" ")).not.toContain("crop");
+    // A photo: no seek (it would skip its only frame).
+    expect(checkFrameArgs("f1.jpg", 0, "o.jpg", "16x9", "fit")).not.toContain("-ss");
   });
 });
 

@@ -61,9 +61,13 @@ export function textsFromAi(
   return texts;
 }
 
-/** Los textos de una escena tal como se ven: los del editor o los de la IA convertidos. */
+/**
+ * Los textos de una escena tal como se ven: los del editor o los de la IA convertidos. Una lista
+ * vacía cuenta como ninguna: la IA a veces la manda junto a su `title` y sus `chips`, y el editor,
+ * al guardar, deja esos dos vacíos (así un texto borrado a mano no vuelve).
+ */
 export const sceneTextsFor = (scene: EditPlanScene, format: EditFormat): EditText[] =>
-  scene.texts ?? textsFromAi(scene, format);
+  scene.texts?.length ? scene.texts : textsFromAi(scene, format);
 
 /**
  * El plan listo para el editor: cada escena y cada texto con su identificador (los que faltan o se
@@ -150,7 +154,7 @@ export function splitScene<T extends Pick<EditPlan, "scenes">>(
   const first: EditPlanScene = {
     ...scene,
     seconds: cut,
-    texts: scene.texts
+    texts: scene.texts?.length
       ? texts
           .filter((t) => t.from < cut)
           .map((t) => ({ ...t, until: t.until !== null && t.until <= cut ? t.until : null }))
@@ -162,7 +166,7 @@ export function splitScene<T extends Pick<EditPlan, "scenes">>(
     from: round(scene.from + cut * speed),
     seconds: round(scene.seconds - cut),
     say: "",
-    texts: scene.texts
+    texts: scene.texts?.length
       ? texts
           .filter((t) => t.from >= cut)
           .map((t) => ({
@@ -173,7 +177,7 @@ export function splitScene<T extends Pick<EditPlan, "scenes">>(
       : undefined,
   };
   // Without texts of its own, the AI's title and chips stay on the first part only.
-  if (!scene.texts) Object.assign(second, { title: "", chips: [] });
+  if (!scene.texts?.length) Object.assign(second, { title: "", chips: [] });
   const scenes = [...plan.scenes];
   scenes.splice(index, 1, first, second);
   return { ...plan, scenes };

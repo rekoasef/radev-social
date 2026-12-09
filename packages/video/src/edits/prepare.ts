@@ -190,13 +190,15 @@ export function framePlan(seconds: number): number[] {
   return times.length > 0 ? times : [0];
 }
 
-/** One small frame of the editor's copy (its key frames make each seek quick). */
+/**
+ * One small frame of the editor's copy (its key frames make each seek quick). At 0 there is no
+ * `-ss`: on a photo, ffmpeg seeks past its only frame and writes nothing, without an error.
+ */
 export const frameArgs = (input: string, at: number, output: string) => [
   "-v",
   "error",
   "-y",
-  "-ss",
-  at.toFixed(2),
+  ...seekArgs(at),
   "-i",
   input,
   "-frames:v",
@@ -207,6 +209,9 @@ export const frameArgs = (input: string, at: number, output: string) => [
   "5",
   output,
 ];
+
+/** `-ss` before the input, but not at 0 (a photo has one frame and the seek skips it). */
+export const seekArgs = (at: number): string[] => (at > 0 ? ["-ss", at.toFixed(2)] : []);
 
 /** Why a file cannot be used, for the operator, or null if it can. */
 export function unusableReason(kind: EditAssetKind, probe: EditProbe | null): string | null {

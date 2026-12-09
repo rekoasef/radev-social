@@ -1,5 +1,6 @@
 import type { EditAssetKind, EditFormat } from "@radev/core";
 import type { EditPlanScene } from "./plan";
+import { seekArgs } from "./prepare";
 
 // Cómo entra cada toma en el cuadro del video y qué cuadros mira la IA (ADR 0037). Lo usan la
 // composición, el worker (los cuadros del control) y el panel: tienen que coincidir, porque el
@@ -79,8 +80,7 @@ export function checkFrameArgs(
     "-v",
     "error",
     "-y",
-    "-ss",
-    at.toFixed(2),
+    ...seekArgs(at),
     "-i",
     input,
     "-frames:v",

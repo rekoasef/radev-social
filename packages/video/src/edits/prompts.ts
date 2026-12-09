@@ -48,7 +48,7 @@ export function editPlanRules(input: EditPlanRulesInput): string {
     voiceRule(input.voice, input.voiceSeconds),
     "- La primera escena es el gancho: una pregunta o una frase que frene el dedo, nunca un saludo ni «bienvenidos». Usá la toma más linda.",
     "- `title`: texto grande que ve el público, en el gancho y en alguna escena clave; vacío en el resto. `chips`: datos cortos del cliente que aparecen en pantalla («2 habitaciones», «Pileta»); vacío si la escena no da un dato. Nunca etiquetas internas como «intro» o «aérea».",
-    `- \`end\`: la placa final sobre la última escena, con un título y una invitación a actuar (\`cta\`)${input.hasLogo || input.hasBrand ? ", junto al logo" : ""}. null si el video no la necesita.`,
+    `- \`end\`: la placa final sobre la última escena, con un título y una invitación a actuar (\`cta\`)${input.hasLogo || input.hasBrand ? ", junto al logo" : ""}. null si el video no la necesita. Con placa, la última escena no muestra sus textos (\`title\`, \`chips\`): lo que tenga que leerse va en una escena anterior o en la placa.`,
     music,
     "- `volume` de la música: entre 0,1 y 0,3 si hay voz; hasta 0,6 si no.",
     "- Descartá lo movido, repetido, vacío o feo, y contalo en `discarded`.",
