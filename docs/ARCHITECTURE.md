@@ -557,15 +557,28 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 
 ## 15. Edición de video con material propio (ADR 0037)
 
-El operador sube su material, explica qué quiere y la IA propone un **plan** sin generar nada. Recién con su OK se gasta la voz y se renderiza. Vive aparte de los documentales: tablas, etapas y documentos propios.
+El operador sube su material y explica qué quiere. La IA arma un primer corte que se abre en un **editor** (reproductor de Remotion en el navegador, misma composición que el render). Ahí se cambia a mano o pidiéndole a la IA. La voz se paga con «Generar voz» y el render con «Exportar». Vive aparte de los documentales: tablas, etapas y documentos propios. En el panel está en `/edits`, con el botón «Editar mi material» de `/videos` (el menú marca «Videos»).
 
-- **Etapas** (`packages/core/src/edits`): `uploading → preparing → planning → plan_review → voicing → rendering → in_review → approved` (y `archived`). Solo `transitionEdit` (`packages/db/src/queries/edits.ts`) escribe `edits.stage` (regla 2, con test). Pausa y falla van aparte, como en los videos.
-  - `uploaded` exige al menos un video o una foto. `requestPlanChanges` y `askAiCorrection` exigen la nota del operador, que queda en `edits.note` hasta el próximo OK.
-  - Una corrección a mano vuelve a `voicing` solo si cambió algún relato o su orden (`needsNewVoice`); si no, va directo a `rendering` y no se paga la voz dos veces.
-  - `addMaterial`, desde cualquiera de los dos escritorios, vuelve a `uploading`: el material nuevo se prepara y la IA planea otra vez.
-- **Tablas** (migración `0040`, solo agrega):
+- **Etapas** (`packages/core/src/edits`): `uploading → preparing → planning → editing ⇄ voicing`, `editing → rendering → in_review → approved` (y `archived`). Solo `transitionEdit` (`packages/db/src/queries/edits.ts`) escribe `edits.stage` (regla 2, con test). Pausa y falla van aparte, como en los videos.
+  - `uploaded` exige al menos un video o una foto. `askAi` (desde el editor o la revisión) exige la nota del operador, que queda en `edits.note` hasta exportar o aprobar.
+  - `makeVoice` («Generar voz») va a `voicing` y vuelve al editor. `export` va a `rendering`. Desde la revisión, `backToEditor`.
+  - `addMaterial` vuelve a `uploading` desde `preparing` (cuando ningún archivo sirvió), el editor o la revisión: lo nuevo se prepara y la IA corta otra vez.
+  - Una corrección que cambia lo que se dice pide voz nueva (`needsNewVoice`); el resto solo pide exportar otra vez.
+- **Tablas** (migraciones `0040` y `0041`, solo agregan):
   - `edits`: nombre, pedido (`brief`), datos (`facts`, la única fuente de números; regla 9), formato (`9x16` o `16x9`), voz (`elevenlabs`, `uploaded` o `none`), marca opcional, etapa, condición, nota, aprobación y borrado de originales.
-  - `edit_assets`: cada archivo con su nombre corto (`ref`: `v1`, `f1`, `m1`, `a1`, `logo1`; `nextAssetRef`), tipo, peso, y lo que mide el worker al prepararlo (duración, medidas, copia preparada, cuadros).
+  - `edit_assets`: cada archivo con su nombre corto (`ref`: `v1`, `f1`, `m1`, `a1`, `logo1`; `nextAssetRef`), tipo, peso, lo que mide el worker al prepararlo (duración, medidas, copia, cuadros) y `problem` si no se pudo usar.
   - `edit_documents`: `plan`, `check`, `voice` y `render`, versionados como `video_documents`.
+- **Subida por partes** (`/edits/<id>/upload`, rutas y no Server Actions):
+  - `POST /edits/<id>/upload` controla el archivo antes de recibir nada (`checkEditUpload`: tipo por zona, HEIC rechazada con aviso, un solo logo, música y voz, 500 MB por archivo y 2 GB por edición) y deja `uploads/<upload>.json`.
+  - `PUT …/<upload>?offset=N` agrega una parte de 8 MB como mucho (`chunkAction`): repetida se ignora, con hueco se rechaza con 409, y la respuesta siempre dice cuántos bytes hay. El navegador manda un archivo a la vez y reintenta cada parte hasta 5 veces.
+  - `POST …/<upload>` controla el tamaño, mueve el archivo a `original/<upload>.<ext>` y lo guarda en `edit_assets`.
+  - Las rutas piden la sesión del operador y el mismo origen. Las partes de 8 MB entran en el tope del proxy de Next (42 MB).
+- **`edit.prepare`** (`apps/video-worker/src/edits/prepare.ts`, una edición a la vez): mide cada archivo con `ffprobe` y, en una sola pasada de `ffmpeg`, deja dos copias de cada video (`prepareArgs`):
+  - `prepared/<ref>.mp4` para el render: hasta 1920 px, CRF 22, cuadro clave cada 2 s;
+  - `proxy/<ref>.mp4` para el editor: hasta 1280 px, CRF 28, cuadro clave cada medio segundo (salta rápido).
+  
+  Las dos con colores normales si venía en HDR (tone mapping de `clips.py`), H.264, 30 cuadros y sonido AAC. Las fotos van derechas (ffmpeg aplica el EXIF, también el 5.1 del servidor) y achicadas, y el audio en AAC. Los cuadros para la IA salen de la copia del editor (`framePlan`: cada medio segundo hasta 20 s, más espaciados después, 40 como mucho). Un archivo que no se puede usar queda con su `problem` y los demás siguen. Si no queda ningún video ni foto, la edición se frena sin reintento. Al terminar pasa a `planning`. El barrido del worker la reencola si quedó en `preparing` más de 15 minutos sin falla.
+  - Medido (2026-12-09): las 6 tomas de la casa (183 MB, 1080p, dos en HDR) en 134 s en la PC de la fábrica; copias de 225 MB para el render y 62 MB para el editor. En el servidor, 15 s de 4K HDR tardan 86 s (~6× lo que duran) y 15 s de 1080p HDR, 54 s.
+- **Archivos**: `media/edits/<id>/` con `original/`, `prepared/`, `proxy/`, `frames/` y `uploads/` (lo que queda de subidas a medias; lo borra `edit.prepare`). La ruta `/media/edits/…` los sirve **solo con la sesión del operador**, con `Range` y nunca los originales. «Descartar» borra la carpeta entera. Fuera del backup.
 - **El plan** (`packages/video/src/edits`): `editPlanSchema` (escenas con toma, desde qué segundo, duración, relato, título, datos en pantalla y sonido original; placa final, música, lo que falta, lo descartado y preguntas). `checkEditPlan` controla en código que cada tramo esté dentro de su toma, que el video dure 10–90 s, que el relato entre en su escena (3,5 palabras por segundo como máximo), que coincida con la voz elegida y que ningún número, ni en cifras ni en letras, salga de otro lado que el pedido y los datos. Que la imagen acompañe lo que se dice lo controla la IA (`editCheckAnswerSchema`): marca dudas y no corrige.
-- **Límites**: 500 MB por archivo, 2 GB por edición; los originales se borran 7 días después de aprobar y el video final queda. Con menos de 15 GB libres en el servidor, el panel recomienda borrar media vieja o sin uso, sin borrar nada solo. Los archivos, en `media/edits/<id>/`, fuera del backup.
+- **Límites**: 500 MB por archivo, 2 GB por edición; los originales se borran 7 días después de aprobar y el video final queda. Con menos de 15 GB libres en el disco de `media/`, `/edits` y sus páginas recomiendan borrar media vieja o sin uso, sin borrar nada solo.

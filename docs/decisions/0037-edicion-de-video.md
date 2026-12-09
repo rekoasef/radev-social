@@ -56,7 +56,8 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - **Tablas aparte** de las de creación: `edits` (pedido, marca, formato, etapa), `edit_assets` (archivo, tipo, duración, medidas, cuadros) y `edit_documents` (plan, control, voz, render, versionados). La tabla `videos` tiene etapas propias de los documentales y mezclarlas complicaría las dos.
 - **Máquina de estados** propia en `core`: `uploading → preparing → planning → editing ⇄ voicing → rendering → in_review → approved` (y `archived`). Desde el editor se vuelve a la IA (`planning`) o a subir material; desde la revisión, al editor.
 - **Subida por partes** (8 MB cada una, reintento por parte): un archivo de 500 MB nunca entra entero en la memoria de la web.
-- El worker deja de cada video una **copia preparada** (colores normales si viene en HDR, H.264, 30 cuadros, un cuadro clave cada medio segundo para que el editor salte rápido) y cuadros chicos para la IA y las miniaturas.
+- El worker deja de cada video **dos copias en una pasada** (colores normales si viene en HDR, H.264, 30 cuadros): una para el render (1920 px) y una liviana para el editor (1280 px, un cuadro clave cada medio segundo para que salte rápido), más cuadros chicos para la IA y las miniaturas.
+- El material de una edición se sirve **solo con la sesión del operador** (es material de otros, como el del amigo).
 - Los trabajos son colas nuevas del `video-worker`. La web solo guarda archivos y encola (regla 5). **Un render a la vez** (el servidor tiene 2 núcleos).
 - **IA:** tareas `edit.plan` y `edit.check` en Ruteo de IA, con `claude -p` fuera del repo (regla 7).
 
@@ -65,7 +66,8 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - Hasta 500 MB por archivo y 2 GB por edición. Al servidor le quedan 74 GB libres (2026-12-09).
 - Los **originales se borran 7 días después de aprobar**, con aviso en el panel. El video final queda.
 - **Aviso de espacio:** cuando al servidor le quedan **menos de 15 GB libres**, el panel lo avisa y recomienda borrar archivos viejos o sin uso de `media/`. No borra nada solo.
-- Espacio medido el 2026-12-09: 74 GB libres de 96 (~50 GB útiles dejando margen): ~25 ediciones de 1 GB a la vez, ~12 en el peor caso (2 GB más la copia preparada).
+- Espacio medido el 2026-12-09: 74 GB libres de 96 (~50 GB útiles dejando margen). Las dos copias de cada video (render y editor) ocupan ~1,6 veces el original (medido con la casa: 183 MB de originales, 287 MB de copias), así que una edición ocupa ~2,6 veces lo subido: ~19 ediciones de 1 GB a la vez, ~9 en el peor caso (2 GB).
+- **«Descartar» borra todo el material de la edición en el acto** (con confirmación), para liberar el disco.
 
 ## Consecuencias
 - Es lo más grande del módulo de video: el editor se hace en varias etapas, y cada una deja algo que se puede usar.

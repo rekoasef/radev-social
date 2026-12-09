@@ -60,6 +60,9 @@ export default async function VideosPage() {
             <span className="hidden sm:inline">
               {videos.length} videos · {working} trabajando
             </span>
+            <Link href="/edits" className="console-button">
+              Editar mi material
+            </Link>
             <Link href="/videos/new" className="console-button">
               Nuevo video
             </Link>

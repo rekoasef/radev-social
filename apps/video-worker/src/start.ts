@@ -1,5 +1,7 @@
 // Starts the pg-boss worker of RAdev Studio: one queue per office of the video (ADR 0029,
 // docs/ARCHITECTURE.md §14.1). `index.ts` runs it as a service; `cli.ts` runs it inside one command.
+
+import { mkdir } from "node:fs/promises";
 import {
   buildBrandClaudeMd,
   createClaudeCodeProvider,
@@ -8,6 +10,10 @@ import {
   createRouter,
 } from "@radev/ai";
 import {
+  EDIT_JOBS,
+  EDIT_QUEUE_OPTIONS,
+  type EditPrepareJob,
+  editPrepareKey,
   madeVideoTopics,
   OFFICE_JOB,
   VIDEO_JOBS,
@@ -25,36 +31,45 @@ import {
 } from "@radev/core";
 import {
   addVideoDocument,
+  completeEditJob,
   createDb,
   type Database,
   finishVideoIdeaRequest,
   getBrandById,
   getCurrentVideoDocument,
   getDefaultVoice,
+  getEdit,
   getVideo,
   getVoiceById,
   listAiRoutes,
   listCurrentBrandDocuments,
+  listEditAssets,
   listPillars,
+  listStuckEdits,
   listStuckVideos,
   listVideoDoneTopics,
   listVideoIdeaRequests,
   listVideos,
   readMediaFile,
   recentScriptForms,
+  recordEditFailure,
+  removeMediaFolder,
   resolveMediaPath,
+  setEditAssetPrepared,
+  setEditAssetProblem,
   startVideoIdeaRequest,
   statMediaFile,
   type Video,
   writeMediaFile,
 } from "@radev/db";
-import { createCommonsClient, imagesDocSchema, scriptSchema } from "@radev/video";
+import { createCommonsClient, imagesDocSchema, probeArgs, scriptSchema } from "@radev/video";
 import { type JobWithMetadata, PgBoss } from "pg-boss";
 import { createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
+import { prepareEdit } from "./edits/prepare";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
-import { decodeFileToPcm, decodeToPcm, fetchPage, shrinkImage, sizeOf } from "./io";
+import { decodeFileToPcm, decodeToPcm, fetchPage, runTool, shrinkImage, sizeOf } from "./io";
 import { createLogger } from "./logger";
 import type { Office, OfficeContext } from "./office";
 import { createImagesOffice } from "./offices/images";
@@ -81,7 +96,9 @@ import { listen } from "./whisper";
 async function ensureQueue(
   boss: PgBoss,
   name: string,
-  options: (typeof VIDEO_QUEUE_OPTIONS)[keyof typeof VIDEO_QUEUE_OPTIONS],
+  options:
+    | (typeof VIDEO_QUEUE_OPTIONS)[keyof typeof VIDEO_QUEUE_OPTIONS]
+    | (typeof EDIT_QUEUE_OPTIONS)[keyof typeof EDIT_QUEUE_OPTIONS],
 ): Promise<void> {
   await boss.createQueue(name, options);
   await boss.updateQueue(name, options);
@@ -300,6 +317,57 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     log.info("frames drawn", { videoId, drawn });
   });
 
+  // Edits with the operator's own footage (ADR 0037): measure the files and make their copies.
+  const mediaPath = (path: string) => {
+    const absolute = resolveMediaPath(path);
+    if (!absolute) throw new Error(`Ruta de media inválida: ${path}`);
+    return absolute;
+  };
+  const prepareOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare];
+  await ensureQueue(boss, EDIT_JOBS.prepare, prepareOptions);
+  await boss.work(
+    EDIT_JOBS.prepare,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditPrepareJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.prepare, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await prepareEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            listAssets: (id) => listEditAssets(db, id),
+            setPrepared: (id, prepared) => setEditAssetPrepared(db, id, prepared),
+            setProblem: (id, problem) => setEditAssetProblem(db, id, problem),
+            complete: (id) => completeEditJob(db, id, []),
+            fail: (id, failure) => recordEditFailure(db, id, failure),
+            clearUploads: (id) => removeMediaFolder(`edits/${id}/uploads`),
+            absolute: mediaPath,
+            ensureDir: async (path) => {
+              await mkdir(mediaPath(path), { recursive: true });
+            },
+            ffmpeg: (args) => runTool("ffmpeg", args),
+            ffprobe: async (path) => JSON.parse(await runTool("ffprobe", probeArgs(path))),
+            now: () => new Date(),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit prepare finished", { outcome });
+      } catch (error) {
+        // The last try leaves the failure on the edit, for «Reintentar» in the panel.
+        if (job.retryCount >= prepareOptions.retryLimit) {
+          await recordEditFailure(db, job.data.editId, {
+            stage: "preparing",
+            message: "No se pudo preparar el material. Probá de nuevo.",
+            retryable: true,
+            at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
   // Topic ideas for a new video. They share the AI lock with the offices.
   const brandNotes = async (brandId: string) => {
     const brand = await getBrandById(db, brandId);
@@ -359,6 +427,12 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       }
     }
     if (stuck.length > 0) log.info("sweep queued videos again", { count: stuck.length });
+    const stuckEdits = await listStuckEdits(db, new Date(Date.now() - STUCK_AFTER_MS));
+    for (const edit of stuckEdits) {
+      const data: EditPrepareJob = { editId: edit.id };
+      await boss.send(EDIT_JOBS.prepare, data, { singletonKey: editPrepareKey(data) });
+    }
+    if (stuckEdits.length > 0) log.info("sweep queued edits again", { count: stuckEdits.length });
   });
 
   void fillVoicePreviews(db, tts, log).catch((error) =>

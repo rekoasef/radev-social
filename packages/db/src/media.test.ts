@@ -3,10 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  appendMediaFile,
+  mediaFreeBytes,
+  moveMediaFile,
   newBrandAssetPath,
   readMediaChunks,
   readMediaFile,
   removeMediaFile,
+  removeMediaFolder,
   resolveMediaPath,
   statMediaFile,
   writeMediaFile,
@@ -88,5 +92,29 @@ describe("reading in chunks", () => {
     expect(await statMediaFile(path)).toMatchObject({ size: bytes.length });
     expect(await statMediaFile("videos/abc/render/none.mp4")).toBeUndefined();
     expect(await statMediaFile("../.env")).toBeUndefined();
+  });
+});
+
+describe("uploads in parts (ADR 0037)", () => {
+  it("appends parts, moves the finished file and deletes the edit's folder", async () => {
+    const part = "edits/e1/uploads/u1.part";
+    await appendMediaFile(part, new Uint8Array([1, 2]));
+    await appendMediaFile(part, new Uint8Array([3]));
+    expect((await statMediaFile(part))?.size).toBe(3);
+    await moveMediaFile(part, "edits/e1/original/u1.mov");
+    expect(await readMediaFile(part)).toBeUndefined();
+    expect(await readMediaFile("edits/e1/original/u1.mov")).toEqual(Buffer.from([1, 2, 3]));
+    await removeMediaFolder("edits/e1");
+    expect(await readMediaFile("edits/e1/original/u1.mov")).toBeUndefined();
+    await expect(removeMediaFolder("edits/e1")).resolves.toBeUndefined();
+  });
+
+  it("never deletes a top folder or one outside MEDIA_DIR", async () => {
+    await expect(removeMediaFolder("edits")).rejects.toThrow();
+    await expect(removeMediaFolder("../x")).rejects.toThrow();
+  });
+
+  it("measures the free disk", async () => {
+    expect(await mediaFreeBytes()).toBeGreaterThan(0);
   });
 });

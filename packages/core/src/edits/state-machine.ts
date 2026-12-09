@@ -2,7 +2,9 @@ import { EDIT_WORKING_STAGES, type EditStage, type EditWorkingStage } from "./co
 
 // The only way an edit's stage changes (CLAUDE.md, rule 2; ADR 0037). packages/db applies it in a
 // transaction; nothing else writes `edits.stage`. Pause and failure are a separate condition
-// (./condition.ts), not stages. Nothing is voiced or rendered before the operator OKs the plan.
+// (./condition.ts), not stages. The AI makes the first cut, the operator works on it in the
+// editor, and nothing is paid for without asking: the voice with «Generar voz», the render with
+// «Exportar».
 
 type Transition = {
   from: readonly EditStage[];
@@ -14,49 +16,45 @@ type Transition = {
   label: string;
 };
 
-/** Where each working stage leads when its job finishes. */
+/** Where each working stage leads when its job finishes: the voice goes back to the editor. */
 export const EDIT_JOB_NEXT = {
   preparing: "planning",
-  planning: "plan_review",
-  voicing: "rendering",
+  planning: "editing",
+  voicing: "editing",
   rendering: "in_review",
 } as const satisfies Record<EditWorkingStage, EditStage>;
 
 export const EDIT_TRANSITIONS = {
-  /** The operator finished uploading: the worker prepares the material, then the AI plans. */
+  /** The operator finished uploading: the worker prepares the material, then the AI cuts. */
   uploaded: { from: ["uploading"], to: "preparing", label: "terminar de subir el material" },
   /** The job working on the current stage finished: on to the next one. */
   jobDone: { from: EDIT_WORKING_STAGES, to: null, label: "terminar el trabajo" },
-  /** The AI makes the plan again following the operator's note. */
-  requestPlanChanges: {
-    from: ["plan_review"],
+  /** The AI makes the cut again following the operator's note, from the editor or the review. */
+  askAi: {
+    from: ["editing", "in_review"],
     to: "planning",
     needsNote: true,
-    label: "pedir cambios al plan",
+    label: "pedirle cambios a la IA",
   },
-  /** The operator edited the plan by hand (a new version). The stage does not change. */
-  editPlan: { from: ["plan_review"], to: "plan_review", label: "editar el plan" },
-  /** The OK: only now the voice is paid for and the video rendered. */
-  approvePlan: { from: ["plan_review"], to: "voicing", label: "aprobar el plan" },
-  /** More material: back to uploading, then it is prepared and planned again. */
+  /** The operator saved a change in the editor (a new version). The stage does not change. */
+  saveEdit: { from: ["editing"], to: "editing", label: "guardar el cambio" },
+  /** «Generar voz»: only now the voice is paid for; then back to the editor. */
+  makeVoice: { from: ["editing"], to: "voicing", label: "generar la voz" },
+  /** «Exportar»: the render on the server. */
+  export: { from: ["editing"], to: "rendering", label: "exportar" },
+  /**
+   * Back to uploading: to add material from the editor or the review (it is prepared and the AI
+   * cuts again), or to fix it when no file could be prepared.
+   */
   addMaterial: {
-    from: ["plan_review", "in_review"],
+    from: ["preparing", "editing", "in_review"],
     to: "uploading",
-    label: "sumar material",
+    label: "volver a subir material",
   },
-  /** The video is good: ready to download. */
+  /** The exported video is good: ready to download. */
   approveVideo: { from: ["in_review"], to: "approved", label: "aprobar el video" },
-  /** Corrected by hand and some text of the voice changed: voice again, then render. */
-  correctWithVoice: { from: ["in_review"], to: "voicing", label: "corregir el video" },
-  /** Corrected by hand, the voice is the same (order, takes, music): only render again. */
-  correctPicture: { from: ["in_review"], to: "rendering", label: "corregir el video" },
-  /** Asked the AI for a correction: it plans again and the operator OKs the new plan. */
-  askAiCorrection: {
-    from: ["in_review"],
-    to: "planning",
-    needsNote: true,
-    label: "pedirle una corrección a la IA",
-  },
+  /** Something to change by hand: back to the editor. */
+  backToEditor: { from: ["in_review"], to: "editing", label: "volver al editor" },
   /** An approved video that needs another look (its approval is lost). */
   reopen: { from: ["approved"], to: "in_review", label: "volver a revisar" },
   archive: {
@@ -64,7 +62,7 @@ export const EDIT_TRANSITIONS = {
       "uploading",
       "preparing",
       "planning",
-      "plan_review",
+      "editing",
       "voicing",
       "rendering",
       "in_review",
@@ -83,8 +81,8 @@ export type EditTransitionResult = { ok: true; to: EditStage } | { ok: false; re
 const STAGE_LABELS: Record<EditStage, string> = {
   uploading: "esperando el material",
   preparing: "preparando el material",
-  planning: "armando el plan",
-  plan_review: "esperando que apruebes el plan",
+  planning: "armando el primer corte",
+  editing: "en el editor",
   voicing: "en locución",
   rendering: "renderizándose",
   in_review: "esperando que apruebes el video",

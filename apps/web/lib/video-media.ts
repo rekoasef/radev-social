@@ -8,6 +8,7 @@ import { parseRange } from "./http-range";
 
 const CONTENT_TYPES: Record<string, string> = {
   mp4: "video/mp4",
+  m4a: "audio/mp4",
   jpg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",

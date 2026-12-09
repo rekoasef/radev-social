@@ -2,8 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeMediaFile } from "@radev/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
+
+// The session check of the edits' material (ADR 0037): the real one needs Better Auth.
+const session = vi.hoisted(() => ({ operator: false }));
+vi.mock("@/lib/edit-request", () => ({ isOperatorRequest: async () => session.operator }));
 
 const VIDEO = "videos/abc/render/video-9x16.mp4";
 let dir: string;
@@ -14,6 +18,8 @@ beforeAll(async () => {
   await writeMediaFile("lumus/brand/logo.svg", new TextEncoder().encode("<svg/>"));
   await writeMediaFile("lumus/brand/notes.txt", new Uint8Array([1]));
   await writeMediaFile(VIDEO, new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+  await writeMediaFile("edits/e1/prepared/v1.mp4", new Uint8Array([1, 2, 3]));
+  await writeMediaFile("edits/e1/original/u1.mov", new Uint8Array([1, 2, 3]));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -89,5 +95,21 @@ describe("GET /media: video files", () => {
   it("answers 404 for a missing video or a file type that is not served", async () => {
     expect((await get("videos/abc/render/none.mp4")).status).toBe(404);
     expect((await get("videos/abc/package/creditos.txt")).status).toBe(404);
+  });
+});
+
+describe("GET /media: the material of an edit", () => {
+  it("is not served without the operator's session", async () => {
+    session.operator = false;
+    expect((await get("edits/e1/prepared/v1.mp4")).status).toBe(404);
+  });
+
+  it("is served to the operator, never cached by others, and never the originals", async () => {
+    session.operator = true;
+    const response = await get("edits/e1/prepared/v1.mp4");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(await bytes(response)).toEqual([1, 2, 3]);
+    expect((await get("edits/e1/original/u1.mov")).status).toBe(404);
   });
 });

@@ -111,3 +111,25 @@ function pcmFrom(input: string, audio?: Uint8Array): Promise<Int16Array> {
     ffmpeg.stdin.end(audio);
   });
 }
+
+/**
+ * Runs ffmpeg or ffprobe and gives its standard output. Fails with the end of what it said on
+ * stderr, which is where it explains the problem.
+ */
+export function runTool(tool: "ffmpeg" | "ffprobe", args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(tool, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    child.on("error", (error) => reject(new Error(`No se pudo correr ${tool}: ${error.message}`)));
+    child.on("close", (code) =>
+      code === 0
+        ? resolve(Buffer.concat(out).toString())
+        : reject(
+            new Error(`${tool} terminó con ${code}: ${Buffer.concat(err).toString().slice(-300)}`),
+          ),
+    );
+  });
+}

@@ -3,14 +3,14 @@
 // Editing lives apart from the documentaries (`videos`): its stages and documents are different.
 
 /**
- * `uploading` and the two desks (`plan_review`, `in_review`) wait for the operator; the other
- * working stages are a job of the video-worker.
+ * `uploading`, the editor (`editing`) and the review of the exported video (`in_review`) wait for
+ * the operator; the other working stages are a job of the video-worker.
  */
 export const EDIT_STAGES = [
   "uploading",
   "preparing",
   "planning",
-  "plan_review",
+  "editing",
   "voicing",
   "rendering",
   "in_review",
@@ -29,10 +29,7 @@ export const EDIT_WORKING_STAGES = [
 export type EditWorkingStage = (typeof EDIT_WORKING_STAGES)[number];
 
 /** Stages waiting for the operator's decision. */
-export const EDIT_REVIEW_STAGES = [
-  "plan_review",
-  "in_review",
-] as const satisfies readonly EditStage[];
+export const EDIT_REVIEW_STAGES = ["editing", "in_review"] as const satisfies readonly EditStage[];
 
 /** A new edit waits for its material. */
 export const EDIT_INITIAL_STAGE = "uploading" as const satisfies EditStage;

@@ -6,7 +6,8 @@ import { type PanelSection, panelSections } from "./sections";
 
 function isCurrent(section: PanelSection, pathname: string) {
   if (!section.href) return false;
-  return section.href === "/" ? pathname === "/" : pathname.startsWith(section.href);
+  if (section.href === "/") return pathname === "/";
+  return [section.href, ...(section.also ?? [])].some((path) => pathname.startsWith(path));
 }
 
 /** Pending counts per section href (the review queue), shown next to its label. */

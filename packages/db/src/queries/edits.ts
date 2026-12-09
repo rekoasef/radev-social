@@ -16,10 +16,11 @@ import {
   nextEditStage,
   type PauseReason,
 } from "@radev/core";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   type Edit,
   type EditAsset,
+  type EditAssetFrame,
   type EditDocument,
   type EditFailureRecord,
   editAssets,
@@ -131,7 +132,7 @@ export async function transitionEdit(
       const checked = checkRejectionNote(options.note);
       if (!checked.ok) return checked;
       note = checked.note;
-    } else if (event === "approvePlan" || event === "approveVideo") {
+    } else if (event === "export" || event === "approveVideo") {
       note = null;
     }
 
@@ -193,9 +194,18 @@ export async function recordEditFailure(
     .where(eq(edits.id, editId));
 }
 
-/** «Reintentar»: clears the failure so the job can run again. */
+/**
+ * «Reintentar»: clears the failure so the job can run again, and the problems of its files (a
+ * conversion may have failed for a passing reason; an unreadable file is marked again).
+ */
 export async function retryEdit(db: Executor, editId: string): Promise<void> {
-  await db.update(edits).set({ failure: null }).where(eq(edits.id, editId));
+  await atomic(db, async (tx) => {
+    await tx.update(edits).set({ failure: null }).where(eq(edits.id, editId));
+    await tx
+      .update(editAssets)
+      .set({ problem: null })
+      .where(and(eq(editAssets.editId, editId), isNull(editAssets.preparedAt)));
+  });
 }
 
 export async function pauseEdit(
@@ -264,6 +274,87 @@ export function listEditAssets(db: Executor, editId: string): Promise<EditAsset[
     .from(editAssets)
     .where(eq(editAssets.editId, editId))
     .orderBy(asc(editAssets.createdAt));
+}
+
+export async function getEditAsset(db: Executor, assetId: string): Promise<EditAsset | null> {
+  const [asset] = await db.select().from(editAssets).where(eq(editAssets.id, assetId));
+  return asset ?? null;
+}
+
+/**
+ * Takes a file out of an edit while it is still uploading (later the cut may use it). Returns the
+ * deleted row, so the caller removes its file, or why it could not.
+ */
+export function deleteEditAsset(
+  db: Executor,
+  editId: string,
+  assetId: string,
+): Promise<{ ok: true; asset: EditAsset } | { ok: false; reason: string }> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ stage: edits.stage })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe." };
+    if (edit.stage !== "uploading") {
+      return { ok: false, reason: "Solo se borran archivos mientras subís el material." };
+    }
+    const [asset] = await tx
+      .delete(editAssets)
+      .where(and(eq(editAssets.id, assetId), eq(editAssets.editId, editId)))
+      .returning();
+    return asset ? { ok: true, asset } : { ok: false, reason: "Ese archivo ya no está." };
+  });
+}
+
+export type PreparedAsset = {
+  seconds: number | null;
+  width: number | null;
+  height: number | null;
+  /** Relative to MEDIA_DIR. */
+  preparedFile: string;
+  frames: EditAssetFrame[];
+};
+
+/** The worker measured a file and made its copy. */
+export async function setEditAssetPrepared(
+  db: Executor,
+  assetId: string,
+  prepared: PreparedAsset,
+  now = new Date(),
+): Promise<void> {
+  await db
+    .update(editAssets)
+    .set({ ...prepared, preparedAt: now, problem: null })
+    .where(eq(editAssets.id, assetId));
+}
+
+/** The worker could not use a file: the reason is shown to the operator. */
+export async function setEditAssetProblem(
+  db: Executor,
+  assetId: string,
+  problem: string,
+): Promise<void> {
+  await db.update(editAssets).set({ problem }).where(eq(editAssets.id, assetId));
+}
+
+/**
+ * Edits being prepared that nobody touched for a while, to queue them again (the sweep). A paused
+ * or failed edit is not stuck: it waits for its own reason.
+ */
+export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
+  return db
+    .select()
+    .from(edits)
+    .where(
+      and(
+        eq(edits.stage, "preparing"),
+        isNull(edits.failure),
+        isNull(edits.pausedAt),
+        lt(edits.updatedAt, olderThan),
+      ),
+    );
 }
 
 /** Total bytes of an edit's originals, for the 2 GB limit. */

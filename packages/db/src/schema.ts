@@ -1120,6 +1120,8 @@ export const editAssets = pgTable(
     preparedFile: text("prepared_file"),
     frames: jsonb("frames").$type<EditAssetFrame[]>(),
     preparedAt: timestamp("prepared_at", { withTimezone: true }),
+    /** Why the worker could not use it (unreadable, no image…); the others go on without it. */
+    problem: text("problem"),
     createdAt: createdAt(),
   },
   (t) => [

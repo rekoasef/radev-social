@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 
 // Files under MEDIA_DIR (uploaded brand assets; rendered slides from phase 2). The database
@@ -118,4 +128,32 @@ export async function* readMediaChunks(
 /** Deletes a file; a file that is already gone is not an error. */
 export async function removeMediaFile(relativePath: string): Promise<void> {
   await rm(/*turbopackIgnore: true*/ mustResolve(relativePath), { force: true });
+}
+
+/**
+ * Adds bytes at the end of a file, creating it (and its folder) if needed. For the parts of a big
+ * upload (ADR 0037): whoever calls it decides, from the file's size, whether the part is the next.
+ */
+export async function appendMediaFile(relativePath: string, bytes: Uint8Array): Promise<void> {
+  const absolute = mustResolve(relativePath);
+  await mkdir(/*turbopackIgnore: true*/ dirname(absolute), { recursive: true });
+  await appendFile(/*turbopackIgnore: true*/ absolute, bytes);
+}
+
+/** Moves a file inside MEDIA_DIR (an upload that is complete takes its final name). */
+export async function moveMediaFile(from: string, to: string): Promise<void> {
+  const target = mustResolve(to);
+  await mkdir(/*turbopackIgnore: true*/ dirname(target), { recursive: true });
+  await rename(/*turbopackIgnore: true*/ mustResolve(from), target);
+}
+
+/** Deletes a folder of MEDIA_DIR with everything in it; a folder already gone is not an error. */
+export async function removeMediaFolder(relativePath: string): Promise<void> {
+  await rm(/*turbopackIgnore: true*/ mustResolve(relativePath), { recursive: true, force: true });
+}
+
+/** Free bytes on the disk of MEDIA_DIR, for the panel's space warning. */
+export async function mediaFreeBytes(): Promise<number> {
+  const info = await statfs(/*turbopackIgnore: true*/ resolve(requireMediaDir()));
+  return info.bavail * info.bsize;
 }

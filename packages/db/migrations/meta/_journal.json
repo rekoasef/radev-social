@@ -288,6 +288,13 @@
       "when": 1796813267646,
       "tag": "0040_parallel_sharon_ventura",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796814368486,
+      "tag": "0041_lean_loa",
+      "breakpoints": true
     }
   ]
 }

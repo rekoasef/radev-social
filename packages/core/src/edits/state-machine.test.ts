@@ -43,14 +43,15 @@ function walk(start: EditStage, events: readonly EditEvent[]): EditStage[] {
 }
 
 describe("edit state machine", () => {
-  it("goes from the upload to the approved video, with the plan's OK in between", () => {
+  it("goes from the upload to the approved video, through the editor", () => {
     expect(
       walk(EDIT_INITIAL_STAGE, [
         "uploaded",
         "jobDone",
         "jobDone",
-        "approvePlan",
+        "makeVoice",
         "jobDone",
+        "export",
         "jobDone",
         "approveVideo",
       ]),
@@ -58,69 +59,54 @@ describe("edit state machine", () => {
       "uploading",
       "preparing",
       "planning",
-      "plan_review",
+      "editing",
       "voicing",
+      "editing",
       "rendering",
       "in_review",
       "approved",
     ]);
   });
 
-  it("never voices nor renders without the plan's OK", () => {
-    const withoutOk = reachable(EDIT_INITIAL_STAGE, ["approvePlan"]);
-    expect(withoutOk.has("voicing")).toBe(false);
-    expect(withoutOk.has("rendering")).toBe(false);
-    expect(withoutOk.has("in_review")).toBe(false);
+  it("never pays for the voice without «Generar voz» nor renders without «Exportar»", () => {
+    expect(reachable(EDIT_INITIAL_STAGE, ["makeVoice"]).has("voicing")).toBe(false);
+    const withoutExport = reachable(EDIT_INITIAL_STAGE, ["export"]);
+    expect(withoutExport.has("rendering")).toBe(false);
+    expect(withoutExport.has("in_review")).toBe(false);
   });
 
   it("is never approved without the operator", () => {
     expect(reachable(EDIT_INITIAL_STAGE, ["approveVideo"]).has("approved")).toBe(false);
   });
 
-  it("asks the AI for changes with a note, and the new plan waits for another OK", () => {
-    expect(walk("plan_review", ["requestPlanChanges", "jobDone"])).toEqual([
-      "plan_review",
-      "planning",
-      "plan_review",
-    ]);
-    expect(walk("in_review", ["askAiCorrection", "jobDone"])).toEqual([
-      "in_review",
-      "planning",
-      "plan_review",
-    ]);
-    expect(editEventNeedsNote("requestPlanChanges")).toBe(true);
-    expect(editEventNeedsNote("askAiCorrection")).toBe(true);
-    expect(editEventNeedsNote("approvePlan")).toBe(false);
+  it("asks the AI for changes with a note, and the new cut opens in the editor", () => {
+    for (const from of ["editing", "in_review"] as const) {
+      expect(walk(from, ["askAi", "jobDone"])).toEqual([from, "planning", "editing"]);
+    }
+    expect(editEventNeedsNote("askAi")).toBe(true);
+    expect(editEventNeedsNote("export")).toBe(false);
   });
 
-  it("a correction by hand pays for the voice only when the text changed", () => {
-    expect(nextEditStage("in_review", "correctWithVoice")).toEqual({ ok: true, to: "voicing" });
-    expect(nextEditStage("in_review", "correctPicture")).toEqual({ ok: true, to: "rendering" });
+  it("the voice goes back to the editor, and the review can go back to it too", () => {
+    expect(nextEditStage("voicing", "jobDone")).toEqual({ ok: true, to: "editing" });
+    expect(nextEditStage("in_review", "backToEditor")).toEqual({ ok: true, to: "editing" });
   });
 
-  it("can add material from either desk, and it is prepared and planned again", () => {
-    for (const desk of ["plan_review", "in_review"] as const) {
-      expect(walk(desk, ["addMaterial", "uploaded", "jobDone", "jobDone"]).at(-1)).toBe(
-        "plan_review",
-      );
+  it("can add material from the editor or the review, and it is prepared and cut again", () => {
+    for (const desk of ["editing", "in_review"] as const) {
+      expect(walk(desk, ["addMaterial", "uploaded", "jobDone", "jobDone"]).at(-1)).toBe("editing");
     }
   });
 
-  it("editing the plan by hand keeps it at the desk", () => {
-    expect(nextEditStage("plan_review", "editPlan")).toEqual({ ok: true, to: "plan_review" });
+  it("saving a change keeps it in the editor", () => {
+    expect(nextEditStage("editing", "saveEdit")).toEqual({ ok: true, to: "editing" });
   });
 
   it("each job leads to the next stage, and only from a working stage", () => {
     for (const stage of EDIT_WORKING_STAGES) {
       expect(nextEditStage(stage, "jobDone")).toEqual({ ok: true, to: EDIT_JOB_NEXT[stage] });
     }
-    for (const stage of [
-      "uploading",
-      "plan_review",
-      "in_review",
-      "approved",
-      "archived",
-    ] as const) {
+    for (const stage of ["uploading", "editing", "in_review", "approved", "archived"] as const) {
       expect(nextEditStage(stage, "jobDone").ok).toBe(false);
     }
   });
@@ -134,22 +120,22 @@ describe("edit state machine", () => {
   });
 
   it("refuses in Spanish, naming the stage", () => {
-    const result = nextEditStage("uploading", "approvePlan");
-    expect(result).toEqual({
+    expect(nextEditStage("uploading", "export")).toEqual({
       ok: false,
-      reason: "No se puede aprobar el plan con la edición esperando el material.",
+      reason: "No se puede exportar con la edición esperando el material.",
     });
   });
 
   it("offers the panel only the operator's events", () => {
-    expect(availableEditEvents("plan_review")).toEqual([
-      "requestPlanChanges",
-      "editPlan",
-      "approvePlan",
+    expect(availableEditEvents("editing")).toEqual([
+      "askAi",
+      "saveEdit",
+      "makeVoice",
+      "export",
       "addMaterial",
       "archive",
     ]);
-    expect(availableEditEvents("preparing")).toEqual(["archive"]);
+    expect(availableEditEvents("preparing")).toEqual(["addMaterial", "archive"]);
   });
 
   it("has a label for every stage and a known target for every transition", () => {
@@ -166,7 +152,7 @@ describe("edit condition", () => {
 
   it("runs a job only at a working stage, not paused and not failed", () => {
     expect(canRunEditJob("planning", clear, now)).toBe(true);
-    expect(canRunEditJob("plan_review", clear, now)).toBe(false);
+    expect(canRunEditJob("editing", clear, now)).toBe(false);
     const failed = {
       ...clear,
       failure: { stage: "planning" as const, message: "x", retryable: true, at: now },
@@ -188,7 +174,7 @@ describe("edit condition", () => {
 
   it("a paused edit can only be discarded", () => {
     const paused = { ...clear, pausedAt: now, pauseReason: "operator" as const };
-    expect(canAdvanceEdit(paused, "approvePlan", now).ok).toBe(false);
+    expect(canAdvanceEdit(paused, "export", now).ok).toBe(false);
     expect(canAdvanceEdit(paused, "archive", now).ok).toBe(true);
   });
 });
