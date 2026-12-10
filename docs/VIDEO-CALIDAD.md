@@ -74,7 +74,19 @@ En el video de tecnología, la devolución con nota «no repitas imágenes» igu
 | 4 | Se terminaba de ver sin haber aprendido casi nada | «Un dato por escena» y el tema entero en 2 minutos | Una pregunta por video, 2 o 3 ideas encadenadas (`question`, `takeaway`) |
 | 5 | «TUTANKAMÓN» cortado en la miniatura | El tamaño del texto se calculaba con un ancho promedio por letra | Ancho estimado por letra |
 
+## Parecido entre videos del canal (2026-12-10)
+
+YouTube no monetiza los canales donde los videos parecen hechos con molde (ADR 0038). Con los 8 videos de la base local, el control nuevo encontró:
+
+| # | Problema | Oficina | Causa | Arreglo |
+|---|---|---|---|---|
+| 1 | Las 8 miniaturas con la etiqueta «CASO REAL» | Publicación | Es el ejemplo de `PUBLICATION_RULES` y la IA lo copia | Aviso en el escritorio y los últimos títulos y miniaturas en el pedido de Publicación. Sin decidir si queda como etiqueta fija de la serie |
+| 2 | 6 de 8 títulos con la forma «Nombre: frase» | Publicación | Nada lo miraba | Aviso del patrón del canal y los últimos títulos en el pedido |
+| 3 | Dos arranques «El 7 de noviembre de…» / «El 19 de mayo de…» | Guion | La cronología arranca con fecha y lugar, y nada comparaba con los videos anteriores | Aviso (las fechas cuentan como la misma forma) y las primeras frases de los últimos videos en el pedido de Guion |
+
 ## Lo que todavía no se controla
+
+- **Parecido de ideas:** el control de parecido compara palabras. Dos títulos o ganchos que dicen lo mismo con otras palabras no se marcan.
 
 - **Homónimos:** el código compara nombres, no personas (en el ejemplo de la Mona Lisa, un Giovanni Poggi de 1770). Queda como regla para la IA.
 - **Un cartel con nombre sobre una foto de grupo** que sí lo nombra: depende del encuadre que elija la IA.

@@ -37,7 +37,7 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
   const finished = video.stage === "in_review" || video.stage === "approved";
   const delivery = finished ? await loadDelivery(video) : null;
   // Only at the two desks: that is where the operator can still change it (ADR 0038).
-  const similarity = documents || delivery ? await loadSimilarity(video) : null;
+  const similarity = documents || video.stage === "in_review" ? await loadSimilarity(video) : null;
   const desk = documents
     ? scriptDesk({ videoId: video.id, topic: video.topic, ...documents })
     : null;
