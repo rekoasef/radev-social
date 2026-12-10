@@ -548,6 +548,8 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 
 **Temas ya hechos (2026-12-08).** Cuentan como hechos los videos no descartados (tema y título) y lo anotado a mano en `video_done_topics`. «Nuevo video» no muestra las ideas que coinciden y el worker las descarta de cada respuesta nueva. La coincidencia es por palabras (`isSameTopic` en `core/videos/done-topics.ts`), no por texto exacto; la misma historia sin palabras en común no se detecta, y para eso está «Ya lo hice» en cada idea.
 
+**Control de parecido (ADR 0038, 2026-12-10).** `packages/video/src/similarity.ts`, sin I/O: `videoFingerprint` arma la huella de un video (título publicado, forma y papeles, primera y última narración, textos y etiqueta de la miniatura, gancho, páginas de Commons usadas) y `checkSimilarity` la compara con los últimos 10 del canal (de a pares y patrones de más de la mitad). Los datos salen de `listChannelVideoDocs` / `getChannelVideoDocs` (`packages/db`): el último `script` o `draft`, la `publication` del `package` y el mapa id → página de `images` armado en SQL, sin traer el documento entero. La web (`lib/video-similarity.ts`) lo muestra arriba de los dos escritorios (`SimilarityNotes`), contra los videos creados antes; solo avisa. El worker le da a Guion y Publicación los últimos 6 por `ctx.recentVideos()` (`recentScriptsOrder`, `recentPackagesOrder`), solo en el primer pedido.
+
 **Lo que no está en el proceso:**
 - Avisos por Telegram: fuera de V1.
 - El candado entre procesos: el worker social y este corren en el servidor como dos procesos y comparten la suscripción; pueden coincidir dos `claude -p` (igual que con `pnpm dev` en local), y está aceptado.

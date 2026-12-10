@@ -84,6 +84,7 @@ function setup(
     makeContext: (v) => ({
       voice: async () => null,
       recentForms: async () => [],
+      recentVideos: async () => [],
       mediaDir: "/media/videos/v1",
       video: v,
       log: quiet,

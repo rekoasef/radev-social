@@ -17,6 +17,7 @@ export * from "./recreation";
 export * from "./render-doc";
 export * from "./review";
 export * from "./script";
+export * from "./similarity";
 export * from "./sources";
 export * from "./text";
 export * from "./voice";

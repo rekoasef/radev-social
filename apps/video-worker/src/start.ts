@@ -52,6 +52,7 @@ import {
   getVoiceById,
   listAiRoutes,
   listBrandAssets,
+  listChannelVideoDocs,
   listCurrentBrandDocuments,
   listEditAssets,
   listEditsToClean,
@@ -86,6 +87,7 @@ import {
   musicBed,
   probeArgs,
   scriptSchema,
+  videoFingerprint,
 } from "@radev/video";
 import { type JobWithMetadata, PgBoss } from "pg-boss";
 import { createEditAi, createVideoAi } from "./ai";
@@ -203,6 +205,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     },
     document: async (kind) => (await getCurrentVideoDocument(db, video.id, kind))?.data ?? null,
     recentForms: () => recentScriptForms(db, { excludeVideoId: video.id }),
+    recentVideos: async () =>
+      (await listChannelVideoDocs(db, { brandId: video.brandId, excludeVideoId: video.id })).map(
+        videoFingerprint,
+      ),
     files: {
       write: (path, bytes) => writeMediaFile(`videos/${video.id}/${path}`, bytes),
       read: (path) => readMediaFile(`videos/${video.id}/${path}`),

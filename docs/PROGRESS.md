@@ -8,7 +8,13 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-09)
+> ### ▶ Retomar acá (última sesión: 2026-12-10)
+>
+> **▶ Control de parecido entre videos (ADR 0038; rama `feat/video-variety`, sale de `main`; programado el 2026-12-10).** Pedido: hacer lo pendiente de la monetización de YouTube (ver «Monetización de YouTube…» abajo). Elegido por el operador: **solo avisar** (no devolverle a la IA), **prevención en las instrucciones** y un **checklist**; el aviso de ritmo quedó afuera. Se trabajó en un worktree (`.claude/worktrees/feat-video-variety`) para no tocar el editor sin commitear de `feat/editor-capcut`.
+> - Hecho: `packages/video/src/similarity.ts` (huella de cada video y comparación con los últimos 10 del canal: título, miniatura, arranque, cierre, gancho, forma con sus escenas, imágenes de Commons y patrones del canal), `listChannelVideoDocs`/`getChannelVideoDocs` en `packages/db` (sin migración), aviso `SimilarityNotes` arriba de los dos escritorios, y los últimos 6 videos en el primer pedido de Guion y Publicación (`ctx.recentVideos()`). Checklist en `docs/YOUTUBE-MONETIZACION.md`.
+> - Verificado: tipos, 824 tests del módulo, build de la web y **el control contra los 8 videos de la base local** (solo lectura). Encontró: **las 8 miniaturas con la etiqueta «CASO REAL»** (la IA copia el ejemplo de `PUBLICATION_RULES`), **6 de 8 títulos «Nombre: frase»** y dos arranques «El 7 de noviembre de…» / «El 19 de mayo de…».
+> - **Sin decidir (preguntarle al operador):** ¿«CASO REAL» queda como etiqueta fija de la serie (y se saca del control y de la orden) o se pide que cambie en cada video (y se cambia el ejemplo de `PUBLICATION_RULES`)? ¿Qué hacer con CC BY-SA (checklist §4)?
+> - **Falta:** mirar el aviso con login y un video nuevo de punta a punta para ver si las instrucciones cambian títulos y miniaturas.
 >
 > **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 aprobado el 2026-12-09).**
 >
@@ -1207,10 +1213,10 @@ Plan aprobado el 2026-09-23. Terminada.
   1. **Campo «tu aporte»** en el escritorio de aprobación del guion: una nota del operador (opinión, dato extra, ángulo) que entra al guion como punto de vista propio.
   2. **Distintas «formas de contar»** (cronología, misterio, comparación, «qué pasó después») elegidas por video, con ritmo y tipos de gráfico distintos, para que ningún video sea una copia de otro. Es parte de la oficina de Guion (`SCRIPT_RULES`).
   3. **Voz propia:** apertura o cierre grabados por el operador, o videos enteros narrados por él (con Whisper ya probado en V0-12, `tts/whisper_words.py`).
-  4. **Control de parecido** entre videos (avisar si dos salen demasiado iguales).
-  5. **Ritmo moderado al principio:** 3 o 4 videos por semana de calidad, subiendo de a poco; no 20 por mes desde el día uno.
-  6. **Identidad de canal** (nombre, descripción con quién lo hace, listas por tema, banner y trailer) y títulos, descripciones y miniaturas distintos entre videos.
-  7. Revisar antes de monetizar: licencias CC BY-SA de Commons (V0-7), impuestos y retención al cobrar desde Argentina (consultar a un contador), y la casilla de contenido sintético (la descripción ya aclara la voz de IA). Al subir: marcar «No, no es contenido para niños».
+  4. **Control de parecido** entre videos (avisar si dos salen demasiado iguales). **Programado el 2026-12-10 (ADR 0038).**
+  5. **Ritmo moderado al principio:** 3 o 4 videos por semana de calidad, subiendo de a poco; no 20 por mes desde el día uno. *(Sin aviso en el panel, por decisión del operador el 2026-12-10; queda en el checklist.)*
+  6. **Identidad de canal** (nombre, descripción con quién lo hace, listas por tema, banner y trailer) y títulos, descripciones y miniaturas distintos entre videos. *(Títulos, descripciones y miniaturas: en el control de parecido y en las instrucciones de Publicación, ADR 0038. La identidad del canal se hace a mano en YouTube: checklist §3.)*
+  7. Revisar antes de monetizar: licencias CC BY-SA de Commons (V0-7), impuestos y retención al cobrar desde Argentina (consultar a un contador), y la casilla de contenido sintético (la descripción ya aclara la voz de IA). Al subir: marcar «No, no es contenido para niños». *(Todo junto en `docs/YOUTUBE-MONETIZACION.md`, 2026-12-10.)*
 
 **Pendiente de la Fase 2 (criterio de terminado):**
 - Nunca se publicó un post real de punta a punta: armar un carrusel → Guardar y renderizar → Aprobar → Descargar ZIP → publicar a mano en TikTok → Marcar como publicado. El operador lo pospuso el 2026-09-24 ("alta paja hacerlo a mano"); hacerlo con el primer post real y confirmar en la base que pasó por `approved → publishing → published`. Requiere `pnpm dev` con web **y** worker arriba.

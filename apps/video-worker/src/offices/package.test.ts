@@ -41,6 +41,22 @@ const renderer = () => ({
 });
 
 describe("package office", () => {
+  it("tells the AI the channel's latest titles and thumbnails, only the first time (ADR 0038)", async () => {
+    const bad = publication();
+    bad.thumbnail.image = "i99";
+    const { ctx, asked } = makeCtx({
+      docs: docs(),
+      answers: [answer(bad), answer(publication())],
+      files: small(),
+      recentVideos: [
+        { id: "o", title: "El misterio de Anticitera", thumbnail: "2000 AÑOS", images: [] },
+      ],
+    });
+    await createPackageOffice({ renderer: renderer() })(ctx);
+    expect(asked[0]?.prompt).toContain("«El misterio de Anticitera» · miniatura: «2000 AÑOS»");
+    expect(asked[1]?.prompt).not.toContain("Anticitera");
+  });
+
   it("leaves both descriptions, the credits and both thumbnails", async () => {
     const r = renderer();
     const { ctx, files, asked } = makeCtx({

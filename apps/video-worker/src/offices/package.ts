@@ -12,6 +12,7 @@ import {
   PUBLICATION_RULES,
   type Publication,
   publicationSchema,
+  recentPackagesOrder,
   sceneStarts,
   scriptChapters,
   scriptSchema,
@@ -74,12 +75,14 @@ export const createPackageOffice =
     let previous: unknown;
     let publication: Publication | undefined;
     let runId: string | undefined;
+    // The channel's latest titles, thumbnails and hooks (ADR 0038), so this one is not the same.
+    const channelOrder = recentPackagesOrder(await ctx.recentVideos());
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !publication; attempt++) {
       const answer = await ctx.ai.run(ctx.video, {
         task: "video.package",
         prompt:
           attempt === 1
-            ? `Preparás la publicación con \`guion.json\`, \`dossier.json\` y las imágenes. Devolvé el objeto que pide el schema.${long ? " Es un video largo (5 a 8 minutos), solo horizontal: los capítulos los pone el código con los del guion, y la miniatura es solo horizontal." : ""}`
+            ? `Preparás la publicación con \`guion.json\`, \`dossier.json\` y las imágenes. Devolvé el objeto que pide el schema.${long ? " Es un video largo (5 a 8 minutos), solo horizontal: los capítulos los pone el código con los del guion, y la miniatura es solo horizontal." : ""}${channelOrder}`
             : `Lo anterior (\`anterior.json\`) tiene errores; devolvé todo corregido:\n${problems.map((p) => `- ${p}`).join("\n")}`,
         files: {
           "CLAUDE.md": PUBLICATION_RULES,

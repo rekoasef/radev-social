@@ -1,5 +1,6 @@
 import type { ProgressPatch, VideoDocumentKind, VideoForm } from "@radev/core";
 import type { Video } from "@radev/db";
+import type { VideoFingerprint } from "@radev/video";
 import { vi } from "vitest";
 import type { AiAnswer, AiRequest } from "../ai";
 import { createLogger } from "../logger";
@@ -40,6 +41,7 @@ export function makeCtx(opts: {
   files?: Record<string, Uint8Array>;
   voice?: { externalId: string; name: string; speed: number | null } | null;
   recentForms?: VideoForm[];
+  recentVideos?: VideoFingerprint[];
 }) {
   const asked: Asked[] = [];
   const rejected: { runId: string; problems: string[] }[] = [];
@@ -49,6 +51,7 @@ export function makeCtx(opts: {
   const ctx: OfficeContext = {
     video: opts.video ?? video(),
     recentForms: async () => opts.recentForms ?? [],
+    recentVideos: async () => opts.recentVideos ?? [],
     mediaDir: "/media/videos/v1",
     log: createLogger({}, "error"),
     ai: {

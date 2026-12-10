@@ -18,6 +18,7 @@ import {
   LONG_SCRIPT_RULES,
   type Outline,
   PROMPT_VERSION,
+  recentScriptsOrder,
   SCRIPT_RULES,
   type Script,
   sourcesSchema,
@@ -73,6 +74,8 @@ export const script: Office = async (ctx) => {
       ? " El operador sacó su aporte: ninguna escena lleva `aporte`."
       : "";
   const orders = `${formOrder}${opinionOrder}`;
+  // The channel's latest videos (ADR 0038): only in the first request, the fixes do not need it.
+  const channelOrder = recentScriptsOrder(await ctx.recentVideos());
 
   let previous: Draft | Script | undefined = rejection ? (rejected ?? undefined) : undefined;
   let problems: string[] = [];
@@ -86,7 +89,7 @@ export const script: Office = async (ctx) => {
             rejection
               ? ` El operador rechazó el guion anterior (\`anterior.json\`) y pidió esto: «${rejection}». Reescribilo resolviendo eso y manteniendo lo que estaba bien.`
               : ""
-          }`
+          }${channelOrder}`
         : `El guion anterior (\`anterior.json\`) tiene estos errores. Devolvé el guion COMPLETO corregido, cambiando lo mínimo. ${orders}\n${problems.map((p) => `- ${p}`).join("\n")}`,
       files: {
         "CLAUDE.md": SCRIPT_RULES,

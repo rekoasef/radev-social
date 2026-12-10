@@ -23,7 +23,7 @@ import {
   WORKING_STAGES,
   type WorkingStage,
 } from "@radev/core";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   type GenerationRun,
   generationRuns,
@@ -488,6 +488,85 @@ export async function recentScriptForms(
     .orderBy(desc(videos.createdAt))
     .limit(options.limit ?? 2);
   return rows.map((r) => r.form);
+}
+
+/** A video of the channel with what the similarity check compares (ADR 0038). */
+export type ChannelVideoDocs = {
+  id: string;
+  title: string | null;
+  topic: string;
+  /** The latest `script`, or the `draft` before the images exist. */
+  script: unknown;
+  /** The `publication` of the latest `package`; null before the Publication office. */
+  publication: unknown;
+  /** Image id → Commons page, from the latest `images` (recreations left out). */
+  imagePages: Record<string, string> | null;
+};
+
+const latestDoc = (kind: VideoDocumentKind) => sql`(
+  select ${videoDocuments.data} from ${videoDocuments}
+  where ${videoDocuments.videoId} = ${videos}.id and ${videoDocuments.kind} = ${kind}
+  order by ${videoDocuments.version} desc limit 1
+)`;
+
+/** What `ChannelVideoDocs` is made of. Only the fields compared travel: not the whole images. */
+const channelDocColumns = {
+  id: videos.id,
+  title: videos.title,
+  topic: videos.topic,
+  script: sql<unknown>`coalesce(${latestDoc("script")}, ${latestDoc("draft")})`,
+  publication: sql<unknown>`${latestDoc("package")} -> 'publication'`,
+  imagePages: sql<Record<string, string> | null>`(
+    select jsonb_object_agg(c ->> 'id', c ->> 'page')
+    from jsonb_array_elements(${latestDoc("images")} -> 'candidates') as c
+    where not (c ? 'recreation') and coalesce(c ->> 'page', '') <> ''
+  )`,
+};
+
+/** One video with what the similarity check compares (ADR 0038). */
+export async function getChannelVideoDocs(
+  db: Executor,
+  videoId: string,
+): Promise<ChannelVideoDocs | null> {
+  const [row] = await db
+    .select(channelDocColumns)
+    .from(videos)
+    .where(eq(videos.id, videoId))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * The latest videos of a channel (same brand, or none for both), most recent first, for the
+ * similarity check (ADR 0038). Discarded videos do not count; neither do those without a script.
+ * `createdBefore`: only the ones made before a video (what it could have repeated).
+ */
+export async function listChannelVideoDocs(
+  db: Executor,
+  options: {
+    brandId: string | null;
+    excludeVideoId?: string;
+    createdBefore?: Date;
+    limit?: number;
+  },
+): Promise<ChannelVideoDocs[]> {
+  return db
+    .select(channelDocColumns)
+    .from(videos)
+    .where(
+      and(
+        options.excludeVideoId ? ne(videos.id, options.excludeVideoId) : undefined,
+        options.createdBefore ? lt(videos.createdAt, options.createdBefore) : undefined,
+        ne(videos.stage, "archived"),
+        sql`${videos.brandId} is not distinct from ${options.brandId}::uuid`,
+        sql`exists (
+          select 1 from ${videoDocuments}
+          where ${videoDocuments.videoId} = ${videos}.id and ${videoDocuments.kind} in ('script', 'draft')
+        )`,
+      ),
+    )
+    .orderBy(desc(videos.createdAt))
+    .limit(options.limit ?? 10);
 }
 
 // ───────────── the video desk ─────────────
