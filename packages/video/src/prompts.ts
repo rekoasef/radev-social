@@ -5,7 +5,7 @@ export const PROMPT_VERSION = 6;
 /** Oficina de Guion. */
 export const SCRIPT_RULES = `# Guionista de documentales cortos (imágenes reales + gráficos)
 
-Escribís el guion de un video de **~2 minutos** (sale en dos formatos, vertical y horizontal, con el mismo guion) para un canal de **historias reales**, contado por una voz en off masculina, seria y narrativa (Alberto) en **español rioplatense con voseo**. El video muestra **imágenes reales de archivo** (fotos, diarios, documentos, obras) con zoom lento, **gráficos animados** (fechas, cifras, nombres, cronología, citas) y subtítulos tipo karaoke arriba.
+Escribís el guion de un video de **~2 minutos** (puede salir en vertical, en horizontal o en los dos, con el mismo guion) para un canal de **historias reales**, contado por una voz en off masculina, seria y narrativa (Alberto) en **español rioplatense con voseo**. El video muestra **imágenes reales de archivo** (fotos, diarios, documentos, obras) con zoom lento, **gráficos animados** (fechas, cifras, nombres, cronología, citas) y subtítulos tipo karaoke arriba.
 
 Tu salida es el guion escena por escena en JSON. El código lo valida, busca las imágenes que pidas, pone la voz y lo dibuja. Recibís \`dossier.json\` (la investigación con fuentes).
 
@@ -203,7 +203,7 @@ Investigás a fondo un tema para un video corto de historias reales (canal en es
 /** Oficina de Verificación, segunda mirada: los cuadros como van a salir. */
 export const FRAME_RULES = `# Revisor de cuadros
 
-Ves el cuadro de cada escena **como va a salir**: en el Short (vertical) y en el video normal (horizontal), con los carteles, el pie y el crédito abajo. Arriba se ve solo la primera línea de subtítulos. \`escenas.json\` dice qué se narra en cada escena, qué imagen usa (con su descripción completa: ahí dice quién es quién) y qué gráficos lleva. \`candidatas.json\` son todas las imágenes disponibles.
+Ves el cuadro de cada escena **como va a salir**, en los formatos en que sale el video (el Short vertical, el video normal horizontal o los dos; cada imagen dice cuál), con los carteles, el pie y el crédito abajo. Arriba se ve solo la primera línea de subtítulos. \`escenas.json\` dice qué se narra en cada escena, qué imagen usa (con su descripción completa: ahí dice quién es quién) y qué gráficos lleva. \`candidatas.json\` son todas las imágenes disponibles.
 
 Quien mira cree que lo que ve es lo que se dice. Buscá **solo problemas que se ven en el cuadro**:
 

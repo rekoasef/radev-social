@@ -43,11 +43,27 @@ export const REVIEW_STAGES = [
 /** The first stage of a new video. */
 export const INITIAL_STAGE = "researching" as const satisfies VideoStage;
 
-/** The two formats every video is rendered in (ADR 0029). */
+/** The two formats a video can be rendered in (ADR 0029). */
 export const VIDEO_FORMATS = ["9x16", "16x9"] as const;
 export type VideoFormat = (typeof VIDEO_FORMATS)[number];
 
-/** A short (~2 minutes, both formats) or a long video (5 to 8 minutes in chapters, ADR 0034). */
+/**
+ * What the operator picks in «Nuevo video» (ADR 0039): only the Short, only 16:9 or both. Only the
+ * picked ones are framed, rendered and packaged. Picked once, when the video is created.
+ */
+export const VIDEO_FORMAT_CHOICES = ["9x16", "16x9", "both"] as const;
+export type VideoFormatChoice = (typeof VIDEO_FORMAT_CHOICES)[number];
+
+/** What «Nuevo video» offers first: the Short is what the operator uploads (ADR 0039). */
+export const DEFAULT_FORMAT_CHOICE = "9x16" as const satisfies VideoFormatChoice;
+
+export const FORMAT_CHOICE_LABELS = {
+  "9x16": "Solo Short",
+  "16x9": "Solo 16:9",
+  both: "Los dos",
+} as const satisfies Record<VideoFormatChoice, string>;
+
+/** A short (~2 minutes) or a long video (5 to 8 minutes in chapters, ADR 0034). */
 export const VIDEO_LENGTHS = ["short", "long"] as const;
 export type VideoLength = (typeof VIDEO_LENGTHS)[number];
 
@@ -56,9 +72,16 @@ export const LENGTH_LABELS = { short: "Corto", long: "Largo" } as const satisfie
   string
 >;
 
-/** The formats a video is rendered in: a long video is only horizontal (ADR 0034). */
-export function formatsFor(length: VideoLength): readonly VideoFormat[] {
-  return length === "long" ? ["16x9"] : VIDEO_FORMATS;
+/**
+ * The formats a video is rendered in: the ones the operator picked (ADR 0039); a long video is
+ * only horizontal, whatever was picked (ADR 0034).
+ */
+export function formatsFor(video: {
+  length: VideoLength;
+  formats: VideoFormatChoice;
+}): readonly VideoFormat[] {
+  if (video.length === "long") return ["16x9"];
+  return video.formats === "both" ? VIDEO_FORMATS : [video.formats];
 }
 
 /** What each format is for, in the panel and in the downloaded folder (`short/`, `normal/`). */

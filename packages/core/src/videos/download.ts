@@ -2,6 +2,7 @@ import {
   formatsFor,
   VIDEO_FORMAT_FOLDERS,
   type VideoFormat,
+  type VideoFormatChoice,
   type VideoLength,
   type VideoStage,
 } from "./constants";
@@ -29,14 +30,14 @@ export function packageSlug(title: string): string {
 }
 
 /**
- * The files of the ZIP, as `[path inside the zip, role]`. The paths are the same in every video; a
- * long one has only `normal/` (ADR 0034).
+ * The files of the ZIP, as `[path inside the zip, role]`. The paths are the same in every video:
+ * `short/` and `normal/`, only the formats it was rendered in (ADR 0034, ADR 0039).
  */
 export function packageFiles(
   slug: string,
-  length: VideoLength = "short",
+  video: { length: VideoLength; formats: VideoFormatChoice },
 ): { path: string; format: VideoFormat; file: "video" | "thumbnail" | "description" }[] {
-  return formatsFor(length).flatMap((format) => {
+  return formatsFor(video).flatMap((format) => {
     const folder = `${slug}/${VIDEO_FORMAT_FOLDERS[format]}`;
     return [
       { path: `${folder}/video.mp4`, format, file: "video" as const },

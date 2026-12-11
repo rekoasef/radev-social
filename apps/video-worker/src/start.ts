@@ -22,6 +22,7 @@ import {
   type EditRenderJob,
   type EditVoiceJob,
   editJobKey,
+  formatsFor,
   madeVideoTopics,
   OFFICE_JOB,
   VIDEO_JOBS,
@@ -354,6 +355,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       },
       script.data,
       images.data.candidates,
+      formatsFor(video),
     );
     log.info("frames drawn", { videoId, drawn });
   });

@@ -1,4 +1,11 @@
-import { VIDEO_FORMS, VIDEO_IDEA_FOCUS_MAX, VIDEO_IDEA_MODES, VIDEO_LENGTHS } from "@radev/core";
+import {
+  DEFAULT_FORMAT_CHOICE,
+  VIDEO_FORMAT_CHOICES,
+  VIDEO_FORMS,
+  VIDEO_IDEA_FOCUS_MAX,
+  VIDEO_IDEA_MODES,
+  VIDEO_LENGTHS,
+} from "@radev/core";
 import { z } from "zod";
 
 // What "Nuevo video" accepts.
@@ -26,6 +33,8 @@ export const newVideoSchema = z.object({
   form: z.union([z.literal(""), z.enum(VIDEO_FORMS, "Esa forma de contar no existe.")]),
   /** Short or long (ADR 0034). A long video has no form of telling. */
   length: z.enum(VIDEO_LENGTHS, "Elegí corto o largo.").default("short"),
+  /** Only the Short, only 16:9 or both (ADR 0039). A long video is only 16:9 anyway. */
+  formats: z.enum(VIDEO_FORMAT_CHOICES, "Elegí un formato.").default(DEFAULT_FORMAT_CHOICE),
 });
 
 /** "Proponer ideas" and "Investigar temas". */

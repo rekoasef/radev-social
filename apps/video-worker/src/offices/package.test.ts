@@ -5,7 +5,7 @@ import dossierFixture from "../../../../packages/video/test/fixtures/mona-dossie
 import publicationFixture from "../../../../packages/video/test/fixtures/mona-publication.json";
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
 import manifest from "../../../../packages/video/test/fixtures/mona-voice-manifest.json";
-import { answer, failure, makeCtx } from "./harness";
+import { answer, failure, makeCtx, video } from "./harness";
 import { createPackageOffice } from "./package";
 
 const publication = (): Publication => structuredClone(publicationFixture);
@@ -91,6 +91,53 @@ describe("package office", () => {
     ]);
     expect(asked[0]).toMatchObject({ task: "video.package", effort: "low" });
     expect(doc.thumbnails["16x9"]).toBe("package/miniatura-16x9.png");
+  });
+
+  it("only a Short: no chapters, the Short's description and thumbnail (ADR 0039)", async () => {
+    const r = renderer();
+    const { ctx, files, asked } = makeCtx({
+      video: video({ formats: "9x16" }),
+      docs: docs(),
+      answers: [answer(publication())],
+      files: small(),
+    });
+    const out = await createPackageOffice({ renderer: r })(ctx);
+    if (out.kind !== "done") throw new Error("debía terminar");
+    const doc = out.documents[0]?.data as {
+      publication: Publication;
+      descriptionNormal?: string;
+      descriptionShort?: string;
+      thumbnails: Record<string, string>;
+    };
+    expect(asked[0]?.prompt).toContain("Es solo un Short");
+    expect(doc.publication.chapters).toEqual([]);
+    expect(doc.descriptionNormal).toBeUndefined();
+    expect(doc.descriptionShort?.trimEnd().endsWith("#Shorts")).toBe(true);
+    expect(doc.thumbnails).toEqual({ "9x16": "package/miniatura-9x16.png" });
+    expect(files.has("package/descripcion.txt")).toBe(false);
+    const jobs = r.renderStills.mock.calls[0]?.[0] as { outFile: string }[];
+    expect(jobs.map((j) => j.outFile)).toEqual(["/media/videos/v1/package/miniatura-9x16.png"]);
+  });
+
+  it("only 16:9: chapters, the normal description and thumbnail, no Short (ADR 0039)", async () => {
+    const r = renderer();
+    const { ctx, files } = makeCtx({
+      video: video({ formats: "16x9" }),
+      docs: docs(),
+      answers: [answer(publication())],
+      files: small(),
+    });
+    const out = await createPackageOffice({ renderer: r })(ctx);
+    if (out.kind !== "done") throw new Error("debía terminar");
+    const doc = out.documents[0]?.data as {
+      descriptionNormal?: string;
+      descriptionShort?: string;
+      thumbnails: Record<string, string>;
+    };
+    expect(doc.descriptionNormal).toContain("Capítulos");
+    expect(doc.descriptionShort).toBeUndefined();
+    expect(doc.thumbnails).toEqual({ "16x9": "package/miniatura-16x9.png" });
+    expect(files.has("package/descripcion-short.txt")).toBe(false);
   });
 
   it("asks again when the thumbnail uses an image the video does not show", async () => {

@@ -1,4 +1,5 @@
 import type { TaskImage } from "@radev/ai";
+import { formatsFor } from "@radev/core";
 import {
   applyFixes,
   chapterDossier,
@@ -9,7 +10,6 @@ import {
   dropNameCards,
   type Fix,
   FRAME_RULES,
-  frameFormatsFor,
   type ImageCandidate,
   imagesDocSchema,
   PROMPT_VERSION,
@@ -253,7 +253,7 @@ export async function lookAtFrames(
     exists: async (path: string) => (await ctx.files.read(path)) !== undefined,
     mediaDir: ctx.mediaDir,
   };
-  const formats = frameFormatsFor(script);
+  const formats = formatsFor(ctx.video);
   const from = opts.range?.from ?? 0;
   const part: Script = opts.range
     ? { ...script, chapters: undefined, scenes: script.scenes.slice(from, opts.range.to) }
@@ -313,7 +313,9 @@ export async function lookAtFrames(
       prompt:
         formats.length > 1
           ? "Mirá el cuadro de cada escena, en los dos formatos, con `escenas.json` y `candidatas.json`, y devolvé las correcciones."
-          : "Mirá el cuadro de cada escena con `escenas.json` y `candidatas.json`, y devolvé las correcciones. Este video sale solo en horizontal: no hay Short, así que `whole` no cambia nada.",
+          : formats[0] === "16x9"
+            ? "Mirá el cuadro de cada escena con `escenas.json` y `candidatas.json`, y devolvé las correcciones. Este video sale solo en horizontal: no hay Short, así que `whole` no cambia nada."
+            : "Mirá el cuadro de cada escena con `escenas.json` y `candidatas.json`, y devolvé las correcciones. Este video sale solo como Short (vertical).",
       files: {
         "CLAUDE.md": FRAME_RULES,
         "escenas.json": JSON.stringify(view),

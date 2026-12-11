@@ -8,9 +8,14 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-10)
+> ### ▶ Retomar acá (última sesión: 2026-12-11)
 >
-> **▶ Para mañana (2026-12-11), pedido del operador: elegir el formato del video.** Casi no usa el 16:9: sube solo el Short. Hoy un video corto sale siempre en los dos formatos (render, miniaturas y descripciones de los dos; en el servidor el render de los dos tardó 17 min). Idea a conversar: elegirlo en «Nuevo video» (solo Short, solo 16:9 o los dos) y que Render y Publicación hagan solo lo elegido. Los largos siguen siendo solo 16:9 (ADR 0034). Antes de codear: plan corto y, si cambia lo decidido en ADR 0029 (los dos formatos del mismo guion), un ADR.
+> **▶ Elegir el formato del video (ADR 0039; rama `feat/video-format`, sale de `main`; programado el 2026-12-11).** Pedido: casi no se usa el 16:9 y un corto salía siempre en los dos formatos (en el servidor, 17 min de render). **Aprobado por el operador:** en «Nuevo video», *Solo Short* (marcado por defecto), *Solo 16:9* o *Los dos*; se elige al crear y no cambia. Los largos siguen solo en 16:9.
+> - Hecho: `videos.formats` (migración `0044`, solo agrega; los viejos quedan en `both`); `formatsFor(video)` en `packages/core` decide todo (reemplaza a `frameFormatsFor(script)`): cuadros y lo que mira la IA en la Verificación, el escritorio del guion, Render, Publicación (solo Short: sin capítulos ni descripción normal; la IA no los propone), escritorio del video, descarga y `--format` en la terminal. El paquete guarda de 0 a 8 capítulos (`packagePublicationSchema`).
+> - **Arreglado de paso:** la web validaba el paquete pidiendo 4 a 8 capítulos, así que **un largo de 3 capítulos no mostraba el escritorio del video**. También decía siempre «Short 9:16 y normal 16:9».
+> - Verificado: tipos, 1.680 tests (nuevos: `formatsFor`, paquete, cuadros, Render y Publicación con un solo formato, el escritorio del guion y el formulario) y build de la web. El lint marca errores viejos en `spikes/video-v0` y `settings/page.tsx`, que no se tocaron.
+> - **Migración `0044` aplicada en la base local (fábrica) el 2026-12-11** (los 8 videos que había quedaron en `both`). En la PC de casa: `pnpm db:migrate`. El operador decidió no gastar voz en un video de prueba por ahora.
+> - **Falta:** mirar el selector con login y, con el próximo video real, ver cuánto baja el render; después, deploy.
 >
 > **▶ Para hablar mañana (2026-12-11), idea del operador: que la edición de los videos también rote.** Que no salgan todos con la misma dinámica, los mismos títulos y la misma edición. Hoy rota la *estructura* del guion (formas de contar, ADR 0030) y se controla el texto (ADR 0038), pero **lo visual es igual en todos**: la misma composición de Remotion (zoom lento sobre la foto, transiciones, estilo de subtítulos, carteles de fecha, cifra y nombre, música). Para conversar: qué rota (ritmo de los cortes, transiciones, estilo de subtítulos y carteles, color, música), cómo se elige (con la forma de contar, al azar con rotación o a mano en «Nuevo video») y qué queda fijo como identidad del canal (logo, tipografía, cierre: lo repetido de la marca está bien). Se podría aprovechar lo del editor (filtros, transiciones y audio de E5, ADR 0037). Sin decidir nada todavía.
 >

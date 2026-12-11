@@ -7,13 +7,9 @@ import type { Graphic, Script, ScriptScene, View } from "./script";
 
 /** Sube si cambia cómo se dibuja un cuadro: los viejos dejan de servir. */
 export const FRAME_VERSION = 1;
+/** Only the video's own formats are drawn: `formatsFor` in `@radev/core` (ADR 0034, ADR 0039). */
 export const FRAME_FORMATS = ["9x16", "16x9"] as const;
 export type FrameFormat = (typeof FRAME_FORMATS)[number];
-
-/** The formats a script comes out in: a long one (with chapters) only horizontal (ADR 0034). */
-export function frameFormatsFor(script: Pick<Script, "chapters">): readonly FrameFormat[] {
-  return script.chapters ? ["16x9"] : FRAME_FORMATS;
-}
 
 export type FrameProps = {
   format: FrameFormat;

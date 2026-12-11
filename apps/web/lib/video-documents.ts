@@ -1,7 +1,8 @@
 import "server-only";
-import { canReuseVoice } from "@radev/core";
+import { canReuseVoice, formatsFor, VIDEO_FORMAT_FOLDERS, type VideoFormat } from "@radev/core";
 import {
   getCurrentVideoDocument,
+  getVideo,
   listVideoDocumentVersions,
   statMediaFile,
   type VideoDocument,
@@ -35,31 +36,37 @@ const reviewDocSchema = z.object({
     .optional(),
 });
 
-/** The frames of the script as it is now: a URL per scene and format, or null if not drawn yet. */
+export type SceneFrames = { short?: string | null; normal?: string | null };
+
+/**
+ * The frames of the script as it is now: a URL per scene and format, or null if not drawn yet. Only
+ * the video's formats have a key (ADR 0034, ADR 0039).
+ */
 async function loadFrames(
   videoId: string,
   script: z.infer<typeof scriptSchema>,
   candidates: z.infer<typeof imagesDocSchema>["candidates"],
+  formats: readonly VideoFormat[],
 ) {
   const url = async (path: string) =>
     (await statMediaFile(`videos/${videoId}/${path}`)) ? `/media/videos/${videoId}/${path}` : null;
-  const frames = new Map<number, { short: string | null; normal: string | null }>();
+  const frames = new Map<number, SceneFrames>();
   await Promise.all(
     sceneFrames(script, candidates).map(async ({ scene, key }) => {
-      // A long video comes out only in 16:9 (ADR 0034).
-      const [short, normal] = await Promise.all([
-        script.chapters ? null : url(framePath(key, "9x16")),
-        url(framePath(key, "16x9")),
-      ]);
-      frames.set(scene, { short, normal });
+      const urls = await Promise.all(formats.map((f) => url(framePath(key, f))));
+      frames.set(
+        scene,
+        Object.fromEntries(formats.map((f, i) => [VIDEO_FORMAT_FOLDERS[f], urls[i] ?? null])),
+      );
     }),
   );
   return frames;
 }
 
 export async function loadScriptDocuments(videoId: string) {
-  const [scriptDoc, imagesDoc, dossierDoc, sourcesDoc, reviewDoc, versions, voiceDoc] =
+  const [video, scriptDoc, imagesDoc, dossierDoc, sourcesDoc, reviewDoc, versions, voiceDoc] =
     await Promise.all([
+      getVideo(db, videoId),
       getCurrentVideoDocument(db, videoId, "script"),
       getCurrentVideoDocument(db, videoId, "images"),
       getCurrentVideoDocument(db, videoId, "dossier"),
@@ -71,7 +78,7 @@ export async function loadScriptDocuments(videoId: string) {
   const script = scriptSchema.safeParse(scriptDoc?.data);
   const images = imagesDocSchema.safeParse(imagesDoc?.data);
   const dossier = dossierSchema.safeParse(dossierDoc?.data);
-  if (!scriptDoc || !script.success || !images.success || !dossier.success) return null;
+  if (!video || !scriptDoc || !script.success || !images.success || !dossier.success) return null;
   const sources = sourcesSchema.safeParse(sourcesDoc?.data);
   const review = reviewDocSchema.safeParse(reviewDoc?.data);
   // The same test the Voice office makes: with the take's own voice, model and speed.
@@ -84,9 +91,11 @@ export async function loadScriptDocuments(videoId: string) {
       model: voice.data.model,
       speed: voice.data.speed,
     });
-  const frames = await loadFrames(videoId, script.data, images.data.candidates);
+  const formats = formatsFor(video);
+  const frames = await loadFrames(videoId, script.data, images.data.candidates, formats);
   return {
     frames,
+    formats,
     voiceReused,
     version: scriptDoc.version,
     script: script.data,

@@ -18,6 +18,7 @@ export const video = (over: Partial<Video> = {}): Video => ({
   voiceId: null,
   form: null,
   length: "short",
+  formats: "both",
   contribution: null,
   stage: "researching",
   progress: null,

@@ -38,6 +38,7 @@ import {
   USAGE_KINDS,
   VERSION_ORIGINS,
   VIDEO_DOCUMENT_KINDS,
+  VIDEO_FORMAT_CHOICES,
   VIDEO_FORMS,
   VIDEO_IDEA_MODES,
   VIDEO_LENGTHS,
@@ -828,6 +829,11 @@ export const videos = pgTable(
     form: text("form", { enum: VIDEO_FORMS }),
     /** Short (~2 min, both formats) or long (chapters, only 16:9; ADR 0034). Never changes. */
     length: text("length", { enum: VIDEO_LENGTHS }).notNull().default("short"),
+    /**
+     * The formats the operator picked (ADR 0039): only the Short, only 16:9 or both. Never changes.
+     * The videos made before the choice existed came out in both. A long one is only 16:9 anyway.
+     */
+    formats: text("formats", { enum: VIDEO_FORMAT_CHOICES }).notNull().default("both"),
     /** The operator's opinion for the video («tu aporte», ADR 0031); null: none. */
     contribution: text("contribution"),
     stage: text("stage", { enum: VIDEO_STAGES }).notNull(),
@@ -850,6 +856,7 @@ export const videos = pgTable(
     check("videos_stage_valid", sql`${t.stage} in (${inList(VIDEO_STAGES)})`),
     check("videos_form_valid", sql`${t.form} in (${inList(VIDEO_FORMS)})`),
     check("videos_length_valid", sql`${t.length} in (${inList(VIDEO_LENGTHS)})`),
+    check("videos_formats_valid", sql`${t.formats} in (${inList(VIDEO_FORMAT_CHOICES)})`),
     check("videos_pause_reason_valid", sql`${t.pauseReason} in (${inList(PAUSE_REASONS)})`),
     check("videos_pause_consistent", sql`(${t.pausedAt} is null) = (${t.pauseReason} is null)`),
   ],

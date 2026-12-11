@@ -184,6 +184,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [x] Recreaciones con IA para una escena (ADR 0036, plan aprobado el 2026-12-03; programado el 2026-12-04, probado con login por el operador el 2026-12-09): prompt para ChatGPT armado en código, subir la imagen y ponerla en la escena, crédito «Recreación con IA», nunca la cara de una persona real
 - [ ] Control de parecido entre videos del canal (ADR 0038, 2026-12-10): aviso en los dos escritorios y los últimos videos en las instrucciones de Guion y Publicación; checklist en `docs/YOUTUBE-MONETIZACION.md`. Programado y probado contra los 8 videos de la base local; falta mirarlo con login
 - [ ] Temas ya hechos en «Nuevo video» (2026-12-08): no mostrar ni volver a proponer ideas con video; lista a mano para lo hecho por fuera. Programado, falta probarlo con login
+- [ ] Elegir el formato del video (ADR 0039, 2026-12-11): solo Short (por defecto), solo 16:9 o los dos; solo se hace lo elegido (migración `0044`). Programado y migrado en local; falta mirarlo con login y medir el render con el próximo video real
 
 ## Video — edición con material propio (ADR 0037, aprobado el 2026-12-09)
 

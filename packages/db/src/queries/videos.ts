@@ -17,6 +17,7 @@ import {
   type VideoEvent,
   type VideoFailure,
   type VideoForm,
+  type VideoFormatChoice,
   type VideoLength,
   type VideoProgress,
   type VideoStage,
@@ -79,6 +80,8 @@ export type CreateVideoInput = {
   form?: VideoForm | null;
   /** Short by default (ADR 0034). */
   length?: VideoLength;
+  /** Both by default; «Nuevo video» offers only the Short first (ADR 0039). */
+  formats?: VideoFormatChoice;
 };
 
 /** A new video starts at the first office (Research). The job is queued by the caller. */
@@ -92,6 +95,7 @@ export async function createVideo(db: Executor, input: CreateVideoInput): Promis
       voiceId: input.voiceId ?? null,
       form: input.form ?? null,
       length: input.length ?? "short",
+      formats: input.formats ?? "both",
       stage: INITIAL_STAGE,
     })
     .returning();

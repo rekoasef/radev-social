@@ -31,7 +31,11 @@ export function VideoDesk({
     <>
       <p className="timecode flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-ink-dim">
         <span>{delivery.seconds.toFixed(1).replace(".", ",")} s</span>
-        <span>Short 9:16 y normal 16:9</span>
+        <span>
+          {delivery.formats
+            .map((f) => (f.format === "9x16" ? "Short 9:16" : "normal 16:9"))
+            .join(" y ")}
+        </span>
         <span>{delivery.scenes} escenas</span>
         <span>{number.format(delivery.characters)} caracteres de voz</span>
       </p>
@@ -65,8 +69,11 @@ export function VideoDesk({
             <div className="grid gap-4 md:grid-cols-2">
               {(
                 [
-                  ["Normal · con capítulos", delivery.descriptions.normal],
-                  // A long video has no Short (ADR 0034).
+                  // Only the video's formats: a long one has no Short (ADR 0034), and only a
+                  // Short has no normal one (ADR 0039).
+                  ...(delivery.descriptions.normal
+                    ? [["Normal · con capítulos", delivery.descriptions.normal] as const]
+                    : []),
                   ...(delivery.descriptions.short
                     ? [["Short · #Shorts", delivery.descriptions.short] as const]
                     : []),

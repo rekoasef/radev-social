@@ -4,6 +4,7 @@ import {
   packageFiles,
   packageSlug,
   packageSource,
+  type VideoFormatChoice,
   type VideoLength,
   type VideoStage,
 } from "@radev/core";
@@ -53,6 +54,7 @@ export type DownloadableVideo = {
   title: string | null;
   topic: string;
   length: VideoLength;
+  formats: VideoFormatChoice;
 };
 
 export async function videoPackageResponse(video: DownloadableVideo): Promise<Response> {
@@ -62,7 +64,7 @@ export async function videoPackageResponse(video: DownloadableVideo): Promise<Re
   const slug = packageSlug(video.title ?? video.topic);
   const folder = `videos/${video.id}`;
 
-  const entries: Entry[] = packageFiles(slug, video.length).map((f) => ({
+  const entries: Entry[] = packageFiles(slug, video).map((f) => ({
     name: f.path,
     path: `${folder}/${packageSource(f)}`,
   }));

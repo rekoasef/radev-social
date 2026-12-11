@@ -1,6 +1,6 @@
+import { formatsFor } from "@radev/core";
 import {
   checkRenderQuality,
-  frameFormatsFor,
   imagesDocSchema,
   type RenderDoc,
   scriptSchema,
@@ -15,9 +15,9 @@ import { type Office, OfficeFailure } from "../office";
 import type { RenderJob, VideoRenderer } from "../remotion";
 import { readDocument } from "./util";
 
-// Oficina 7, Render: Remotion renderiza el video ENTERO en los dos formatos (Short 9:16 y normal
-// 16:9; un largo, solo 16:9 con el cartel de cada capítulo, ADR 0034) con las imágenes, la voz y los gráficos del guion, y el control de calidad mira largo y
-// medidas de cada MP4. Las imágenes y el audio se leen directo de la carpeta del video.
+// Oficina 7, Render: Remotion renderiza el video ENTERO en los formatos elegidos (Short 9:16, normal
+// 16:9 o los dos, ADR 0039; un largo, solo 16:9 con el cartel de cada capítulo, ADR 0034) con las
+// imágenes, la voz y los gráficos del guion, y el control de calidad mira largo y medidas de cada MP4. Las imágenes y el audio se leen directo de la carpeta del video.
 
 export type RenderDeps = {
   renderer: VideoRenderer;
@@ -47,8 +47,8 @@ export const createRenderOffice =
         frames: scene.frames,
       });
     }
-    // A long video (ADR 0034): only 16:9, and each chapter's card on its first scene.
-    const formats = frameFormatsFor(script);
+    // Only the picked formats (ADR 0039); a long video, only 16:9 with each chapter's card (ADR 0034).
+    const formats = formatsFor(ctx.video);
     const starts = new Map(
       (script.chapters ?? []).map((c, n) => [c.start, { n: n + 1, title: c.title }]),
     );

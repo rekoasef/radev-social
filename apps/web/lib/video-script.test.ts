@@ -31,6 +31,7 @@ const view = scriptDesk({
     rejected: [],
   },
   beforeReview: before,
+  formats: ["9x16", "16x9"],
 });
 
 describe("scriptDesk", () => {
@@ -91,5 +92,32 @@ describe("helpers", () => {
     expect(sceneOfFact("El director renunció meses después", ["El Louvre amanece cerrado"])).toBe(
       null,
     );
+  });
+
+  it("counts a scene as pending only by the video's own formats (ADR 0039)", () => {
+    const base = {
+      videoId: "v1",
+      topic: "El robo de la Mona Lisa",
+      script,
+      images: imagesDocSchema.parse({ candidates }),
+      dossier: dossierSchema.parse(dossier),
+      sources: null,
+      review: {
+        applied: [],
+        rejected: [],
+        frames: { status: "done" as const, frames: script.scenes.length, applied: 0 },
+      },
+      beforeReview: null,
+    };
+    const onlyShort = new Map(script.scenes.map((_, i) => [i + 1, { short: "/f.jpg" }]));
+    const short = scriptDesk({ ...base, frames: onlyShort, formats: ["9x16"] });
+    expect(short.framesPending).toBe(0);
+    expect(short.notes.map((n) => n.text)).toContain(
+      `Cuadros mirados por la IA: ${script.scenes.length} escenas en vertical, 0 corregidas.`,
+    );
+    const both = new Map(
+      script.scenes.map((_, i) => [i + 1, { short: "/f.jpg", normal: i === 0 ? null : "/g.jpg" }]),
+    );
+    expect(scriptDesk({ ...base, frames: both, formats: ["9x16", "16x9"] }).framesPending).toBe(1);
   });
 });

@@ -6,6 +6,10 @@ import { isRecreation, RECREATION_CREDIT } from "./recreation";
 import type { Script } from "./script";
 import { clock } from "./text";
 
+const chapterSchema = z
+  .object({ scene: z.number().int().min(1), title: z.string().min(3).max(40) })
+  .strict();
+
 export const publicationSchema = z
   .object({
     title: z.string().min(10).max(70),
@@ -14,12 +18,7 @@ export const publicationSchema = z
       .array(z.string().regex(/^#[\p{L}\p{N}]{3,24}$/u))
       .min(3)
       .max(5),
-    chapters: z
-      .array(
-        z.object({ scene: z.number().int().min(1), title: z.string().min(3).max(40) }).strict(),
-      )
-      .min(4)
-      .max(8),
+    chapters: z.array(chapterSchema).min(4).max(8),
     thumbnail: z
       .object({
         image: z.string().regex(/^i\d{2,3}$/),
@@ -35,7 +34,18 @@ export const publicationSchema = z
   .strict();
 export type Publication = z.infer<typeof publicationSchema>;
 
-/** What the AI proposes for a long video: everything but the chapters, which are the script's. */
+/**
+ * The publication as the package keeps it: a long video's chapters are the script's (3 or 4, ADR
+ * 0034) and a video that is only a Short has none (ADR 0039).
+ */
+export const packagePublicationSchema = publicationSchema.extend({
+  chapters: z.array(chapterSchema).max(8),
+});
+
+/**
+ * What the AI proposes for a long video (the chapters are the script's) and for one that is only a
+ * Short (it has no chapters, ADR 0039): everything but the chapters.
+ */
 export const longPublicationSchema = publicationSchema.omit({ chapters: true });
 
 /** The chapters of a long video's description: the script's own, where each one starts (ADR 0034). */
@@ -82,8 +92,10 @@ export function checkPublication(m: Publication, script: Script, starts: number[
       `thumbnail.accent › "${m.thumbnail.accent}" tiene que estar escrito igual en las líneas`,
     );
   }
+  // Without the 16:9 video there are no chapters (ADR 0039): the Short has none.
   const sc = m.chapters.map((c) => c.scene);
-  if (sc[0] !== 1) errs.push("chapters › el primero tiene que ser la escena 1 (0:00)");
+  if (sc.length > 0 && sc[0] !== 1)
+    errs.push("chapters › el primero tiene que ser la escena 1 (0:00)");
   for (const [i, c] of sc.entries()) {
     if (c > script.scenes.length) errs.push(`chapters.${i} › escena ${c} inexistente`);
     const prev = sc[i - 1];

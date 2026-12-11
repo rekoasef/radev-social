@@ -14,6 +14,7 @@ describe("drawFrames", () => {
       { renderer: { renderStills }, exists: async () => false, mediaDir: "/m" },
       script,
       candidates,
+      ["9x16", "16x9"],
     );
     expect(result.frames).toHaveLength(script.scenes.length);
     expect(result.drawn).toBe(script.scenes.length * 2);
@@ -22,6 +23,18 @@ describe("drawFrames", () => {
     ];
     expect(jobs[0]).toMatchObject({ composition: "frame" });
     expect(jobs[0]?.outFile).toMatch(/^\/m\/frames\/[0-9a-f]{8}-9x16\.jpg$/);
+  });
+
+  it("draws only the video's formats (ADR 0039)", async () => {
+    const renderStills = vi.fn(async () => {});
+    const result = await drawFrames(
+      { renderer: { renderStills }, exists: async () => false, mediaDir: "/m" },
+      script,
+      candidates,
+      ["9x16"],
+    );
+    expect(result.drawn).toBe(script.scenes.length);
+    expect(result.frames[0]?.files).toEqual({ "9x16": expect.stringMatching(/-9x16\.jpg$/) });
   });
 
   it("draws only what changed, and nothing when nothing did", async () => {
@@ -38,9 +51,9 @@ describe("drawFrames", () => {
       exists: async (p: string) => have.has(p),
       mediaDir: "/m",
     };
-    expect((await drawFrames(deps, script, candidates)).drawn).toBe(2);
+    expect((await drawFrames(deps, script, candidates, ["9x16", "16x9"])).drawn).toBe(2);
     have.add(framePath(first.key, "9x16")).add(framePath(first.key, "16x9"));
-    expect((await drawFrames(deps, script, candidates)).drawn).toBe(0);
+    expect((await drawFrames(deps, script, candidates, ["9x16", "16x9"])).drawn).toBe(0);
     expect(renderStills).toHaveBeenCalledTimes(1);
   });
 });

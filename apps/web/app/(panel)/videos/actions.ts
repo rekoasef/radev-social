@@ -40,9 +40,10 @@ export async function createVideoAction(
     voiceId: form.get("voiceId") ?? "",
     form: form.get("form") ?? "",
     length: form.get("length") ?? undefined,
+    formats: form.get("formats") ?? undefined,
   });
   if (!input.success) return error(input.error.issues[0]?.message ?? "Revisá los datos.");
-  const { topic, brandId, voiceId, form: told, length } = input.data;
+  const { topic, brandId, voiceId, form: told, length, formats } = input.data;
   const voice = await getVoiceById(db, voiceId);
   if (!voice?.active) return error("Esa voz ya no está disponible.");
   if (brandId && !(await getBrandById(db, brandId))) return error("Esa marca no existe.");
@@ -54,6 +55,8 @@ export async function createVideoAction(
     // The chapters give a long video its structure: no form of telling (ADR 0034).
     form: length === "long" ? null : told || null,
     length,
+    // A long video is only 16:9 (ADR 0034), whatever the hidden choice says (ADR 0039).
+    formats: length === "long" ? "16x9" : formats,
   });
   // If the queue is down the video stays at Research and the worker's sweep picks it up.
   await queueVideoOffice(video.id, "researching").catch((cause) =>

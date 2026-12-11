@@ -43,7 +43,7 @@ describe("packageDocSchema", () => {
       thumbnails: { "9x16": "package/x.png", "16x9": "package/y.png" },
     };
     expect(packageDocSchema.safeParse(doc).success).toBe(true);
-    const { descriptionNormal: _d, ...bad } = doc;
+    const { descriptionNormal: _d, descriptionShort: _s, ...bad } = doc;
     expect(packageDocSchema.safeParse(bad).success).toBe(false);
   });
 
@@ -56,5 +56,18 @@ describe("packageDocSchema", () => {
     };
     expect(packageDocSchema.safeParse(long).success).toBe(true);
     expect(packageDocSchema.safeParse({ ...long, thumbnails: {} }).success).toBe(false);
+    // The script's chapters: a long video can have 3.
+    const three = { ...long, publication: { ...pub, chapters: pub.chapters.slice(0, 3) } };
+    expect(packageDocSchema.safeParse(three).success).toBe(true);
+  });
+
+  it("only a Short: only its description and thumbnail (ADR 0039)", () => {
+    const short = {
+      publication: { ...pub, chapters: [] },
+      descriptionShort: "b",
+      credits: "c",
+      thumbnails: { "9x16": "package/x.png" },
+    };
+    expect(packageDocSchema.safeParse(short).success).toBe(true);
   });
 });

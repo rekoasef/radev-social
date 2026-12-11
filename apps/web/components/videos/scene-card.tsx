@@ -45,9 +45,11 @@ export function SceneCard({
   const [state, action, pending] = useActionState(editSceneAction, idle);
   const [editing, setEditing] = useState(false);
   const ids = { narration: useId(), caption: useId() };
-  // A long video has only the horizontal frame (ADR 0034).
-  const both = Boolean(scene.frames?.short);
-  const [format, setFormat] = useState<"short" | "normal">(both ? "short" : "normal");
+  // Only the video's formats have a frame: a long one, only 16:9 (ADR 0034); the picked ones (ADR 0039).
+  const both = scene.frames !== null && "short" in scene.frames && "normal" in scene.frames;
+  const [format, setFormat] = useState<"short" | "normal">(
+    scene.frames && "short" in scene.frames ? "short" : "normal",
+  );
   const frame = scene.frames?.[format] ?? null;
 
   useEffect(() => {
