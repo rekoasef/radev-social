@@ -2,14 +2,34 @@
 // filler, the sound is mixed here and Remotion draws the picture.
 //
 //   pnpm build <grabación> <carpeta> <carpeta de tomas de apoyo> <salida.mp4> [--stills 1,9.5 | --sound]
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import type { Logo } from "./src/Graphics";
 import { ffmpeg, fillerClips } from "./src/media";
-import { catalogSchema, planSchema, readHeard, span } from "./src/plan";
-import { add, blank, hit, music, pop, riser, whoosh, writeWav } from "./src/sound";
+import {
+  catalogSchema,
+  graphicsSchema,
+  manualSchema,
+  planSchema,
+  readHeard,
+  span,
+} from "./src/plan";
+import {
+  add,
+  blank,
+  ending,
+  hit,
+  music,
+  pop,
+  riser,
+  scratch,
+  tick,
+  whoosh,
+  writeWav,
+} from "./src/sound";
 import type { CameraProps, Caption, Cover } from "./src/Video";
 
 const argv = process.argv.slice(2);
@@ -27,6 +47,9 @@ const heard = readHeard(folder);
 const load = (name: string) => JSON.parse(readFileSync(`${folder}/${name}`, "utf8"));
 const catalog = catalogSchema.parse(load("catalog.json"));
 const plan = planSchema.parse(load("plan.json"));
+const graphics = graphicsSchema.parse(load("graphics.json"));
+const manual = manualSchema.parse(load("manual.json"));
+const logo = existsSync(`${folder}/logo.json`) ? (load("logo.json") as Logo) : null;
 const clips = new Map(fillerClips(fillerDir).map((c) => [c.id, c]));
 const work = `${folder}/public`;
 rmSync(work, { recursive: true, force: true });
@@ -38,7 +61,7 @@ const pieces = plan.pieces.map((piece) => {
   const { start, end: said } = span(heard, piece);
   // The last one holds for a moment (the music goes out there, not over the last word).
   const after = heard.sounds.find((s) => s.start > said)?.start ?? heard.seconds;
-  const end = piece === plan.pieces.at(-1) ? Math.min(said + 0.9, after - 0.05) : said;
+  const end = piece === plan.pieces.at(-1) ? Math.min(said + 0.4, after - 0.05) : said;
   const frames = Math.round((end - start) * FPS);
   const placed = { ...piece, start, frames, from: total };
   total += frames;
@@ -103,6 +126,10 @@ const covers: (Cover & { clip: string; clipFrom: number })[] = placed.map((p, i)
     wide: clip.wide,
     focus: moment.focus,
     enter: same ? "flash" : chained ? "zoom" : "whip",
+    mark:
+      graphics.mark && graphics.mark.at >= p.cover.first && graphics.mark.at <= p.cover.last
+        ? { at: manual.track[0]?.frame ?? 0, track: manual.track }
+        : null,
     clip: clip.id,
     clipFrom,
   };
@@ -149,7 +176,60 @@ for (const p of pieces) {
   close();
 }
 
-const frames = total;
+// --- The graphics, over the words the AI chose.
+const CLOSING = Math.round(2.7 * FPS);
+const talk = total;
+const frames = talk + CLOSING;
+const pieceEnd = (id: number) => {
+  const piece = pieces.find((p) => id >= p.first && id <= p.last);
+  return piece ? piece.from + piece.frames : total;
+};
+const cards = graphics.compare ? [graphics.compare.a, graphics.compare.b] : [];
+const images = cards.map((_, i) => {
+  const still = manual.stills[i];
+  if (!still) return null;
+  const crop = `crop=iw*${still.w}:ih*${still.h}:iw*${still.x - still.w / 2}:ih*${still.y - still.h / 2}`;
+  const look = `${crop},scale=840:-2:flags=lanczos,unsharp=5:5:0.8,eq=contrast=1.08:saturation=1.1`;
+  ffmpeg([
+    "-ss",
+    String(still.second),
+    "-i",
+    take,
+    "-frames:v",
+    "1",
+    "-vf",
+    look,
+    `${work}/s${i}.png`,
+  ]);
+  return `s${i}.png`;
+});
+const compare: CameraProps["compare"] = graphics.compare
+  ? {
+      from: frameOf(graphics.compare.a.at, "start"),
+      to: pieceEnd(graphics.compare.versus ?? graphics.compare.b.at) + 4,
+      cards: cards.map((c, i) => ({
+        text: c.text,
+        at: frameOf(c.at, "start"),
+        image: images[i] ?? null,
+      })),
+      versusAt: graphics.compare.versus ? frameOf(graphics.compare.versus, "start") : null,
+    }
+  : null;
+const items =
+  graphics.steps?.items.map((s) => ({ text: s.text, at: frameOf(s.at, "start") })) ?? [];
+const lastCover = covers.at(-1);
+const steps: CameraProps["steps"] =
+  items.length > 0
+    ? {
+        from: items[0]?.at ?? 0,
+        // It leaves with the last filler clip, or a second after the last tick.
+        to: Math.max(
+          (items.at(-1)?.at ?? 0) + FPS,
+          lastCover ? lastCover.from + lastCover.frames + 6 : 0,
+        ),
+        items,
+      }
+    : null;
 const props: CameraProps = {
   frames,
   person: "person.mp4",
@@ -161,8 +241,15 @@ const props: CameraProps = {
   signs: plan.signs.map((s) => ({
     text: s.text,
     from: frameOf(s.at, "start"),
-    frames: Math.round(2.3 * FPS),
+    // A sign makes room for the steps.
+    frames: Math.min(
+      Math.round(2.3 * FPS),
+      Math.max(FPS, (steps?.from ?? frames) - frameOf(s.at, "start") + 4),
+    ),
   })),
+  steps,
+  compare,
+  closing: { from: talk, frames: CLOSING, text: graphics.closing, logo },
   accent: process.env.ACCENT ?? "#e8432a",
 };
 
@@ -177,7 +264,13 @@ const quiet = silence
     }
   : null;
 const beat = frameOf(beatAt, "start") / FPS;
-writeWav(`${work}/music.wav`, music({ seconds, beatAt: beat, silence: quiet }), 0.8);
+// The star of the closing lands here, and the rhythm with it.
+const landing = (talk + 7) / FPS;
+writeWav(
+  `${work}/music.wav`,
+  music({ seconds, beatAt: beat, silence: quiet, stopAt: landing }),
+  0.8,
+);
 
 const effects = blank(seconds + 1);
 add(effects, hit, 0, 0.5);
@@ -197,6 +290,17 @@ const last = covers.at(-1);
 if (last) add(effects, whoosh(), (last.from + last.frames) / FPS - 0.2, 0.32);
 for (const s of props.signs) add(effects, whoosh(0.3), s.from / FPS - 0.1, 0.26, -0.5);
 for (const g of captions.flat()) if (g.strong) add(effects, pop, g.from / FPS, 0.2);
+for (const item of items) add(effects, tick, item.at / FPS + 0.2, 0.34, -0.3);
+if (compare) {
+  compare.cards.forEach((c, i) => {
+    add(effects, whoosh(0.34), c.at / FPS - 0.08, 0.34, i ? 0.6 : -0.6);
+  });
+  if (compare.versusAt !== null) add(effects, hit, compare.versusAt / FPS, 0.4);
+}
+for (const c of covers) if (c.mark) add(effects, scratch(0.42), (c.from + c.mark.at) / FPS, 0.3);
+add(effects, whoosh(0.55), (talk - 12) / FPS, 0.5);
+add(effects, hit, landing, 0.75);
+add(effects, ending(seconds - landing), landing, 0.34);
 writeWav(`${work}/effects.wav`, effects);
 
 const own = covers.filter((c) => clips.get(c.clip)?.sound);
@@ -209,7 +313,7 @@ ffmpeg([
   "-filter_complex",
   [
     // Voice: no rumble, less of the room's "box", more presence, even, and no hard esses.
-    "[0:a]highpass=f=85,equalizer=f=280:t=q:w=1.1:g=-3,equalizer=f=3400:t=q:w=1:g=3.5,treble=g=2:f=9000,acompressor=threshold=-22dB:ratio=3.2:attack=8:release=140:makeup=2,deesser=i=0.25,loudnorm=I=-15:TP=-2:LRA=7,aresample=48000,aformat=channel_layouts=stereo,asplit=2[voice][key]",
+    `[0:a]highpass=f=85,equalizer=f=280:t=q:w=1.1:g=-3,equalizer=f=3400:t=q:w=1:g=3.5,treble=g=2:f=9000,acompressor=threshold=-22dB:ratio=3.2:attack=8:release=140:makeup=2,deesser=i=0.25,loudnorm=I=-15:TP=-2:LRA=7,aresample=48000,apad=whole_dur=${seconds.toFixed(3)},aformat=channel_layouts=stereo,asplit=2[voice][key]`,
     "[1:a]lowpass=f=11000,volume=0.5[m]",
     "[m][key]sidechaincompress=threshold=0.03:ratio=5:attack=15:release=320[music]",
     "[2:a]volume=0.7[fx]",

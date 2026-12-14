@@ -112,6 +112,66 @@ export function span(heard: Heard, piece: { first: number; last: number }) {
   };
 }
 
+const named = z.object({ at: z.number().int(), text: z.string().min(1).max(16) });
+
+/** The animated graphics: asked apart, over the words that stayed. One or two in a video. */
+export const graphicsSchema = z.object({
+  /** Steps or parts that are named one after the other: each gets a tick at its word. */
+  steps: z.object({ items: z.array(named).min(3).max(6) }).nullable(),
+  /** Two things compared; `versus`: the word that says they are different. */
+  compare: z.object({ a: named, b: named, versus: z.number().int().nullable() }).nullable(),
+  /** The word where something seen in the filler is circled, and what. */
+  mark: z.object({ at: z.number().int(), what: z.string().max(60) }).nullable(),
+  /** The brand's line at the end, from what the person says. */
+  closing: z.string().max(40),
+  why: z.string().max(400),
+});
+export type Graphics = z.infer<typeof graphicsSchema>;
+
+export function checkGraphics(graphics: Graphics, plan: Plan): string[] {
+  const kept = plan.pieces.flatMap((p) =>
+    Array.from({ length: p.last - p.first + 1 }, (_, i) => p.first + i),
+  );
+  const errors: string[] = [];
+  const steps = graphics.steps?.items.map((i) => i.at) ?? [];
+  const ids = [
+    ...steps,
+    ...(graphics.compare ? [graphics.compare.a.at, graphics.compare.b.at] : []),
+    ...(graphics.compare?.versus != null ? [graphics.compare.versus] : []),
+    ...(graphics.mark ? [graphics.mark.at] : []),
+  ];
+  for (const id of ids) if (!kept.includes(id)) errors.push(`La palabra ${id} no quedó.`);
+  if (steps.some((id, i) => i > 0 && kept.indexOf(id) <= kept.indexOf(steps[i - 1] ?? 0))) {
+    errors.push("Los pasos no van en el orden en que se nombran.");
+  }
+  const { compare } = graphics;
+  if (compare?.versus != null && kept.indexOf(compare.versus) <= kept.indexOf(compare.b.at)) {
+    errors.push("El signo de la comparación va después de nombrar las dos cosas.");
+  }
+  const { mark } = graphics;
+  if (mark && !plan.covers.some((c) => mark.at >= c.first && mark.at <= c.last)) {
+    errors.push("El círculo va sobre una palabra que tiene toma de apoyo.");
+  }
+  return errors;
+}
+
+/** What was set by hand in the test: the system will need the code or the editor for it. */
+export const manualSchema = z.object({
+  /** Where each compared thing is seen: second of the recording and box (0 to 1). */
+  stills: z
+    .array(
+      z.object({ second: z.number(), x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
+    )
+    .max(2),
+  /** What is circled, by frame of its clip (pixels of 1080×1920). */
+  track: z.array(
+    z.object({
+      frame: z.number(),
+      box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+    }),
+  ),
+});
+
 /** The letters of a word without accents: what the spelling cannot change. */
 const bare = (word: string) =>
   word

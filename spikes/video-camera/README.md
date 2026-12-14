@@ -20,6 +20,8 @@ Cada paso deja su resultado en la carpeta (`phrases.json`, `catalog.json`, `plan
 - **Primera versión:** cortes secos, una toma por frase, sin música. Al operador le gustó el corte y pidió mejorar sonido, música, transiciones, subtítulos y que la imagen tenga lógica con lo que se dice.
 - **Segunda versión:** dos pedidos a la IA. El primero anota qué muestra cada segundo de las tomas (93 cuadros, 82 s); el segundo arma el video con ese catálogo. Con una nota de corrección, ~USD 0,60 de lista en total (suscripción).
 
+- **Tercera versión:** gráficos animados (`src/Graphics.tsx`). La IA los elige en un pedido aparte (`graphics.json`): pasos, comparación, círculo y frase de cierre. La primera vez eligió solo el círculo; con ejemplos en la regla, los cuatro. Lo puesto a mano va en `manual.json` (recortes de la comparación y recorrido de lo que se marca, cuadro por cuadro) y `logo.json` (el logo como trazos).
+
 ## Qué cambia para C1 a C4
 
 | Hallazgo | Qué hacer |

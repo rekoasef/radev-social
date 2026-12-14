@@ -164,10 +164,12 @@ export type MusicPlan = {
   beatAt: number;
   /** Seconds without music, or null; the rhythm comes back right at its end. */
   silence: { from: number; to: number } | null;
+  /** Where the rhythm stops and one last chord stays; null: it goes on to the end. */
+  stopAt: number | null;
 };
 
 /** The music of a video: every entrance falls exactly on the first beat of a bar. */
-export function music({ seconds, beatAt, silence }: MusicPlan): Sound {
+export function music({ seconds, beatAt, silence, stopAt }: MusicPlan): Sound {
   const out = blank(seconds + 2);
   const random = seeded(7);
   const section = (from: number, to: number, start: number, drums: boolean, first: number) => {
@@ -184,8 +186,15 @@ export function music({ seconds, beatAt, silence }: MusicPlan): Sound {
   };
   const intro = Math.ceil(beatAt / BAR);
   section(0, beatAt, beatAt - intro * BAR, false, CHORDS.length * 4 - intro);
-  section(beatAt, silence?.from ?? seconds, beatAt, true, 0);
-  if (silence) section(silence.to, seconds, silence.to, true, 0);
+  const end = stopAt ?? seconds;
+  section(beatAt, silence?.from ?? end, beatAt, true, 0);
+  if (silence) section(silence.to, end, silence.to, true, 0);
+  if (stopAt !== null) {
+    CHORDS[0].notes.forEach((note, k) => {
+      add(out, piano(note, 3), stopAt + k * 0.018, 0.15, (k - 2) * 0.2);
+    });
+    add(out, bass(CHORDS[0].root, 2.2), stopAt, 0.4);
+  }
   return out;
 }
 
@@ -205,6 +214,34 @@ export const pop = make(
 export const hit = make(0.7, (t) => {
   const phase = TAU * (38 * t + (95 / 14) * (1 - Math.exp(-14 * t)));
   return Math.tanh(1.5 * Math.sin(phase)) * Math.exp(-5.5 * t) * Math.min(1, t / 0.002);
+});
+/** The chord that stays under the brand's closing. Apart from the music, whose level follows its peak. */
+export const ending = (seconds: number) =>
+  make(
+    seconds,
+    (t) =>
+      [45, 57, 60, 64, 71].reduce(
+        (sum, note) => sum + Math.sin(TAU * hz(note) * t) * (1 + 0.1 * Math.sin(TAU * 4.6 * t)),
+        0,
+      ) *
+      0.2 *
+      Math.exp(-0.55 * t) *
+      Math.min(1, t / 0.01, (seconds - t) / 0.4),
+  );
+/** A marker on paper: short strokes of noise. */
+export const scratch = (seconds: number) =>
+  sweep(
+    seconds,
+    (p) => 2600 + 1500 * Math.sin(p * 19),
+    (p) => Math.sin(Math.PI * p) * (0.55 + 0.45 * Math.sin(p * 31)),
+    61,
+    0.8,
+  );
+/** The tick of a step: two short wood-like knocks. */
+export const tick = make(0.12, (t) => {
+  const knock = (at: number, f: number) =>
+    t < at ? 0 : Math.sin(TAU * f * (t - at)) * Math.exp(-70 * (t - at));
+  return knock(0, 980) * 0.7 + knock(0.05, 1470);
 });
 /** A noise that grows until the beat comes back. */
 export const riser = (seconds: number) =>

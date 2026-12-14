@@ -13,7 +13,10 @@ import { ffmpeg, fillerClips } from "./src/media";
 import {
   type Catalog,
   catalogSchema,
+  checkGraphics,
   checkPlan,
+  type Graphics,
+  graphicsSchema,
   type Plan,
   planSchema,
   readHeard,
@@ -189,6 +192,44 @@ if (!plan || before) {
   }
   save("plan.json", plan);
 }
+
+const graphicsRules = `# Gráficos animados
+Un video vertical corto de una persona hablando ya está cortado. Elegís qué gráficos animados lo ayudan a entenderse. \`palabras.txt\` trae cada frase con sus palabras numeradas y la toma de apoyo que la tapa, si hay.
+- \`steps\`: si cuenta cómo se hace algo o de qué está hecho, nombrando acciones o partes una atrás de la otra (aunque sea en varias frases y sin decir «primero»): «se amasa, se hornea, la salsa, el queso» son cuatro pasos. Una lista se va marcando a medida que los nombra. \`at\`: la palabra que lo nombra, en orden. \`text\`: un sustantivo de una palabra, sin repetir («Masa», «Horno», «Salsa», «Queso»). Poné todos los que nombra, sin saltear ninguno (las acciones seguidas sobre lo mismo van en un solo paso); entre 3 y 6. Si no hay, null.
+- \`compare\`: si pone dos cosas frente a frente mostrándolas («esta y esta otra», «antes y ahora»), una tarjeta con la foto de cada una. \`text\` puede ser tal cual lo que dice («Este», «Este otro»): no hace falta que las describa. No digas cuál es mejor ni de quién es si no lo dice. \`versus\`: la palabra que dice que son distintas, siempre después de nombrar las dos; null si no está. Si no compara, null.
+- \`mark\`: un círculo a mano sobre algo que SE VE en la toma que tapa esa palabra y que conviene señalar (un logo, una terminación). Solo si vale la pena; si no, null.
+- \`closing\`: la frase que queda con la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegir la marca, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta.
+- Poco y justo: si todo se mueve, nada se destaca.
+- \`why\` se lo lee el operador: claro, en rioplatense.`;
+
+let graphics: Graphics | null = read("graphics.json", graphicsSchema);
+if (!graphics) {
+  const chosen = plan;
+  const marks = catalog;
+  const right = new Map(chosen.spelling.map((s) => [s.id, s.word]));
+  const said = chosen.pieces.map((p) => {
+    const line = heard.words
+      .filter((w) => w.id >= p.first && w.id <= p.last)
+      .map((w) => `${w.id}:${right.get(w.id) ?? w.word}`);
+    const over = chosen.covers
+      .filter((c) => c.first <= p.last && c.last >= p.first)
+      .map((c) => `[${c.first}-${c.last}: ${marks.moments[c.moment]?.shows}]`);
+    return [...line, ...over].join(" ");
+  });
+  const files = { "CLAUDE.md": graphicsRules, "palabras.txt": said.join("\n") };
+  const prompt = "Leé `palabras.txt` y elegí los gráficos.";
+  graphics = await ask(graphicsSchema, prompt, files, []);
+  const problems = checkGraphics(graphics, chosen);
+  if (problems.length > 0) {
+    console.log("corregir:", problems);
+    const before = `\n\nTu respuesta anterior:\n${JSON.stringify(graphics)}\nCorregí:\n- ${problems.join("\n- ")}`;
+    graphics = await ask(graphicsSchema, prompt + before, files, []);
+    const left = checkGraphics(graphics, chosen);
+    if (left.length > 0) throw new Error(left.join("\n"));
+  }
+  save("graphics.json", graphics);
+}
+console.log("\nGráficos:", JSON.stringify(graphics, null, 1));
 
 const spelled = new Map(plan.spelling.map((s) => [s.id, s.word]));
 const text = (first: number, last: number) =>

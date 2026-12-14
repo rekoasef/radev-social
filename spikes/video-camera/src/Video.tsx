@@ -10,6 +10,16 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import {
+  type Closing,
+  ClosingCard,
+  type Compare,
+  CompareCards,
+  HandCircle,
+  type Mark,
+  StepList,
+  type Steps,
+} from "./Graphics";
 
 // The picture of an on-camera video (C0, ADR 0037): the person with a camera that gets closer, the
 // filler over the words it shows, signs and captions. The sound is mixed apart (build.mts).
@@ -22,6 +32,8 @@ export type Cover = {
   focus: "left" | "center" | "right" | "sides";
   /** How it comes in: from the side after the person, a small zoom after another clip. */
   enter: "whip" | "zoom" | "flash";
+  /** Something circled by hand inside the clip. */
+  mark: Mark | null;
 };
 export type Caption = { text: string; from: number; to: number; strong: boolean };
 export type CameraProps = {
@@ -34,6 +46,9 @@ export type CameraProps = {
   captions: Caption[][];
   hook: { text: string; frames: number };
   signs: { text: string; from: number; frames: number }[];
+  steps: Steps | null;
+  compare: Compare | null;
+  closing: Closing | null;
   accent: string;
 };
 
@@ -102,6 +117,7 @@ function Filler({ cover }: { cover: Cover }) {
       }}
     >
       {split ? [video("4% 50%", "a"), video("96% 50%", "b")] : video(side, "a")}
+      {cover.mark ? <HandCircle {...cover.mark} /> : null}
       {cover.enter === "flash" ? (
         <AbsoluteFill
           style={{ background: "white", opacity: interpolate(frame, [0, 6], [0.75, 0], clamp) }}
@@ -254,7 +270,9 @@ export function CameraVideo(props: CameraProps) {
   return (
     <AbsoluteFill style={{ background: "#0d0d0d" }}>
       <AbsoluteFill style={{ filter: "contrast(1.07) saturate(1.1)" }}>
-        <Person {...props} />
+        <Sequence durationInFrames={props.closing?.from ?? props.frames}>
+          <Person {...props} />
+        </Sequence>
       </AbsoluteFill>
       {props.covers.map((cover) => (
         <Sequence key={cover.from} from={cover.from} durationInFrames={cover.frames}>
@@ -275,7 +293,14 @@ export function CameraVideo(props: CameraProps) {
           <Sign text={sign.text} frames={sign.frames} accent={props.accent} />
         </Sequence>
       ))}
+      {props.compare ? <CompareCards {...props.compare} accent={props.accent} /> : null}
+      {props.steps ? <StepList {...props.steps} accent={props.accent} /> : null}
       <Captions captions={props.captions} accent={props.accent} />
+      {props.closing ? (
+        <Sequence from={props.closing.from - 10}>
+          <ClosingCard {...props.closing} accent={props.accent} />
+        </Sequence>
+      ) : null}
     </AbsoluteFill>
   );
 }

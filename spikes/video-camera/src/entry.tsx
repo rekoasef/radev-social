@@ -10,6 +10,9 @@ const empty: CameraProps = {
   captions: [],
   hook: { text: "", frames: 1 },
   signs: [],
+  steps: null,
+  compare: null,
+  closing: null,
   accent: "#e8432a",
 };
 
