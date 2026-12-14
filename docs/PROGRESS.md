@@ -8,7 +8,13 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-09)
+> ### ▶ Retomar acá (última sesión: 2026-12-14)
+>
+> **▶ EN CURSO: videos a cámara (ADR 0037, «Segunda versión»; rama `feat/video-camera`, sale de `feat/editor-capcut`; aprobado el 2026-12-14).** Una persona habla a cámara y se corta eligiendo frases de la transcripción. Etapas C0 a C5 en el ROADMAP.
+> - **C0 hecho (2026-12-14), falta que el operador mire el video.** `spikes/video-camera` (resultados en su README) con una grabación real de Parce (143 s y 5 tomas de apoyo): quedó en 36 s con el guion completo, y una segunda escucha confirmó que ningún corte se comió una palabra. Video en `Descargas\camara-prueba\corte-prueba.mp4` (fábrica). A mano: 5 palabras de los subtítulos y la posición de la cara.
+> - **Cambia el diseño:** Whisper con DTW y el modelo `large-v3-turbo` (547 MB) en vez de los tiempos comunes y `small`; los tramos con sonido y sin palabras no entran; segunda escucha del corte para los subtítulos.
+> - **Error encontrado en lo que ya existe:** `apps/video-worker/src/whisper.ts` usa los tiempos comunes, que erran 0,6 s y hasta 1,6 s. Afecta a los subtítulos con audio propio (E6) y a la voz grabada por el operador (ADR 0033). Se arregla en C1.
+> - **Sin medir:** cuánto tarda el modelo grande en el servidor (2 núcleos ARM; en la PC, 1,5 veces lo que dura la grabación).
 >
 > **▶ Lo próximo: edición de video (rama `feat/video-edit`, sale de `main`; ADR 0037 aprobado el 2026-12-09).**
 >

@@ -1,6 +1,6 @@
 # ADR 0037 — Edición de video con material propio
 
-- Fecha: 2026-12-08 · ampliada el 2026-12-09 (editor de video)
+- Fecha: 2026-12-08 · ampliada el 2026-12-09 (editor de video) y el 2026-12-14 (videos a cámara)
 - Estado: **aprobada** (2026-12-09)
 - Amplía el ADR 0029 (RAdev Studio hasta acá solo **crea** videos).
 
@@ -75,6 +75,27 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - **Aviso de espacio:** cuando al servidor le quedan **menos de 15 GB libres**, el panel lo avisa y recomienda borrar archivos viejos o sin uso de `media/`. No borra nada solo.
 - Espacio medido el 2026-12-09: 74 GB libres de 96 (~50 GB útiles dejando margen). Las dos copias de cada video (render y editor) ocupan ~1,6 veces el original (medido con la casa: 183 MB de originales, 287 MB de copias), así que una edición ocupa ~2,6 veces lo subido: ~19 ediciones de 1 GB a la vez, ~9 en el peor caso (2 GB).
 - **«Descartar» borra todo el material de la edición en el acto** (con confirmación), para liberar el disco.
+
+## Segunda versión: videos a cámara (aprobada el 2026-12-14)
+
+Una persona habla a cámara y el video sale de lo que dijo. **El texto manda**: se corta eligiendo frases, no buscando segundos.
+
+1. Se sube la grabación (con errores, repeticiones y pausas) y, si hay, tomas de apoyo.
+2. **Whisper** la transcribe con el tiempo de cada palabra (gratis, en el `video-worker`) y ffmpeg marca los silencios.
+3. **La IA elige frases** de la transcripción: saca silencios, arranques fallidos y repeticiones, y se queda con la mejor toma. Devuelve tramos de palabras que existen; no escribe ni reescribe lo que se dice, y el código lo controla (reglas 4 y 9).
+4. **El código corta** en el silencio más cercano al borde de la frase, para no comerse palabras.
+5. Se abre en el editor: voz original, subtítulos palabra por palabra con los tiempos de la transcripción, gancho arriba y placa final.
+6. El operador corrige **desde el texto**: sacar o recuperar una frase.
+
+Alcance: **una sola persona** (sin entrevistas), hasta 90 s de video final, en el mismo módulo y con las mismas etapas. Las tomas de apoyo tapan la imagen mientras la voz sigue: las ubica la IA según lo que se dice y el operador las mueve. En los cortes sobre la misma toma, un acercamiento leve disimula el salto.
+
+Etapas:
+- **C0** Prueba con una grabación real, fuera del sistema (`spikes/video-camera`): qué tan bien oye Whisper el habla rioplatense, los «eh» y las repeticiones. *(Hecha el 2026-12-14: alcanza, con el modelo `large-v3-turbo` y los tiempos por alineación (DTW); con `small` y los tiempos comunes, no. Resultados en `spikes/video-camera/README.md`.)*
+- **C1** Elegir «A cámara» al crear, y la transcripción.
+- **C2** El corte por frases con la IA y sus controles.
+- **C3** Subtítulos y panel de transcripción en el editor.
+- **C4** Tomas de apoyo y acercamientos.
+- **C5** Prueba completa.
 
 ## Consecuencias
 - Es lo más grande del módulo de video: el editor se hace en varias etapas, y cada una deja algo que se puede usar.

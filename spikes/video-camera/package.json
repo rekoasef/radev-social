@@ -1,0 +1,20 @@
+{
+  "name": "@radev/spike-video-camera",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "C0 de los videos a cámara (ADR 0037): transcribir una grabación real y cortarla por frases, antes de diseñarlo en el sistema.",
+  "scripts": {
+    "listen": "node listen.mjs",
+    "cut": "node ../../scripts/with-root-env.mjs tsx cut.mts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@radev/ai": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "tsx": "4.23.15"
+  }
+}

@@ -196,6 +196,15 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] E7 Exportar, revisar, descargar y borrar originales. Programado el 2026-12-09 (sin migración); render real probado con la casa, falta probarlo con login
 - [x] E8 Prueba real con otro material (2026-12-09: una panadería en 16:9 con material libre de Commons; encontró y arregló tres errores)
 
+### Videos a cámara (segunda versión, aprobada el 2026-12-14)
+
+- [x] C0 Prueba con una grabación real: Whisper, silencios y corte por frases (`spikes/video-camera`, 2026-12-14)
+- [ ] C1 Elegir «A cámara» al crear, y la transcripción (Whisper con DTW y el modelo grande, también para el audio propio)
+- [ ] C2 Corte por frases con la IA y sus controles
+- [ ] C3 Subtítulos y panel de transcripción en el editor
+- [ ] C4 Tomas de apoyo que tapan la imagen y acercamientos en los cortes
+- [ ] C5 Prueba completa
+
 ## Después de la v1
 
 - Instagram (el formato ya es 4:5)
