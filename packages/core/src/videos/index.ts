@@ -7,4 +7,5 @@ export * from "./ideas";
 export * from "./jobs";
 export * from "./progress";
 export * from "./state-machine";
+export * from "./styles";
 export * from "./voice";

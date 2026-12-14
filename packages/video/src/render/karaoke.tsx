@@ -1,7 +1,9 @@
 import "@fontsource-variable/inter-tight";
+import { STYLE_LOOKS, type StyleLook } from "./styles";
 import type { Word } from "./timing";
 
-// Subtítulos karaoke: lo dicho en blanco, lo que falta en gris, 1–2 palabras clave en caja.
+// Subtítulos karaoke: lo dicho en blanco, lo que falta en gris (o, palabra por palabra, sin verse
+// todavía; ADR 0040), 1–2 palabras clave en caja. Colores y forma según el estilo.
 const FONT = "'Inter Tight Variable', sans-serif";
 const norm = (s: string) =>
   s
@@ -25,6 +27,9 @@ function toLines(words: Word[]) {
   return lines;
 }
 
+/** How long a word takes to pop in, in `pop` mode (seconds). */
+const POP = 0.12;
+
 export function Karaoke({
   words,
   highlight,
@@ -32,6 +37,7 @@ export function Karaoke({
   top = 286,
   maxWidth = 940,
   fontSize = 60,
+  look = STYLE_LOOKS.archivo.captions,
 }: {
   words: Word[];
   highlight: string[];
@@ -39,10 +45,12 @@ export function Karaoke({
   top?: number;
   maxWidth?: number;
   fontSize?: number;
+  look?: StyleLook["captions"];
 }) {
   const keys = new Set(highlight.map(norm));
   const lines = toLines(words);
   const line = [...lines].reverse().find((l) => (l[0]?.start ?? 0) <= t) ?? lines[0] ?? [];
+  const pop = look.mode === "pop";
   return (
     <div
       style={{
@@ -54,32 +62,40 @@ export function Karaoke({
         maxWidth,
         display: "flex",
         flexWrap: "wrap",
-        justifyContent: "center",
-        gap: "6px 14px",
+        // `pop` fills from the left, like a newscast's lower third being typed: each word brings its
+        // piece of the strip, and the words still to come keep their place (nothing jumps).
+        justifyContent: pop ? "flex-start" : "center",
+        gap: pop ? "8px 0" : "6px 14px",
         // V0-10: franja oscura detrás, del ancho del texto. Sin ella, el segundo renglón se perdía
         // contra el escenario (estantes, el plano).
-        background: "rgba(12, 10, 30, 0.62)",
-        borderRadius: 26,
-        padding: "14px 22px",
+        background: pop ? "transparent" : look.strip,
+        borderRadius: look.radius,
+        padding: pop ? 0 : "14px 22px",
         fontFamily: FONT,
-        fontSize,
+        fontSize: Math.round(fontSize * look.scale),
         fontWeight: 800,
         lineHeight: 1.15,
+        textTransform: look.uppercase ? "uppercase" : undefined,
         textShadow: "0 4px 14px rgba(0,0,0,0.6)",
       }}
     >
       {line.map((w) => {
         const said = t >= w.start;
         const key = said && keys.has(norm(w.word));
+        // `pop`: a word not said yet keeps its place (the strip does not jump) but is not seen.
+        const k = pop ? Math.min(1, Math.max(0, (t - w.start) / POP)) : 1;
         return (
           <span
             key={w.start}
             style={{
-              color: said ? "#FFFFFF" : "rgba(255,255,255,0.42)",
-              background: key ? "#2E5BDA" : "transparent",
-              border: key ? "3px solid #6F95FF" : "3px solid transparent",
-              borderRadius: 10,
-              padding: "0 10px",
+              color: said ? "#FFFFFF" : look.unsaid,
+              background: key ? look.key.background : pop ? look.strip : "transparent",
+              border: key ? `3px solid ${look.key.border}` : "3px solid transparent",
+              borderRadius: pop ? 0 : Math.min(10, look.radius),
+              padding: pop ? "6px 14px" : "0 10px",
+              ...(pop
+                ? { opacity: k, transform: `scale(${0.9 + 0.1 * k})`, display: "inline-block" }
+                : {}),
             }}
           >
             {w.word.replace(/\.{3}/g, "…")}

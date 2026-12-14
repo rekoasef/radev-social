@@ -30,6 +30,12 @@ describe("frameKey", () => {
     expect(framePath(key, "9x16")).toMatch(/^frames\/[0-9a-f]{8}-9x16\.jpg$/);
   });
 
+  it("keeps the frames already drawn with Archivo and changes with another style (ADR 0040)", () => {
+    const key = frameKey(scene, candidate);
+    expect(frameKey(scene, candidate, "archivo")).toBe(key);
+    expect(frameKey(scene, candidate, "noticiero")).not.toBe(key);
+  });
+
   it("does not change with what the frame does not show", () => {
     expect(frameKey({ ...scene, exact: true, tail: 1.2 }, candidate)).toBe(
       frameKey(scene, candidate),
