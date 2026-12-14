@@ -223,6 +223,27 @@ describe("voiceEdit", () => {
     expect(calls.completed[0]).toHaveLength(1);
   });
 
+  it("hears a recording once, and again if it was heard before the aligned times", async () => {
+    const first = setup({ edit: edit({ voiceSource: "uploaded" }) });
+    await voiceEdit(first.deps, { editId: "e1" });
+    const doc = voiceOf(first.calls.completed[0]);
+
+    const again = async (voiceDoc: unknown) => {
+      const { deps, files } = setup({ edit: edit({ voiceSource: "uploaded" }), voiceDoc });
+      for (const [path, bytes] of first.files) files.set(path, bytes);
+      let heard = 0;
+      const listen = deps.listen;
+      deps.listen = (path) => {
+        heard++;
+        return listen(path);
+      };
+      await voiceEdit(deps, { editId: "e1" });
+      return heard;
+    };
+    expect(await again(doc)).toBe(0);
+    expect(await again({ ...doc, fingerprint: "own:edits/e1/prepared/a1.m4a" })).toBe(1);
+  });
+
   it("without Whisper on the machine, it says so and does not retry", async () => {
     const { deps, calls } = setup({ edit: edit({ voiceSource: "uploaded" }) });
     deps.listen = async () => {

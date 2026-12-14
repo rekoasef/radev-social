@@ -101,9 +101,10 @@ CMD ["node", "--import", "tsx", "src/index.ts"]
 FROM source AS video-worker-deploy
 RUN pnpm --filter @radev/video-worker deploy --prod /out
 
-# --- whisper: la voz del operador (ADR 0033) ------------------------------------------------
-# whisper.cpp compilado (estático, amd64 y arm64) y el modelo `small`, que dicen qué palabra se oye en
-# cada momento de una grabación. La versión y el modelo van también en apps/video-worker/src/whisper.ts.
+# --- whisper: lo que se dice en una grabación (ADR 0033 y 0037) ------------------------------
+# whisper.cpp compilado (estático, amd64 y arm64) y el modelo `large-v3-turbo` comprimido (q5, 547 MB),
+# que dicen qué palabra se oye en cada momento. `small` entendía mal a una persona real. El nombre del
+# archivo va también en apps/video-worker/src/whisper.ts.
 FROM node:${NODE_VERSION}-bookworm-slim AS whisper
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git cmake build-essential ca-certificates curl \
@@ -113,8 +114,10 @@ WORKDIR /opt/whisper.cpp
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
     && cmake --build build --config Release --target whisper-cli -j 4
 RUN mkdir -p /opt/whisper-models \
-    && curl -fL --retry 3 -o /opt/whisper-models/ggml-small.bin \
-       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+    && curl -fL --retry 3 -o /opt/whisper-models/ggml-large-v3-turbo-q5_0.bin \
+       https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin \
+    && echo "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  /opt/whisper-models/ggml-large-v3-turbo-q5_0.bin" \
+       | sha256sum -c -
 
 # --- video-worker (T13) --------------------------------------------------------------------
 # RAdev Studio (ADR 0029): Claude Code (viene con las dependencias, como en el worker), ffmpeg (la

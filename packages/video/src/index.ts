@@ -20,4 +20,5 @@ export * from "./script";
 export * from "./similarity";
 export * from "./sources";
 export * from "./text";
+export * from "./transcript";
 export * from "./voice";

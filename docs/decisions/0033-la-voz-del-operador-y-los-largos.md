@@ -14,7 +14,7 @@ El operador quiere sumar un video largo por semana. Con la voz de ElevenLabs (30
 
 1. Se elige **en el escritorio del guion**, no al crear el video: si hay una grabación subida, se usa; si no, la voz de la IA. Sirve para videos ya creados y no toca la base.
 2. El operador sube **un audio** leyendo el guion (hasta 40 MB). La web lo guarda en `media/videos/<id>/own/` y encola `video.recording`.
-3. El `video-worker` lo escucha con **Whisper** (`whisper.cpp` 1.7.6, modelo `small`, en la imagen de Docker, por CPU) y guarda qué palabra oyó en cada momento. El audio no sale de la máquina y no cuesta nada.
+3. El `video-worker` lo escucha con **Whisper** (`whisper.cpp` 1.7.6, modelo `small`, en la imagen de Docker, por CPU) y guarda qué palabra oyó en cada momento. El audio no sale de la máquina y no cuesta nada. *(Desde el 2026-12-14, modelo `large-v3-turbo` q5 y tiempos alineados: ADR 0037, C1.)*
 4. `alignRecording` empareja eso con las palabras del guion. Con menos del 60 % reconocido, o una escena sin ninguna palabra, no se puede aprobar.
 5. Locución corta la grabación por escena igual que la de ElevenLabs (volumen a −14 LUFS, sin el silencio del principio y del final). La descripción no menciona una voz de IA.
 

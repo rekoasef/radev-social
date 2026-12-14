@@ -213,7 +213,8 @@ async function ownVoice(
       false,
     );
   }
-  const fingerprint = `own:${recording.preparedFile}`;
+  // `aligned`: what was heard before the aligned times (C1) was off by up to 1.6 s; it is heard again.
+  const fingerprint = `own:aligned:${recording.preparedFile}`;
   const saved = editVoiceDocSchema.safeParse((await deps.currentVoice(edit.id))?.data);
   const first = saved.success ? saved.data.parts[0] : undefined;
   let doc: EditVoiceDoc;

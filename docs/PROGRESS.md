@@ -12,10 +12,13 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >
 > **▶▶ PRÓXIMO PASO: C1 de los videos a cámara** (aprobado por el operador el 2026-12-14): elegir «A cámara» al crear una edición, y la transcripción nueva.
 > 1. Se trabaja en el worktree `.claude/worktrees/feat-video-variety` (fábrica), rama `feat/video-camera`, subida a GitHub. En otra PC: `git fetch && git switch feat/video-camera && pnpm install`.
-> 2. **Primero, traer `feat/video-styles` a esta rama** (`git merge`): tiene las migraciones `0044` y `0045`, ya aplicadas en la base de la fábrica; acá la última es `0043` y la de C1 chocaría. Probado sin hacerlo: solo choca `docs/PROGRESS.md`.
-> 3. **Whisper** (`apps/video-worker/src/whisper.ts` y `Dockerfile`): modelo `large-v3-turbo` q5 y tiempos por DTW. También arregla los subtítulos con audio propio (E6) y la voz grabada (ADR 0033). La lógica probada está en `spikes/video-camera/listen.mjs` (tramos de sonido, palabras inventadas, sonido sin palabras): pasarla a `packages/video` con tests.
+> 2. ✅ **`feat/video-styles` ya está en esta rama** (merge `1420929`, 2026-12-14): la migración de C1 es la `0046`.
+> 3. ✅ **Whisper nuevo (2026-12-14):** `large-v3-turbo` q5 (con su SHA-256 fijo en el `Dockerfile`) y tiempos por DTW. `apps/video-worker/src/whisper.ts` llama a `whisper-cli` directo (se fue `@remotion/install-whisper-cpp`, que no conoce el modelo comprimido); la lógica, en `packages/video/src/transcript.ts` con tests. `transcribe` da los tramos, para C1; `listen`, las palabras, para el audio propio (E6) y la voz grabada (ADR 0033). Un audio propio ya escuchado con los tiempos viejos se escucha de nuevo al apretar «Preparar la voz».
+>    - Verificado: tipos, 1.706 tests, la etapa `whisper` de la imagen construida (amd64) y **el código real sobre la grabación de Parce**: 30 tramos y 149 palabras, con los mismos tiempos que C0. Solo difieren las 5 palabras que en C0 se corrigieron a mano («compras» por «comprás», «pisa» por «tiza»…): las mejora la segunda escucha, en C2.
+>    - En la fábrica tardó 295 s para 143 s de audio, con otra cosa pesada corriendo a la vez (C0, sola: 1,5 veces lo que dura).
+>    - **Sin probar:** la imagen completa del `video-worker`, arm64, y los subtítulos de audio propio y la voz grabada con login.
 > 4. **Formulario, base y etapa:** el tipo de edición (por tomas o a cámara) y el documento con la transcripción.
-> 5. **Medir en el servidor** cuánto tarda el modelo grande (pedir permiso antes de entrar).
+> 5. **Medir en el servidor** cuánto tarda el modelo grande (pedir permiso antes de entrar), **antes de cualquier deploy**: los trabajos que escuchan se cortan a los 20 min (`edit.voice`) y 30 min (`video.recording`).
 >
 > Las referencias para C2 a C4 son `spikes/video-camera` (README y código) y el video `corte-prueba-3.mp4`. **Skills por marca: decidido, ADR 0041**, se programa con C2 o después. Los estilos *Policial* y *Crónica* (ADR 0040, S3) quedaron en pausa a pedido del operador. Nada de esto está en `main` ni en producción.
 >
@@ -26,7 +29,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >   - A mano: el paso «Tizado» y la palabra donde entra la segunda tarjeta, los recortes de las bolsas, el recorrido del logo y el logo mismo, calcado de la toma del estampado. Faltan el archivo original del logo y el Instagram (pedirlo, no inventarlo).
 >   - Los datos de la prueba están en `Descargas\camara-prueba\trabajo` (fábrica). Las tomas de apoyo van en una carpeta aparte, sin la grabación ni los cortes.
 > - **Cambia el diseño:** Whisper con DTW y el modelo `large-v3-turbo` (547 MB) en vez de los tiempos comunes y `small`; los tramos con sonido y sin palabras no entran; segunda escucha del corte para los subtítulos.
-> - **Error encontrado en lo que ya existe:** `apps/video-worker/src/whisper.ts` usa los tiempos comunes, que erran 0,6 s y hasta 1,6 s. Afecta a los subtítulos con audio propio (E6) y a la voz grabada por el operador (ADR 0033). Se arregla en C1.
+> - **Error encontrado en lo que ya existe:** `apps/video-worker/src/whisper.ts` usa los tiempos comunes, que erran 0,6 s y hasta 1,6 s. Afecta a los subtítulos con audio propio (E6) y a la voz grabada por el operador (ADR 0033). **Arreglado en C1 (2026-12-14).**
 > - **Sin medir:** cuánto tarda el modelo grande en el servidor (2 núcleos ARM; en la PC, 1,5 veces lo que dura la grabación).
 >
 > **▶ Elegir el formato del video (ADR 0039; rama `feat/video-format`, sale de `main`; programado el 2026-12-11).** Pedido: casi no se usa el 16:9 y un corto salía siempre en los dos formatos (en el servidor, 17 min de render). **Aprobado por el operador:** en «Nuevo video», *Solo Short* (marcado por defecto), *Solo 16:9* o *Los dos*; se elige al crear y no cambia. Los largos siguen solo en 16:9.
