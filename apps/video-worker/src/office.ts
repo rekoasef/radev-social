@@ -1,6 +1,7 @@
 import type { AIError } from "@radev/ai";
 import type { ProgressPatch, VideoDocumentKind, VideoForm, WorkingStage } from "@radev/core";
 import type { OfficeDocumentOut, Video } from "@radev/db";
+import type { VideoFingerprint } from "@radev/video";
 import type { VideoAi } from "./ai";
 import type { Logger } from "./logger";
 
@@ -18,6 +19,8 @@ export type OfficeContext = {
   document(kind: VideoDocumentKind): Promise<unknown | null>;
   /** The forms of the latest other videos, so this one is told another way (ADR 0030). */
   recentForms(): Promise<VideoForm[]>;
+  /** The channel's latest other videos, so this one is titled, told and closed another way (ADR 0038). */
+  recentVideos(): Promise<VideoFingerprint[]>;
   /** The voice of the video (its own, or the default narrator); null when there is none. */
   voice(): Promise<{ externalId: string; name: string; speed: number | null } | null>;
   /** Absolute path of the video's media folder (Remotion reads the images and audio from it). */

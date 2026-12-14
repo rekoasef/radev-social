@@ -4,7 +4,7 @@ import candidatesFixture from "../../../../packages/video/test/fixtures/mona-can
 import scriptFixture from "../../../../packages/video/test/fixtures/mona-script.json";
 import manifest from "../../../../packages/video/test/fixtures/mona-voice-manifest.json";
 import type { RenderJob, VideoRenderer } from "../remotion";
-import { makeCtx } from "./harness";
+import { makeCtx, video } from "./harness";
 import { createRenderOffice } from "./render";
 
 const script = () => structuredClone(scriptFixture);
@@ -86,6 +86,31 @@ describe("render office", () => {
       "render/video-16x9.mp4",
     ]);
     expect(r.usage).toEqual([{ kind: "render", quantity: 2, unit: "seconds" }]);
+  });
+
+  it("renders with the video's style (ADR 0040)", async () => {
+    const d = deps(good);
+    const { ctx } = makeCtx({
+      video: video({ style: "noticiero" }),
+      docs: docs(),
+      files: wordFiles(),
+    });
+    await createRenderOffice(d)(ctx);
+    expect(d.jobs.map((j) => j.props.style)).toEqual(["noticiero", "noticiero"]);
+  });
+
+  it("renders only the picked format (ADR 0039)", async () => {
+    const d = deps(good);
+    const { ctx } = makeCtx({
+      video: video({ formats: "9x16" }),
+      docs: docs(),
+      files: wordFiles(),
+    });
+    const r = await createRenderOffice(d)(ctx);
+    expect(d.jobs.map((j) => j.props.format)).toEqual(["9x16"]);
+    if (r.kind !== "done") throw new Error("debía terminar");
+    const doc = r.documents[0]?.data as { formats: { file: string }[] };
+    expect(doc.formats.map((f) => f.file)).toEqual(["render/video-9x16.mp4"]);
   });
 
   it("reports the percent of the format being rendered, every 2 %", async () => {

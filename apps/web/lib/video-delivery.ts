@@ -68,7 +68,7 @@ export async function loadDelivery(video: Video) {
   const slug = packageSlug(video.title ?? video.topic);
   const files = await Promise.all(
     [
-      ...packageFiles(slug, video.length).map((f) => ({
+      ...packageFiles(slug, video).map((f) => ({
         name: f.path.slice(slug.length + 1),
         source: packageSource(f),
       })),
@@ -88,7 +88,7 @@ export async function loadDelivery(video: Video) {
     formats: render.data.formats.map((f) => ({
       format: f.format,
       src: `${base}/${f.file}`,
-      poster: `${base}/${pack.data.thumbnails[f.format] ?? pack.data.thumbnails["16x9"]}`,
+      poster: `${base}/${pack.data.thumbnails[f.format] ?? pack.data.thumbnails["16x9"] ?? pack.data.thumbnails["9x16"]}`,
       width: f.width,
       height: f.height,
       bytes: f.bytes,

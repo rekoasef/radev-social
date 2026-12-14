@@ -21,8 +21,8 @@ describe("prompts", () => {
     expect(PROMPT_VERSION).toBeGreaterThan(0);
   });
 
-  it("el guionista sabe que el video sale en dos formatos", () => {
-    expect(SCRIPT_RULES).toMatch(/dos formatos/);
+  it("el guionista sabe que el video puede salir en los dos formatos", () => {
+    expect(SCRIPT_RULES).toMatch(/en vertical, en horizontal o en los dos/);
   });
 
   it("el guionista largo comparte con el corto lo que se ve, los gráficos y lo demás (ADR 0034)", () => {

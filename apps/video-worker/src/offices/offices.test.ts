@@ -412,6 +412,25 @@ describe("script office", () => {
     expect(asked[0]?.prompt).toContain("entre: `misterio`, `contraste`, `despues`.");
   });
 
+  it("tells the AI how the channel's latest videos were titled, opened and closed (ADR 0038)", async () => {
+    const { ctx, asked } = makeCtx({
+      docs,
+      recentVideos: [
+        {
+          id: "o",
+          title: "El misterio de Anticitera",
+          opening: "En 1901, unos buzos encontraron algo.",
+          closing: "¿Vos a quién le apostás?",
+          images: [],
+        },
+      ],
+      answers: [answer(goodDraft())],
+    });
+    await script(ctx);
+    expect(asked[0]?.prompt).toContain("«El misterio de Anticitera» · arranca: «En 1901");
+    expect(asked[0]?.prompt).toContain("cierra: «¿Vos a quién le apostás?»");
+  });
+
   it("uses the form the operator chose, even if it was used lately", async () => {
     const { ctx, asked } = makeCtx({
       video: video({ form: "cronologia" }),

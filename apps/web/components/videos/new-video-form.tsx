@@ -1,13 +1,21 @@
 "use client";
 
 import {
+  DEFAULT_FORMAT_CHOICE,
   FORM_LABELS,
   FORM_USES,
+  FORMAT_CHOICE_LABELS,
   LENGTH_LABELS,
+  STYLE_LABELS,
+  STYLE_USES,
+  VIDEO_FORMAT_CHOICES,
   VIDEO_FORMS,
   VIDEO_LENGTHS,
+  VIDEO_STYLES,
   type VideoForm,
+  type VideoFormatChoice,
   type VideoLength,
+  type VideoStyle,
 } from "@radev/core";
 import { Play, Square } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
@@ -19,9 +27,16 @@ import type { IdeaBoard } from "@/lib/video-ideas";
 const idle: VideoActionState = { status: "idle" };
 
 const LENGTH_USES = {
-  short: "Unos 2 minutos, en dos formatos: Short vertical y video normal.",
+  short: "Unos 2 minutos.",
   long: "De 5 a 8 minutos, en 3 o 4 capítulos con su pregunta, solo horizontal. Tarda más y gasta unas tres veces lo de un corto.",
 } as const satisfies Record<VideoLength, string>;
+
+/** Only the picked formats are rendered and packaged (ADR 0039). */
+const FORMAT_USES = {
+  "9x16": "Short vertical (9:16), con #Shorts. Es lo más rápido: un solo render.",
+  "16x9": "Video normal horizontal (16:9), con capítulos.",
+  both: "Short y video normal, del mismo guion. El render tarda el doble.",
+} as const satisfies Record<VideoFormatChoice, string>;
 
 export type VoiceOption = {
   id: string;
@@ -37,7 +52,10 @@ export function NewVideoForm({
   voices,
   ideas,
   done,
+  nextStyle,
 }: {
+  /** The one that rotation gives this video (ADR 0040). */
+  nextStyle: VideoStyle;
   ideas: IdeaBoard;
   done: { id: string; topic: string }[];
   brands: { id: string; name: string; codePrefix: string }[];
@@ -48,6 +66,8 @@ export function NewVideoForm({
   const [playing, setPlaying] = useState<string | null>(null);
   const [told, setTold] = useState<VideoForm | "">("");
   const [size, setSize] = useState<VideoLength>("short");
+  const [formats, setFormats] = useState<VideoFormatChoice>(DEFAULT_FORMAT_CHOICE);
+  const [style, setStyle] = useState<VideoStyle>(nextStyle);
   const audio = useRef<HTMLAudioElement>(null);
   const topicId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -143,6 +163,25 @@ export function NewVideoForm({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2" hidden={size === "long"}>
+        <legend className="plate-text mb-2 text-ink-dim">Formato</legend>
+        <div className="segmented">
+          {VIDEO_FORMAT_CHOICES.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="formats"
+                value={value}
+                checked={formats === value}
+                onChange={() => setFormats(value)}
+              />
+              {FORMAT_CHOICE_LABELS[value]}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-ink-faint">{FORMAT_USES[formats]}</p>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2" hidden={size === "long"}>
         <legend className="plate-text mb-2 text-ink-dim">Forma de contar</legend>
         <div className="segmented">
           {(["", ...VIDEO_FORMS] as const).map((value) => (
@@ -162,6 +201,30 @@ export function NewVideoForm({
           {told
             ? FORM_USES[told]
             : "Guion elige la que mejor aguanten los hechos, sin repetir la de tus últimos dos videos."}
+        </p>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="plate-text mb-2 text-ink-dim">Estilo</legend>
+        <div className="segmented">
+          {VIDEO_STYLES.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="style"
+                value={value}
+                checked={style === value}
+                onChange={() => setStyle(value)}
+              />
+              {STYLE_LABELS[value]}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-ink-faint">
+          {STYLE_USES[style]}{" "}
+          {style === nextStyle
+            ? "Es el que toca, para no repetir el de los últimos videos."
+            : `Por rotación tocaba ${STYLE_LABELS[nextStyle]}.`}
         </p>
       </fieldset>
 

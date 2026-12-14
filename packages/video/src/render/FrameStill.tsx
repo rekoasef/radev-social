@@ -3,6 +3,7 @@ import { AbsoluteFill } from "remotion";
 import type { FrameProps } from "../frames";
 import type { Graphic } from "../script";
 import { SceneLayers } from "./PhotoVideo";
+import { styleLook } from "./styles";
 import { cueTime, type Word } from "./timing";
 
 // El cuadro fijo de una escena (docs/VIDEO-CALIDAD.md): a mitad del zoom, con los gráficos ya
@@ -36,15 +37,18 @@ export function settledTime(g: Graphic, words: Word[]): number | null {
 
 export const FrameStill = (props: FrameProps) => {
   const words = fakeWords(props.narration);
+  const look = styleLook(props.style);
   return (
-    <AbsoluteFill style={{ background: "#0C0B0A", overflow: "hidden" }}>
+    <AbsoluteFill style={{ background: look.background, overflow: "hidden" }}>
       <SceneLayers
         shot={props}
         format={props.format}
         k={0.5}
         words={words}
-        t={SECONDS_PER_WORD * 2}
+        // within the third word, not at its start: word by word, it would not be seen yet
+        t={SECONDS_PER_WORD * 2.6}
         graphicTime={(g) => settledTime(g, words)}
+        look={look}
       />
     </AbsoluteFill>
   );

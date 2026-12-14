@@ -175,6 +175,7 @@ describe("availableVideoEvents (the panel's buttons)", () => {
       [
         "approveVideo",
         "archive",
+        "changeStyle",
         "returnToScriptDesk",
         "rejectVideoToRender",
         "rejectVideoToScript",
@@ -189,6 +190,16 @@ describe("availableVideoEvents (the panel's buttons)", () => {
 
   it("offers nothing once archived", () => {
     expect(availableVideoEvents("archived")).toEqual([]);
+  });
+});
+
+describe("changeStyle (ADR 0040)", () => {
+  it("only renders again: not the voice nor the script, and never an approved video", () => {
+    expect(nextStage("in_review", "changeStyle")).toEqual({ ok: true, to: "rendering" });
+    expect(needsNote("changeStyle")).toBe(false);
+    for (const stage of VIDEO_STAGES.filter((s) => s !== "in_review")) {
+      expect(nextStage(stage, "changeStyle").ok, stage).toBe(false);
+    }
   });
 });
 

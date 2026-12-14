@@ -1,4 +1,4 @@
-import { BEAT_LABELS, type VideoForm } from "@radev/core";
+import { BEAT_LABELS, VIDEO_FORMAT_FOLDERS, type VideoForm, type VideoFormat } from "@radev/core";
 import {
   chapterRanges,
   clock,
@@ -67,8 +67,11 @@ export type SceneView = {
   facts: FactView[];
   fix: { problem: string; before: Piece[]; after: Piece[] } | null;
   unverified: boolean;
-  /** The scene as it will come out (null: not drawn yet, or the scene changed since). */
-  frames: { short: string | null; normal: string | null } | null;
+  /**
+   * The scene as it will come out, only in the video's formats (a null URL: not drawn yet, or the
+   * scene changed since).
+   */
+  frames: { short?: string | null; normal?: string | null } | null;
   /** The prompt to make its image by hand in ChatGPT (ADR 0036). */
   recreationPrompt: string;
 };
@@ -188,7 +191,9 @@ export function scriptDesk(input: {
   } | null;
   /** The script before the fact check changed it, for the corrections. */
   beforeReview: Script | null;
-  frames?: ReadonlyMap<number, { short: string | null; normal: string | null }>;
+  frames?: ReadonlyMap<number, { short?: string | null; normal?: string | null }>;
+  /** The formats the video comes out in (ADR 0034, ADR 0039). */
+  formats: readonly VideoFormat[];
 }): ScriptDeskView {
   const { script, dossier } = input;
   const images: ImageView[] = input.images.candidates.map((c) => ({
@@ -302,15 +307,18 @@ export function scriptDesk(input: {
   if (look?.status === "done") {
     notes.push({
       tone: "ready",
-      text: long
-        ? `Cuadros mirados por la IA: ${look.frames} escenas en horizontal, ${look.applied} corregidas.`
-        : `Cuadros mirados por la IA: ${look.frames / 2} escenas en los dos formatos, ${look.applied} corregidas.`,
+      text:
+        input.formats.length > 1
+          ? `Cuadros mirados por la IA: ${look.frames / input.formats.length} escenas en los dos formatos, ${look.applied} corregidas.`
+          : `Cuadros mirados por la IA: ${look.frames} escenas en ${input.formats[0] === "9x16" ? "vertical" : "horizontal"}, ${look.applied} corregidas.`,
     });
   } else if (look?.status === "skipped") {
     notes.push({ tone: "cued", text: `No se miraron los cuadros: ${look.reason}` });
   }
-  // A long video comes out only in 16:9 (ADR 0034).
-  const pending = scenes.filter((s) => !s.frames?.normal || (!long && !s.frames.short)).length;
+  // Only the video's formats have a frame (ADR 0034, ADR 0039).
+  const pending = scenes.filter(
+    (s) => !s.frames || input.formats.some((f) => !s.frames?.[VIDEO_FORMAT_FOLDERS[f]]),
+  ).length;
   if (input.frames && pending > 0) {
     notes.push({
       tone: "cued",

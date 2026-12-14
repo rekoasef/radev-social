@@ -1,0 +1,2 @@
+ALTER TABLE "videos" ADD COLUMN "style" text DEFAULT 'archivo' NOT NULL;--> statement-breakpoint
+ALTER TABLE "videos" ADD CONSTRAINT "videos_style_valid" CHECK ("videos"."style" in ('archivo', 'noticiero'));

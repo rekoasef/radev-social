@@ -309,6 +309,20 @@
       "when": 1796833084601,
       "tag": "0043_public_dreaming_celestial",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797004410716,
+      "tag": "0044_normal_penance",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797256131246,
+      "tag": "0045_sour_wasp",
+      "breakpoints": true
     }
   ]
 }

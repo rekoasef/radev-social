@@ -1,0 +1,2 @@
+ALTER TABLE "videos" ADD COLUMN "formats" text DEFAULT 'both' NOT NULL;--> statement-breakpoint
+ALTER TABLE "videos" ADD CONSTRAINT "videos_formats_valid" CHECK ("videos"."formats" in ('9x16', '16x9', 'both'));

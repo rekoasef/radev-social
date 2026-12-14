@@ -13,7 +13,7 @@ type Format = {
   bytes: number;
 };
 
-/** Both formats, with the browser's own controls; the chapters jump the normal video. */
+/** The video's formats, with the browser's own controls; the chapters jump the normal video. */
 export function Players({
   formats,
   chapters,

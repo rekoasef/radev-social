@@ -1,4 +1,5 @@
 import "@fontsource-variable/inter-tight";
+import type { VideoStyle } from "@radev/core";
 import {
   AbsoluteFill,
   Audio,
@@ -13,6 +14,7 @@ import type { Graphic } from "../script";
 import { PHOTO_SIZE, type PhotoFormat, place, showsWhole, type View } from "./framing";
 import { GraphicView } from "./graphics";
 import { Karaoke } from "./karaoke";
+import { type StyleLook, styleLook } from "./styles";
 
 /** La voz de una escena: su WAV (relativo a la carpeta pública), sus palabras con tiempos y sus cuadros. */
 export type SceneVoice = {
@@ -44,7 +46,13 @@ export type Shot = {
   /** La primera escena de un capítulo de un video largo lleva su cartel (ADR 0034). */
   chapter?: { n: number; title: string };
 };
-export type PhotoVideoProps = { voices: SceneVoice[]; shots: Shot[]; format?: PhotoFormat };
+export type PhotoVideoProps = {
+  voices: SceneVoice[];
+  shots: Shot[];
+  format?: PhotoFormat;
+  /** The editing style (ADR 0040); without it, Archivo. */
+  style?: VideoStyle;
+};
 
 // Karaoke y crédito según el formato: en 16:9 los subtítulos van arriba y más chicos.
 const LAYOUT = {
@@ -83,6 +91,7 @@ export function SceneLayers({
   words,
   t,
   graphicTime,
+  look,
 }: {
   shot: SceneShot;
   format: PhotoFormat;
@@ -93,6 +102,7 @@ export function SceneLayers({
   t: number;
   /** El segundo en que se dibuja cada gráfico; null: no se dibuja. */
   graphicTime: (g: Graphic) => number | null;
+  look: StyleLook;
 }) {
   const lay = LAYOUT[format];
   const whole = showsWhole(shot.from, shot.to, shot.aspect, format, shot.whole);
@@ -123,22 +133,22 @@ export function SceneLayers({
           height: mix(a.dh, b.dh),
           left: mix(a.left, b.left),
           top: mix(a.top, b.top),
-          filter: "sepia(0.18) contrast(1.05) brightness(0.92)",
+          filter: look.photo.filter,
           boxShadow: whole ? "0 20px 60px rgba(0,0,0,0.6)" : undefined,
         }}
       />
+      {look.photo.tint && (
+        <AbsoluteFill
+          style={{ background: look.photo.tint.color, mixBlendMode: look.photo.tint.blend }}
+        />
+      )}
       {/* viñeta y degradados para que se lean los subtítulos y el crédito */}
-      <AbsoluteFill
-        style={{
-          background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%), linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 80%, rgba(0,0,0,0.6) 100%)",
-        }}
-      />
+      <AbsoluteFill style={{ background: look.shade }} />
       {(shot.graphics ?? []).map((g, i) => {
         const at = graphicTime(g);
         return at === null ? null : (
           // biome-ignore lint/suspicious/noArrayIndexKey: el orden de los gráficos es fijo
-          <GraphicView key={i} g={g} t={at} words={words} format={format} />
+          <GraphicView key={i} g={g} t={at} words={words} format={format} look={look.panel} />
         );
       })}
       {shot.opinion && (
@@ -148,8 +158,8 @@ export function SceneLayers({
             ...lay.opinion,
             padding: "8px 22px",
             borderRadius: 999,
-            background: "#E3B04B",
-            color: "#100D0A",
+            background: look.badge.background,
+            color: look.badge.color,
             fontFamily: "'Inter Tight Variable', sans-serif",
             fontWeight: 800,
             letterSpacing: "0.08em",
@@ -160,7 +170,13 @@ export function SceneLayers({
           Opinión
         </div>
       )}
-      <Karaoke words={words} highlight={shot.highlight ?? []} t={t} {...lay.karaoke} />
+      <Karaoke
+        words={words}
+        highlight={shot.highlight ?? []}
+        t={t}
+        {...lay.karaoke}
+        look={look.captions}
+      />
       <div
         style={{
           position: "absolute",
@@ -183,24 +199,40 @@ export function SceneLayers({
 const framesOf = (shot: Shot, voice: SceneVoice) =>
   voice.frames + Math.round((shot.tail ?? 0) * 30);
 
+/** Frames of a scene's entrance (ADR 0040): the fade from black and the flash. */
+export const ENTRANCE_FRAMES = { fade: 8, flash: 7 } as const;
+
 function PhotoScene({
   shot,
   voice,
   format,
+  look,
+  first,
 }: {
   shot: Shot;
   voice: SceneVoice;
   format: PhotoFormat;
+  look: StyleLook;
+  /** The video's first scene always fades in from black. */
+  first: boolean;
 }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const k = interpolate(frame, [0, framesOf(shot, voice)], [0, 1], {
     extrapolateRight: "clamp",
-    easing: (x) => x * x * (3 - 2 * x),
+    easing: look.motion === "smooth" ? (x) => x * x * (3 - 2 * x) : (x) => x,
   });
-  const fade = interpolate(frame, [0, 8], [0, 1], { extrapolateRight: "clamp" });
+  const entrance = first ? "fade" : look.entrance;
+  const fade =
+    entrance === "fade"
+      ? interpolate(frame, [0, ENTRANCE_FRAMES.fade], [0, 1], { extrapolateRight: "clamp" })
+      : 1;
+  const flash =
+    entrance === "flash"
+      ? interpolate(frame, [0, ENTRANCE_FRAMES.flash], [0.85, 0], { extrapolateRight: "clamp" })
+      : 0;
   return (
-    <AbsoluteFill style={{ background: "#0C0B0A", overflow: "hidden", opacity: fade }}>
+    <AbsoluteFill style={{ background: look.background, overflow: "hidden", opacity: fade }}>
       <SceneLayers
         shot={shot}
         format={format}
@@ -208,8 +240,12 @@ function PhotoScene({
         words={voice.words}
         t={frame / fps}
         graphicTime={() => frame / fps}
+        look={look}
       />
-      {shot.chapter && <ChapterCard chapter={shot.chapter} t={frame / fps} format={format} />}
+      {shot.chapter && (
+        <ChapterCard chapter={shot.chapter} t={frame / fps} format={format} look={look} />
+      )}
+      {flash > 0 && <AbsoluteFill style={{ background: "#FFFFFF", opacity: flash }} />}
       {voice.audio ? <Audio src={staticFile(voice.audio)} /> : null}
     </AbsoluteFill>
   );
@@ -226,10 +262,12 @@ export function ChapterCard({
   chapter,
   t,
   format,
+  look,
 }: {
   chapter: { n: number; title: string };
   t: number;
   format: PhotoFormat;
+  look: StyleLook;
 }) {
   const { from, until, fade } = CHAPTER_CARD;
   const k = interpolate(t, [from, from + fade, until - fade, until], [0, 1, 1, 0], {
@@ -247,9 +285,9 @@ export function ChapterCard({
         ...(wide ? { maxWidth: 640 } : { left: 70 }),
         opacity: k,
         transform: `translateX(${(1 - k) * 40}px)`,
-        background: "rgba(16,13,10,0.82)",
-        borderRight: "10px solid #E3B04B",
-        borderRadius: 18,
+        background: look.panel.background,
+        borderRight: `10px solid ${look.badge.background}`,
+        borderRadius: look.panel.radius,
         padding: wide ? "22px 32px" : "26px 36px",
         textAlign: "right",
         fontFamily: "'Inter Tight Variable', sans-serif",
@@ -258,7 +296,7 @@ export function ChapterCard({
     >
       <div
         style={{
-          color: "#E3B04B",
+          color: look.badge.background,
           fontSize: wide ? 26 : 32,
           fontWeight: 800,
           letterSpacing: "0.14em",
@@ -269,7 +307,7 @@ export function ChapterCard({
       </div>
       <div
         style={{
-          color: "#F1E8D4",
+          color: look.panel.text,
           fontSize: wide ? 52 : 64,
           fontWeight: 800,
           lineHeight: 1.05,
@@ -289,7 +327,8 @@ export const photoFrames = ({ voices, shots }: PhotoVideoProps) =>
     0,
   );
 
-export const PhotoVideo = ({ voices, shots, format = "9x16" }: PhotoVideoProps) => {
+export const PhotoVideo = ({ voices, shots, format = "9x16", style }: PhotoVideoProps) => {
+  const look = styleLook(style);
   let from = 0;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
@@ -302,7 +341,7 @@ export const PhotoVideo = ({ voices, shots, format = "9x16" }: PhotoVideoProps) 
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: el orden de los planos es fijo
           <Sequence key={i} from={start} durationInFrames={frames}>
-            <PhotoScene shot={shot} voice={voice} format={format} />
+            <PhotoScene shot={shot} voice={voice} format={format} look={look} first={i === 0} />
           </Sequence>
         );
       })}

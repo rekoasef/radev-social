@@ -17,6 +17,8 @@ const video = (over: Partial<Video> = {}): Video => ({
   voiceId: null,
   form: null,
   length: "short",
+  formats: "both",
+  style: "archivo",
   contribution: null,
   stage: "researching",
   progress: null,
@@ -84,6 +86,7 @@ function setup(
     makeContext: (v) => ({
       voice: async () => null,
       recentForms: async () => [],
+      recentVideos: async () => [],
       mediaDir: "/media/videos/v1",
       video: v,
       log: quiet,

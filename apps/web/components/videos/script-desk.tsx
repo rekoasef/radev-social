@@ -1,6 +1,6 @@
 "use client";
 
-import { CONTRIBUTION_MAX, FORM_LABELS, VIDEO_FORMS } from "@radev/core";
+import { CONTRIBUTION_MAX, FORM_LABELS, VIDEO_FORMS, type VideoStyle } from "@radev/core";
 import { Fragment, useActionState, useCallback, useId, useState } from "react";
 import {
   approveScriptAction,
@@ -12,6 +12,7 @@ import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
 import type { RecordingPart, RecordingState } from "@/lib/video-recording";
 import type { SceneView, ScriptDeskView } from "@/lib/video-script";
+import { ChangeStyle } from "./change-style";
 import { DeskErrors } from "./desk-errors";
 import { ImageSheet } from "./image-sheet";
 import { RecordingPanel } from "./recording-panel";
@@ -34,6 +35,7 @@ export function ScriptDesk({
   videoId,
   version,
   desk,
+  style,
   drawing,
   paused,
   voiceLeft,
@@ -45,6 +47,7 @@ export function ScriptDesk({
   videoId: string;
   version: number;
   desk: ScriptDeskView;
+  style: VideoStyle;
   /** Frames are on their way (the page refreshes itself). */
   drawing: boolean;
   /** A paused video cannot be approved until it is resumed. */
@@ -301,6 +304,9 @@ export function ScriptDesk({
               {desk.framesPending > 0 && <DrawFrames videoId={videoId} drawing={drawing} />}
             </section>
           )}
+
+          {/* The key starts it over once the change is saved. */}
+          <ChangeStyle key={style} videoId={videoId} style={style} desk="script" paused={paused} />
 
           <RecordingPanel videoId={videoId} parts={recordings} paused={paused} />
 

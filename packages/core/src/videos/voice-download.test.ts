@@ -45,7 +45,7 @@ describe("download", () => {
   });
 
   it("lays out the same folder the V0 spike left: short and normal, three files each", () => {
-    expect(packageFiles("mona").map((f) => f.path)).toEqual([
+    expect(packageFiles("mona", { length: "short", formats: "both" }).map((f) => f.path)).toEqual([
       "mona/short/video.mp4",
       "mona/short/miniatura.png",
       "mona/short/descripcion.txt",
@@ -55,13 +55,29 @@ describe("download", () => {
     ]);
   });
 
-  it("a long video is only horizontal: only the normal folder (ADR 0034)", () => {
-    expect(packageFiles("mona", "long").map((f) => f.path)).toEqual([
+  it("only the picked format's folder (ADR 0039)", () => {
+    expect(packageFiles("mona", { length: "short", formats: "9x16" }).map((f) => f.path)).toEqual([
+      "mona/short/video.mp4",
+      "mona/short/miniatura.png",
+      "mona/short/descripcion.txt",
+    ]);
+    expect(packageFiles("mona", { length: "short", formats: "16x9" }).map((f) => f.path)).toEqual([
       "mona/normal/video.mp4",
       "mona/normal/miniatura.png",
       "mona/normal/descripcion.txt",
     ]);
-    expect(formatsFor("short")).toEqual(["9x16", "16x9"]);
-    expect(formatsFor("long")).toEqual(["16x9"]);
+  });
+
+  it("a long video is only horizontal, whatever was picked (ADR 0034)", () => {
+    expect(packageFiles("mona", { length: "long", formats: "9x16" }).map((f) => f.path)).toEqual([
+      "mona/normal/video.mp4",
+      "mona/normal/miniatura.png",
+      "mona/normal/descripcion.txt",
+    ]);
+    expect(formatsFor({ length: "short", formats: "both" })).toEqual(["9x16", "16x9"]);
+    expect(formatsFor({ length: "short", formats: "9x16" })).toEqual(["9x16"]);
+    expect(formatsFor({ length: "short", formats: "16x9" })).toEqual(["16x9"]);
+    expect(formatsFor({ length: "long", formats: "both" })).toEqual(["16x9"]);
+    expect(formatsFor({ length: "long", formats: "9x16" })).toEqual(["16x9"]);
   });
 });

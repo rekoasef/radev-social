@@ -35,16 +35,44 @@ export type VideoRenderer = {
   ): Promise<number[]>;
 };
 
-export const remotionRenderer: VideoRenderer = {
-  async renderStills(jobs) {
-    const first = jobs[0];
-    if (!first) return;
-    const entryPoint = fileURLToPath(import.meta.resolve("@radev/video/render/entry"));
-    const serveUrl = await bundle({ entryPoint, publicDir: first.publicDir });
+/**
+ * One bundle and one Chrome for `work`. Remotion leaves the bundle (with a copy of the video's
+ * folder, ~140 MB) in the system's temp dir: it is removed after, even if the render fails.
+ */
+async function withStudio<T>(
+  options: {
+    publicDir: string;
+    /** Links the folder into the bundle instead of copying it. */
+    symlink?: boolean;
+  },
+  work: (serveUrl: string, browser: Awaited<ReturnType<typeof openBrowser>>) => Promise<T>,
+): Promise<T> {
+  const entryPoint = fileURLToPath(import.meta.resolve("@radev/video/render/entry"));
+  const serveUrl = await bundle({
+    entryPoint,
+    publicDir: options.publicDir,
+    symlinkPublicDir: options.symlink ?? false,
+  });
+  try {
     const browser = await openBrowser("chrome", {
       chromiumOptions: { flags: { "font-render-hinting": false } },
     });
     try {
+      return await work(serveUrl, browser);
+    } finally {
+      await browser.close({ silent: true });
+    }
+  } finally {
+    // With a linked folder, only the link inside goes, not the files.
+    await rm(serveUrl, { recursive: true, force: true });
+  }
+}
+
+export const remotionRenderer: VideoRenderer = {
+  async renderStills(jobs) {
+    const first = jobs[0];
+    if (!first) return;
+    await withStudio({ publicDir: first.publicDir }, async (serveUrl, browser) => {
       for (const job of jobs) {
         const inputProps = job.props as unknown as Record<string, unknown>;
         const composition = await selectComposition({
@@ -65,20 +93,13 @@ export const remotionRenderer: VideoRenderer = {
           ...(frame ? { imageFormat: "jpeg" as const, jpegQuality: 82, scale: 0.5 } : {}),
         });
       }
-    } finally {
-      await browser.close({ silent: true });
-    }
+    });
   },
 
   async renderAll(jobs, onProgress) {
     const first = jobs[0];
     if (!first) return [];
-    const entryPoint = fileURLToPath(import.meta.resolve("@radev/video/render/entry"));
-    const serveUrl = await bundle({ entryPoint, publicDir: first.publicDir });
-    const browser = await openBrowser("chrome", {
-      chromiumOptions: { flags: { "font-render-hinting": false } },
-    });
-    try {
+    return withStudio({ publicDir: first.publicDir }, async (serveUrl, browser) => {
       const times: number[] = [];
       for (const [index, job] of jobs.entries()) {
         const inputProps = job.props as unknown as Record<string, unknown>;
@@ -104,9 +125,7 @@ export const remotionRenderer: VideoRenderer = {
         times.push(Date.now() - started);
       }
       return times;
-    } finally {
-      await browser.close({ silent: true });
-    }
+    });
   },
 };
 
@@ -121,18 +140,13 @@ export type EditRenderJob = {
 
 /**
  * An edit's video (ADR 0037, E7). The edit's folder is linked into the bundle, not copied: it holds
- * the originals (up to 2 GB) and the render only reads the copies. The bundle is removed after.
+ * the originals (up to 2 GB) and the render only reads the copies.
  */
 export async function renderEdit(
   job: EditRenderJob,
   onProgress?: (fraction: number) => void,
 ): Promise<number> {
-  const entryPoint = fileURLToPath(import.meta.resolve("@radev/video/render/entry"));
-  const serveUrl = await bundle({ entryPoint, publicDir: job.publicDir, symlinkPublicDir: true });
-  const browser = await openBrowser("chrome", {
-    chromiumOptions: { flags: { "font-render-hinting": false } },
-  });
-  try {
+  return withStudio({ publicDir: job.publicDir, symlink: true }, async (serveUrl, browser) => {
     const inputProps = job.props as unknown as Record<string, unknown>;
     const composition = await selectComposition({
       serveUrl,
@@ -154,11 +168,7 @@ export async function renderEdit(
       puppeteerInstance: browser,
     });
     return Date.now() - started;
-  } finally {
-    await browser.close({ silent: true });
-    // A folder of the system's temp dir; the link inside goes, not the edit's files.
-    await rm(serveUrl, { recursive: true, force: true });
-  }
+  });
 }
 
 export function probeVideo(file: string): Promise<VideoProbe> {

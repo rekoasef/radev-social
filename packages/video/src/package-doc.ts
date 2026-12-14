@@ -1,20 +1,30 @@
 import { z } from "zod";
 import type { ImageCandidate } from "./images";
-import { type Publication, publicationSchema } from "./publication";
+import { type Publication, packagePublicationSchema } from "./publication";
 
 // El documento `package` de la oficina de Publicación: lo que se sube a YouTube (título, gancho,
-// capítulos, las dos descripciones) y dónde quedaron las miniaturas. Es lo que baja el operador.
+// capítulos, las descripciones) y dónde quedaron las miniaturas. Es lo que baja el operador. Tiene
+// solo lo de los formatos del video (ADR 0039).
 
-export const packageDocSchema = z.object({
-  publication: publicationSchema,
-  /** La descripción del video normal (16:9): con capítulos y todos los créditos. */
-  descriptionNormal: z.string(),
-  /** La del Short (9:16): sin capítulos, con #Shorts. Un largo no tiene Short (ADR 0034). */
-  descriptionShort: z.string().optional(),
-  credits: z.string(),
-  /** Relativo a la carpeta del video. Un largo tiene solo la de 16:9. */
-  thumbnails: z.object({ "9x16": z.string().optional(), "16x9": z.string() }),
-});
+export const packageDocSchema = z
+  .object({
+    publication: packagePublicationSchema,
+    /** La descripción del video normal (16:9): con capítulos y todos los créditos. Un video solo Short no la tiene. */
+    descriptionNormal: z.string().optional(),
+    /** La del Short (9:16): sin capítulos, con #Shorts. Un largo o uno solo 16:9 no la tiene. */
+    descriptionShort: z.string().optional(),
+    credits: z.string(),
+    /**
+     * Huella de lo que leyó la IA (el guion y los formatos). Si no cambió y el operador no pidió
+     * nada, la publicación se reutiliza (ADR 0040). Los paquetes viejos no la tienen.
+     */
+    basis: z.string().optional(),
+    /** Relativo a la carpeta del video, una por formato del video. */
+    thumbnails: z
+      .object({ "9x16": z.string().optional(), "16x9": z.string().optional() })
+      .refine((t) => t["9x16"] || t["16x9"], "Falta la miniatura."),
+  })
+  .refine((d) => d.descriptionNormal || d.descriptionShort, "Falta la descripción.");
 export type PackageDoc = z.infer<typeof packageDocSchema>;
 
 export type ThumbnailProps = {

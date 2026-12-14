@@ -73,6 +73,11 @@ export const VIDEO_TRANSITIONS = {
     to: "script_review",
     label: "volver al escritorio del guion",
   },
+  /**
+   * Another editing style for a finished video (ADR 0040): only the render changes, so neither the
+   * voice nor the publication is paid again. No note: nothing was wrong.
+   */
+  changeStyle: { from: ["in_review"], to: "rendering", label: "cambiar el estilo de" },
   /** An approved video that needs another look (any edit invalidates the approval). */
   reopen: { from: ["approved"], to: "in_review", label: "volver a revisar" },
   archive: {

@@ -6,6 +6,7 @@ import {
   INITIAL_STAGE,
   needsNote,
   nextStage,
+  nextVideoStyle,
   type PauseReason,
   pauseVideo,
   REVIEW_STAGES,
@@ -17,13 +18,15 @@ import {
   type VideoEvent,
   type VideoFailure,
   type VideoForm,
+  type VideoFormatChoice,
   type VideoLength,
   type VideoProgress,
   type VideoStage,
+  type VideoStyle,
   WORKING_STAGES,
   type WorkingStage,
 } from "@radev/core";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   type GenerationRun,
   generationRuns,
@@ -79,7 +82,22 @@ export type CreateVideoInput = {
   form?: VideoForm | null;
   /** Short by default (ADR 0034). */
   length?: VideoLength;
+  /** Both by default; «Nuevo video» offers only the Short first (ADR 0039). */
+  formats?: VideoFormatChoice;
+  /** Absent: the one that rotation gives (ADR 0040). */
+  style?: VideoStyle;
 };
+
+/** The styles of the latest videos, newest first, without the discarded ones (ADR 0040). */
+export async function recentVideoStyles(db: Executor, limit = 20): Promise<VideoStyle[]> {
+  const rows = await db
+    .select({ style: videos.style })
+    .from(videos)
+    .where(ne(videos.stage, "archived"))
+    .orderBy(desc(videos.createdAt))
+    .limit(limit);
+  return rows.map((r) => r.style);
+}
 
 /** A new video starts at the first office (Research). The job is queued by the caller. */
 export async function createVideo(db: Executor, input: CreateVideoInput): Promise<Video> {
@@ -92,6 +110,8 @@ export async function createVideo(db: Executor, input: CreateVideoInput): Promis
       voiceId: input.voiceId ?? null,
       form: input.form ?? null,
       length: input.length ?? "short",
+      formats: input.formats ?? "both",
+      style: input.style ?? nextVideoStyle(await recentVideoStyles(db)),
       stage: INITIAL_STAGE,
     })
     .returning();
@@ -156,7 +176,7 @@ async function applyTransition(
     const note = checkRejectionNote(options.note);
     if (!note.ok) return note;
     rejectionNote = note.note;
-  } else if (event === "approveScript" || event === "approveVideo") {
+  } else if (event === "approveScript" || event === "approveVideo" || event === "changeStyle") {
     rejectionNote = null;
   }
 
@@ -490,6 +510,85 @@ export async function recentScriptForms(
   return rows.map((r) => r.form);
 }
 
+/** A video of the channel with what the similarity check compares (ADR 0038). */
+export type ChannelVideoDocs = {
+  id: string;
+  title: string | null;
+  topic: string;
+  /** The latest `script`, or the `draft` before the images exist. */
+  script: unknown;
+  /** The `publication` of the latest `package`; null before the Publication office. */
+  publication: unknown;
+  /** Image id → Commons page, from the latest `images` (recreations left out). */
+  imagePages: Record<string, string> | null;
+};
+
+const latestDoc = (kind: VideoDocumentKind) => sql`(
+  select ${videoDocuments.data} from ${videoDocuments}
+  where ${videoDocuments.videoId} = ${videos}.id and ${videoDocuments.kind} = ${kind}
+  order by ${videoDocuments.version} desc limit 1
+)`;
+
+/** What `ChannelVideoDocs` is made of. Only the fields compared travel: not the whole images. */
+const channelDocColumns = {
+  id: videos.id,
+  title: videos.title,
+  topic: videos.topic,
+  script: sql<unknown>`coalesce(${latestDoc("script")}, ${latestDoc("draft")})`,
+  publication: sql<unknown>`${latestDoc("package")} -> 'publication'`,
+  imagePages: sql<Record<string, string> | null>`(
+    select jsonb_object_agg(c ->> 'id', c ->> 'page')
+    from jsonb_array_elements(${latestDoc("images")} -> 'candidates') as c
+    where not (c ? 'recreation') and coalesce(c ->> 'page', '') <> ''
+  )`,
+};
+
+/** One video with what the similarity check compares (ADR 0038). */
+export async function getChannelVideoDocs(
+  db: Executor,
+  videoId: string,
+): Promise<ChannelVideoDocs | null> {
+  const [row] = await db
+    .select(channelDocColumns)
+    .from(videos)
+    .where(eq(videos.id, videoId))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * The latest videos of a channel (same brand, or none for both), most recent first, for the
+ * similarity check (ADR 0038). Discarded videos do not count; neither do those without a script.
+ * `createdBefore`: only the ones made before a video (what it could have repeated).
+ */
+export async function listChannelVideoDocs(
+  db: Executor,
+  options: {
+    brandId: string | null;
+    excludeVideoId?: string;
+    createdBefore?: Date;
+    limit?: number;
+  },
+): Promise<ChannelVideoDocs[]> {
+  return db
+    .select(channelDocColumns)
+    .from(videos)
+    .where(
+      and(
+        options.excludeVideoId ? ne(videos.id, options.excludeVideoId) : undefined,
+        options.createdBefore ? lt(videos.createdAt, options.createdBefore) : undefined,
+        ne(videos.stage, "archived"),
+        sql`${videos.brandId} is not distinct from ${options.brandId}::uuid`,
+        sql`exists (
+          select 1 from ${videoDocuments}
+          where ${videoDocuments.videoId} = ${videos}.id and ${videoDocuments.kind} in ('script', 'draft')
+        )`,
+      ),
+    )
+    .orderBy(desc(videos.createdAt))
+    .limit(options.limit ?? 10);
+}
+
 // ───────────── the video desk ─────────────
 
 /** Approves or returns the video the operator watched (its package version). */
@@ -510,6 +609,31 @@ export function decideVideo(
     if (!seen.ok) return seen;
     const outcome = await transitionVideo(tx, videoId, event, { note });
     return outcome.ok ? { ok: true } : outcome;
+  });
+}
+
+export type ChangeStyleOutcome =
+  /** `stage`: where the video is now. At the script desk it stays; at the video's, it renders. */
+  { ok: true; stage: "script_review" | "rendering" } | { ok: false; reason: string };
+
+/**
+ * Another editing style, until the video is approved (ADR 0040). At the script desk nothing else
+ * changes (its frames are drawn again); at the video desk the video is rendered again.
+ */
+export function changeVideoStyle(
+  db: Executor,
+  videoId: string,
+  style: VideoStyle,
+): Promise<ChangeStyleOutcome> {
+  return atomic(db, async (tx) => {
+    const [video] = await tx.select().from(videos).where(eq(videos.id, videoId)).for("update");
+    if (!video) return { ok: false, reason: "Ese video no existe." };
+    if (video.style === style) return { ok: false, reason: "Ese video ya tiene ese estilo." };
+    const atScript = video.stage === "script_review";
+    const outcome = await transitionVideo(tx, videoId, atScript ? "editScript" : "changeStyle");
+    if (!outcome.ok) return outcome;
+    await tx.update(videos).set({ style }).where(eq(videos.id, videoId));
+    return { ok: true, stage: atScript ? "script_review" : "rendering" };
   });
 }
 

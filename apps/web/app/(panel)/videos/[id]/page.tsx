@@ -9,6 +9,7 @@ import { Tally } from "@/components/console/tally";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { FolderTab } from "@/components/videos/folder-tab";
 import { ScriptDesk } from "@/components/videos/script-desk";
+import { SimilarityNotes } from "@/components/videos/similarity-notes";
 import { DiscardVideoButton, RetryVideoForm } from "@/components/videos/video-controls";
 import { VideoDesk } from "@/components/videos/video-desk";
 import { db } from "@/lib/db";
@@ -18,6 +19,7 @@ import { describeVideo, folders } from "@/lib/video-display";
 import { loadScriptDocuments } from "@/lib/video-documents";
 import { combineRecordings, loadRecordings } from "@/lib/video-recording";
 import { scriptDesk } from "@/lib/video-script";
+import { loadSimilarity } from "@/lib/video-similarity";
 import { STUDIO_TIME_ZONE, startOfDay, startOfMonth } from "@/lib/video-time";
 
 export const metadata: Metadata = { title: "Video · RAdev Social" };
@@ -34,6 +36,8 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
   const documents = video.stage === "script_review" ? await loadScriptDocuments(video.id) : null;
   const finished = video.stage === "in_review" || video.stage === "approved";
   const delivery = finished ? await loadDelivery(video) : null;
+  // Only at the two desks: that is where the operator can still change it (ADR 0038).
+  const similarity = documents || video.stage === "in_review" ? await loadSimilarity(video) : null;
   const desk = documents
     ? scriptDesk({ videoId: video.id, topic: video.topic, ...documents })
     : null;
@@ -75,11 +79,13 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
         </div>
       </div>
       <Tally state={view.tally}>{view.status}</Tally>
+      {similarity && <SimilarityNotes report={similarity} />}
       {documents && desk && (
         <ScriptDesk
           videoId={video.id}
           version={documents.version}
           desk={desk}
+          style={video.style}
           drawing={drawing}
           paused={video.pausedAt !== null}
           voiceLeft={quota ? Math.max(0, quota.limit - quota.used) : null}
@@ -98,6 +104,7 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
         <VideoDesk
           videoId={video.id}
           delivery={delivery}
+          style={video.style}
           approved={video.stage === "approved"}
           paused={video.pausedAt !== null}
         />

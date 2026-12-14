@@ -10,7 +10,7 @@ El video de la Mona Lisa salió de punta a punta con scripts de la spike: invest
 
 **Decisión.**
 1. **El formato de V1 es el documental.** Los videos duran de 1,5 a 2,5 min y cada historia se cuenta con imágenes de archivo con licencia libre (dominio público, CC0, CC BY, CC BY-SA; nunca NC ni ND), siempre acreditadas en pantalla y en la descripción. Los monigotes, el kit de piezas, el Estudio y los looks quedan en la spike como historia: **no pasan al sistema**.
-2. **Cada video sale en dos formatos**:
+2. **Cada video sale en dos formatos** *(desde el 2026-12-11 el operador elige: solo Short, solo 16:9 o los dos; ADR 0039)*:
    - **Short** (9:16), con una descripción corta, sin capítulos y con #Shorts.
    - **Normal** (16:9), con la descripción completa y capítulos.
    - El guion, las imágenes y la voz son los mismos. Solo se renderiza dos veces: unos 4 min de máquina cada uno, sin gastar Claude ni créditos de ElevenLabs.

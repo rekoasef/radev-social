@@ -109,8 +109,9 @@ pnpm --filter @radev/video-worker dev   # lo mismo, reiniciando al cambiar el c�
         # el panel está en /videos; sin este worker la web no gasta nada (solo encola)
 docker compose --profile video up -d --build video-worker   # el mismo worker en Docker (T13; + `web` para todo en Docker)
 docker compose stop video-worker        # UNA sola copia del worker a la vez: frenar esta antes de usar la de pnpm
-pnpm --filter @radev/video-worker video "<tema>" [--long] [--out <carpeta>]   # un video de punta a punta desde la terminal (T9; --long: largo, ADR 0034)
+pnpm --filter @radev/video-worker video "<tema>" [--long] [--format 9x16|16x9|both] [--style archivo|noticiero] [--out <carpeta>]   # un video de punta a punta desde la terminal (T9; --long: largo, ADR 0034; --format: por defecto solo Short, ADR 0039; --style: por defecto el que toca, ADR 0040)
         # se frena en el guion y en el video; --resume <id> [--approve | --reject "<nota>" --to script|voice|render] [--no-prompt]
+pnpm --filter @radev/video-worker styles:preview <id> [--scenes 1,4] [--format 16x9] [--clip]   # los estilos de edición sobre un video local (ADR 0040), sin gastar
 npx vitest run packages/video packages/core apps/video-worker   # tests del módulo
 
 # Video: spike V0 (histórico, `cd spikes/video-v0`; el formato de monigotes y el Estudio se descartaron)

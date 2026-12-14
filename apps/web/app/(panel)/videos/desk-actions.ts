@@ -6,9 +6,11 @@ import {
   FORM_LABELS,
   VIDEO_FORMS,
   VIDEO_JOBS,
+  VIDEO_STYLES,
   type VideoForm,
 } from "@radev/core";
 import {
+  changeVideoStyle,
   decideScript,
   decideVideo,
   getVideo,
@@ -170,7 +172,34 @@ export async function returnToScriptAction(
   form: FormData,
 ): Promise<DeskState> {
   await requireOperator();
-  return answer(form, "returnToScriptDesk");
+  const state = await answer(form, "returnToScriptDesk");
+  // The style may have changed at the video desk (ADR 0040): its frames were never drawn.
+  if (state.status === "done") {
+    await queueVideoFrames(String(form.get("videoId"))).catch((cause) =>
+      console.error("video: frames not queued", cause),
+    );
+  }
+  return state;
+}
+
+/** Another editing style, at either desk (ADR 0040): draws the frames again, or the whole video. */
+export async function changeStyleAction(_previous: DeskState, form: FormData): Promise<DeskState> {
+  await requireOperator();
+  const input = z
+    .object({ videoId: z.uuid(), style: z.enum(VIDEO_STYLES) })
+    .safeParse({ videoId: form.get("videoId"), style: form.get("style") });
+  if (!input.success) return fail("Elegí un estilo.");
+  const { videoId, style } = input.data;
+  const outcome = await changeVideoStyle(db, videoId, style);
+  if (!outcome.ok) return fail(outcome.reason);
+  // A lost send is not a lost video: the worker's sweep queues the render again, and the script
+  // desk has «Dibujar los cuadros».
+  await (outcome.stage === "rendering"
+    ? queueVideoOffice(videoId, "rendering")
+    : queueVideoFrames(videoId)
+  ).catch((cause) => console.error("video: style change not queued", cause));
+  revalidatePath("/videos", "layout");
+  return { status: "done" };
 }
 
 const RETURN_TO = {

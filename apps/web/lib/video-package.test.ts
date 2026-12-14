@@ -12,6 +12,7 @@ const video: DownloadableVideo = {
   title: "El robo de la Mona Lisa",
   topic: "mona lisa",
   length: "short",
+  formats: "both",
 };
 const folder = `videos/${video.id}`;
 // Bigger than one chunk, so a file arrives in pieces.
@@ -74,6 +75,19 @@ describe("videoPackageResponse", () => {
         `${root}/normal/descripcion.txt`,
         `${root}/normal/miniatura.png`,
         `${root}/normal/video.mp4`,
+      ].sort(),
+    );
+  });
+
+  it("zips only the short folder of a video that is only a Short (ADR 0039)", async () => {
+    const files = await unzip(await videoPackageResponse({ ...video, formats: "9x16" }));
+    const root = "el-robo-de-la-mona-lisa";
+    expect(Object.keys(files).sort()).toEqual(
+      [
+        `${root}/creditos.txt`,
+        `${root}/short/descripcion.txt`,
+        `${root}/short/miniatura.png`,
+        `${root}/short/video.mp4`,
       ].sort(),
     );
   });

@@ -1,8 +1,10 @@
+import { STYLE_LABELS, type VideoStyle } from "@radev/core";
 import { Plate } from "@/components/console/plate";
 import { CopyButton } from "@/components/posts/copy-button";
 import { API_COST_NOTE } from "@/lib/api-cost";
 import type { Delivery } from "@/lib/video-delivery";
 import { elapsed } from "@/lib/video-display";
+import { ChangeStyle } from "./change-style";
 import { Players } from "./players";
 import { ReopenVideo, VideoDecision } from "./video-decision";
 
@@ -16,11 +18,13 @@ const size = (bytes: number) =>
 export function VideoDesk({
   videoId,
   delivery,
+  style,
   approved,
   paused,
 }: {
   videoId: string;
   delivery: Delivery;
+  style: VideoStyle;
   approved: boolean;
   paused: boolean;
 }) {
@@ -31,7 +35,12 @@ export function VideoDesk({
     <>
       <p className="timecode flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-ink-dim">
         <span>{delivery.seconds.toFixed(1).replace(".", ",")} s</span>
-        <span>Short 9:16 y normal 16:9</span>
+        <span>
+          {delivery.formats
+            .map((f) => (f.format === "9x16" ? "Short 9:16" : "normal 16:9"))
+            .join(" y ")}
+        </span>
+        <span>Estilo: {STYLE_LABELS[style]}</span>
         <span>{delivery.scenes} escenas</span>
         <span>{number.format(delivery.characters)} caracteres de voz</span>
       </p>
@@ -65,8 +74,11 @@ export function VideoDesk({
             <div className="grid gap-4 md:grid-cols-2">
               {(
                 [
-                  ["Normal · con capítulos", delivery.descriptions.normal],
-                  // A long video has no Short (ADR 0034).
+                  // Only the video's formats: a long one has no Short (ADR 0034), and only a
+                  // Short has no normal one (ADR 0039).
+                  ...(delivery.descriptions.normal
+                    ? [["Normal · con capítulos", delivery.descriptions.normal] as const]
+                    : []),
                   ...(delivery.descriptions.short
                     ? [["Short · #Shorts", delivery.descriptions.short] as const]
                     : []),
@@ -133,6 +145,9 @@ export function VideoDesk({
               characters={delivery.characters}
               paused={paused}
             />
+          )}
+          {!approved && (
+            <ChangeStyle key={style} videoId={videoId} style={style} desk="video" paused={paused} />
           )}
           <section aria-labelledby="package-heading" className="desk-panel flex flex-col gap-3">
             <h2 id="package-heading" className="plate-text flex justify-between text-ink">
