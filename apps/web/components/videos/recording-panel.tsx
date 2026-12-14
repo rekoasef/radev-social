@@ -84,7 +84,7 @@ function PartRecording({
       <CopyButton label="Copiar el texto" text={script} />
 
       {recording.state === "listening" && (
-        <Tally state="cued">Escuchando tu audio… puede tardar unos minutos.</Tally>
+        <Tally state="cued">Escuchando tu audio… tarda unas cinco veces lo que dura.</Tally>
       )}
       {recording.state === "ready" && (
         <p className="text-sm text-ink">

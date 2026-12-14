@@ -27,7 +27,7 @@ Cada paso deja su resultado en la carpeta (`phrases.json`, `catalog.json`, `plan
 | Hallazgo | Qué hacer |
 |---|---|
 | Los tiempos comunes de Whisper (los que usa hoy `video-worker`) erran 0,6 s y hasta 1,6 s | Alineación DTW (`-dtw`): el **final** de cada palabra queda a 0,06 s; el 90 %, a 0,2 s o menos |
-| El modelo `small` entiende mal a una persona real | `large-v3-turbo` q5: 547 MB. Tardó 1,5 veces lo que dura la grabación en esta PC; **falta medirlo en el servidor** |
+| El modelo `small` entiende mal a una persona real | `large-v3-turbo` q5: 547 MB. Tardó 1,5 veces lo que dura la grabación en esta PC y 4,4 en el servidor |
 | Se saltea arranques fallidos y ruidos | Un tramo con sonido y sin palabras no entra. No volver a escucharlo: inventa («Gracias por ver el video») |
 | Inventa palabras donde nadie habla, todas en el mismo instante | Se descartan por código |
 | Escuchar el video ya cortado da mejor texto («se tiza a mano» y no «se pisa») | Segunda escucha del corte para los subtítulos |

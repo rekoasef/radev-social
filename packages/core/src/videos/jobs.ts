@@ -139,8 +139,9 @@ export const VIDEO_QUEUE_OPTIONS = {
   [VIDEO_JOBS.pin]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 10 * 60 },
   // Reads a file already on disk and makes its small copy.
   [VIDEO_JOBS.recreation]: { retryLimit: 1, retryDelay: 20, expireInSeconds: 5 * 60 },
-  // Whisper on the CPU: a few minutes for a long recording.
-  [VIDEO_JOBS.recording]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 30 * 60 },
+  // Whisper on the server takes 4.4 times the recording: ~12 minutes for a chapter, about twice next
+  // to a render.
+  [VIDEO_JOBS.recording]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 60 * 60 },
   // A research is up to 10 minutes, and it may wait for the office that holds the AI lock.
   [VIDEO_JOBS.ideas]: { retryLimit: 1, retryDelay: 60, expireInSeconds: 45 * 60 },
   // One bundle and a few stills: under a minute.

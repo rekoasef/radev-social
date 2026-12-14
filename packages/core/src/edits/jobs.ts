@@ -49,7 +49,7 @@ export const EDIT_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 90 * 60,
   },
-  // Whisper on the CPU takes about 1.5 times the recording on a PC; not measured on the server yet.
+  // Whisper on the CPU: 4.4 times the recording on the server (2026-12-14), more next to a render.
   [EDIT_JOBS.transcribe]: {
     retryLimit: 1,
     retryDelay: 60,
@@ -63,11 +63,12 @@ export const EDIT_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 60 * 60,
   },
-  // One ElevenLabs call (up to 5 minutes) or Whisper on a recording of 90 s at most. A failure is
+  // One ElevenLabs call (up to 5 minutes) or Whisper on a recording of about 90 s (7 minutes on the
+  // server, about twice next to a render). A failure is
   // left on the edit for «Reintentar»: a retry by itself could pay the voice twice.
   [EDIT_JOBS.voice]: {
     retryLimit: 0,
-    expireInSeconds: 20 * 60,
+    expireInSeconds: 45 * 60,
   },
   // One render at a time on the server (2 cores), shared with the documentaries: it may wait for
   // one of theirs. A render costs nothing, so a failure is tried once more.

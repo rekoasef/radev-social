@@ -205,7 +205,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 ### Videos a cámara (segunda versión, aprobada el 2026-12-14)
 
 - [x] C0 Prueba con una grabación real: Whisper, silencios y corte por frases (`spikes/video-camera`, 2026-12-14)
-- [x] C1 Elegir «A cámara» al crear, y la transcripción (Whisper con DTW y el modelo grande, también para el audio propio). Programado el 2026-12-14; falta medirlo en el servidor
+- [x] C1 Elegir «A cámara» al crear, y la transcripción (Whisper con DTW y el modelo grande, también para el audio propio). Hecho el 2026-12-14, sin deploy
 - [ ] C2 Corte por frases con la IA y sus controles, catálogo de las tomas de apoyo y toma por palabra
 - [ ] C3 Subtítulos y panel de transcripción en el editor
 - [ ] C4 Tomas de apoyo que tapan la imagen, acercamientos, transiciones, carteles, música y efectos (como la segunda versión de C0)

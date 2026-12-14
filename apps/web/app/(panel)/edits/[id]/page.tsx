@@ -173,8 +173,8 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
       {edit.stage === "transcribing" && !edit.failure && (
         <p className="text-sm text-ink">
-          Escuchando la grabación para escribir qué se dice y cuándo. Tarda más que lo que dura el
-          video: en uno de dos minutos, varios minutos.
+          Escuchando la grabación para escribir qué se dice y cuándo. Tarda unas cinco veces lo que
+          dura: una de dos minutos, unos diez. Podés cerrar la página.
         </p>
       )}
 
@@ -189,7 +189,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
       {edit.stage === "voicing" && !edit.failure && (
         <p className="text-sm text-ink">
           {edit.voiceSource === "uploaded"
-            ? "Escuchando tu audio para armar los subtítulos. Tarda más o menos lo que dura el audio."
+            ? "Escuchando tu audio para armar los subtítulos. Tarda unas cinco veces lo que dura."
             : "Generando la voz con ElevenLabs. Tarda menos de un minuto; después vuelve al editor."}
         </p>
       )}

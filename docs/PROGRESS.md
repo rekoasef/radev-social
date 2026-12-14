@@ -10,20 +10,22 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-14)
 >
-> **▶▶ PRÓXIMO PASO: medir Whisper en el servidor (punto 5, pedir permiso antes de entrar) y después C2**, el corte por frases con la IA. C1 de los videos a cámara está programado (2026-12-14).
+> **▶▶ PRÓXIMO PASO: C2 de los videos a cámara**, el corte por frases con la IA (ADR 0037; proponerle el plan al operador antes de codear). **C1 está terminado (2026-12-14)**, sin deploy.
 > 1. Se trabaja en el worktree `.claude/worktrees/feat-video-variety` (fábrica), rama `feat/video-camera`, subida a GitHub. En otra PC: `git fetch && git switch feat/video-camera && pnpm install`.
 > 2. ✅ **`feat/video-styles` ya está en esta rama** (merge `1420929`, 2026-12-14): la migración de C1 es la `0046`.
 > 3. ✅ **Whisper nuevo (2026-12-14):** `large-v3-turbo` q5 (con su SHA-256 fijo en el `Dockerfile`) y tiempos por DTW. `apps/video-worker/src/whisper.ts` llama a `whisper-cli` directo (se fue `@remotion/install-whisper-cpp`, que no conoce el modelo comprimido); la lógica, en `packages/video/src/transcript.ts` con tests. `transcribe` da los tramos, para C1; `listen`, las palabras, para el audio propio (E6) y la voz grabada (ADR 0033). Un audio propio ya escuchado con los tiempos viejos se escucha de nuevo al apretar «Preparar la voz».
 >    - Verificado: tipos, 1.706 tests, la etapa `whisper` de la imagen construida (amd64) y **el código real sobre la grabación de Parce**: 30 tramos y 149 palabras, con los mismos tiempos que C0. Solo difieren las 5 palabras que en C0 se corrigieron a mano («compras» por «comprás», «pisa» por «tiza»…): las mejora la segunda escucha, en C2.
 >    - En la fábrica tardó 295 s para 143 s de audio, con otra cosa pesada corriendo a la vez (C0, sola: 1,5 veces lo que dura).
->    - **Sin probar:** la imagen completa del `video-worker`, arm64, y los subtítulos de audio propio y la voz grabada con login.
+>    - **Sin probar:** la imagen completa del `video-worker` con el modelo nuevo, y los subtítulos de audio propio y la voz grabada con login.
 > 4. ✅ **Formulario, base y etapa (2026-12-14, aprobado por el operador):** en «Nueva edición» se elige «Por tomas» (por defecto) o «A cámara», y no cambia después (`edits.kind`). La grabación va en su propia zona, una sola (`edit_assets.recording`); el resto son tomas de apoyo. Etapa nueva `transcribing` (`edit.transcribe`), documento `transcript`, y la edición muestra lo que se dice frase por frase, solo para leer. Hasta C2, la máquina de estados rechaza en ese tipo pedirle a la IA, generar la voz y exportar. Detalle en `docs/ARCHITECTURE.md` §15.
 >    - **Migración `0046` aplicada en la base de la fábrica** (agrega dos columnas y amplía valores; las ediciones que había quedaron «Por tomas»). En la PC de casa: `pnpm db:migrate`.
 >    - Verificado: tipos, 1.718 tests, build de la web y **el recorrido real en el navegador** (crear, subir la grabación de Parce y una toma, preparar, transcribir) con el worker, sobre una base descartable ya borrada. 261 s de Whisper para 143 s de video, en la fábrica.
 >    - **Encontrado ahí:** Whisper agregó un «gracias» de 0,08 s al final de una frase. Se descarta la última palabra de una frase si sale a menos de 0,02 s por letra (la real más rápida, 0,027).
 >    - **Arreglado de paso (E6):** al borrar un audio propio y subir otro, el nuevo tomaba el mismo nombre corto y se quedaba con la transcripción del anterior. Ahora se reconoce por su id.
 >    - **Para C2:** en `EDIT_JOB_NEXT.camera`, `transcribing` pasa a `planning`, y se abre `NOT_ON_CAMERA` (`state-machine.ts`).
-> 5. **Medir en el servidor** cuánto tarda el modelo grande (pedir permiso antes de entrar), **antes de cualquier deploy**: los trabajos que escuchan se cortan a los 20 min (`edit.voice`) y 30 min (`video.recording`).
+> 5. ✅ **Medido en el servidor (2026-12-14, con permiso):** 10 min 25 s para los 143 s de la grabación de Parce (**4,4 veces lo que dura**; casi todo es el codificador, 73 s por cada ventana de 30 s), con 1 GB de memoria y la web respondiendo normal. También 149 palabras, con diferencias chicas con la PC (falta un «y» y un «bueno», y oye un arranque «Se… Segundo» que la PC no). Contenedor temporal sobre la imagen actual del `video-worker` (arm64), ya borrado.
+>    - Por eso los plazos subieron: `edit.voice` a 45 min y `video.recording` a 60. El panel avisa que tarda unas cinco veces lo que dura.
+>    - Sin medir: con un render a la vez (estimado, cerca del doble).
 >
 > Las referencias para C2 a C4 son `spikes/video-camera` (README y código) y el video `corte-prueba-3.mp4`. **Skills por marca: decidido, ADR 0041**, se programa con C2 o después. Los estilos *Policial* y *Crónica* (ADR 0040, S3) quedaron en pausa a pedido del operador. Nada de esto está en `main` ni en producción.
 >
@@ -35,7 +37,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >   - Los datos de la prueba están en `Descargas\camara-prueba\trabajo` (fábrica). Las tomas de apoyo van en una carpeta aparte, sin la grabación ni los cortes.
 > - **Cambia el diseño:** Whisper con DTW y el modelo `large-v3-turbo` (547 MB) en vez de los tiempos comunes y `small`; los tramos con sonido y sin palabras no entran; segunda escucha del corte para los subtítulos.
 > - **Error encontrado en lo que ya existe:** `apps/video-worker/src/whisper.ts` usa los tiempos comunes, que erran 0,6 s y hasta 1,6 s. Afecta a los subtítulos con audio propio (E6) y a la voz grabada por el operador (ADR 0033). **Arreglado en C1 (2026-12-14).**
-> - **Sin medir:** cuánto tarda el modelo grande en el servidor (2 núcleos ARM; en la PC, 1,5 veces lo que dura la grabación).
+> - **Tiempo del modelo grande:** en el servidor (2 núcleos ARM), 4,4 veces lo que dura la grabación; en la PC, entre 1,5 y 2.
 >
 > **▶ Elegir el formato del video (ADR 0039; rama `feat/video-format`, sale de `main`; programado el 2026-12-11).** Pedido: casi no se usa el 16:9 y un corto salía siempre en los dos formatos (en el servidor, 17 min de render). **Aprobado por el operador:** en «Nuevo video», *Solo Short* (marcado por defecto), *Solo 16:9* o *Los dos*; se elige al crear y no cambia. Los largos siguen solo en 16:9.
 > - Hecho: `videos.formats` (migración `0044`, solo agrega; los viejos quedan en `both`); `formatsFor(video)` en `packages/core` decide todo (reemplaza a `frameFormatsFor(script)`): cuadros y lo que mira la IA en la Verificación, el escritorio del guion, Render, Publicación (solo Short: sin capítulos ni descripción normal; la IA no los propone), escritorio del video, descarga y `--format` en la terminal. El paquete guarda de 0 a 8 capítulos (`packagePublicationSchema`).
