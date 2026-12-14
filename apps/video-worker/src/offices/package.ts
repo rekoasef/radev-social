@@ -5,12 +5,14 @@ import {
   buildDescription,
   buildShortDescription,
   checkPublication,
+  contentHash,
   dossierSchema,
   imagesDocSchema,
   longPublicationSchema,
   type PackageDoc,
   PUBLICATION_RULES,
   type Publication,
+  packageDocSchema,
   publicationSchema,
   recentPackagesOrder,
   sceneStarts,
@@ -86,8 +88,22 @@ export const createPackageOffice =
     let previous: unknown;
     let publication: Publication | undefined;
     let runId: string | undefined;
+    // The same script and no note from the operator (another style, ADR 0040): what was already
+    // written still holds, the AI is not paid again.
+    const basis = contentHash(JSON.stringify([view, formats]));
+    if (ctx.video.rejectionNote === null) {
+      const before = packageDocSchema.safeParse(await ctx.document("package"));
+      if (
+        before.success &&
+        before.data.basis === basis &&
+        checkPublication(before.data.publication, script, starts).length === 0
+      ) {
+        publication = before.data.publication;
+        ctx.log.info("publication reused");
+      }
+    }
     // The channel's latest titles, thumbnails and hooks (ADR 0038), so this one is not the same.
-    const channelOrder = recentPackagesOrder(await ctx.recentVideos());
+    const channelOrder = publication ? "" : recentPackagesOrder(await ctx.recentVideos());
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !publication; attempt++) {
       const answer = await ctx.ai.run(ctx.video, {
         task: "video.package",
@@ -164,6 +180,7 @@ export const createPackageOffice =
       descriptionNormal: normal,
       descriptionShort: short,
       credits,
+      basis,
       thumbnails: Object.fromEntries(
         formats.map((format) => [format, `package/miniatura-${format}.png`]),
       ),

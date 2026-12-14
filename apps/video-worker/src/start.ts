@@ -356,6 +356,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       script.data,
       images.data.candidates,
       formatsFor(video),
+      video.style,
     );
     log.info("frames drawn", { videoId, drawn });
   });

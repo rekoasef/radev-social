@@ -6,12 +6,16 @@ import {
   FORM_USES,
   FORMAT_CHOICE_LABELS,
   LENGTH_LABELS,
+  STYLE_LABELS,
+  STYLE_USES,
   VIDEO_FORMAT_CHOICES,
   VIDEO_FORMS,
   VIDEO_LENGTHS,
+  VIDEO_STYLES,
   type VideoForm,
   type VideoFormatChoice,
   type VideoLength,
+  type VideoStyle,
 } from "@radev/core";
 import { Play, Square } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
@@ -48,7 +52,10 @@ export function NewVideoForm({
   voices,
   ideas,
   done,
+  nextStyle,
 }: {
+  /** The one that rotation gives this video (ADR 0040). */
+  nextStyle: VideoStyle;
   ideas: IdeaBoard;
   done: { id: string; topic: string }[];
   brands: { id: string; name: string; codePrefix: string }[];
@@ -60,6 +67,7 @@ export function NewVideoForm({
   const [told, setTold] = useState<VideoForm | "">("");
   const [size, setSize] = useState<VideoLength>("short");
   const [formats, setFormats] = useState<VideoFormatChoice>(DEFAULT_FORMAT_CHOICE);
+  const [style, setStyle] = useState<VideoStyle>(nextStyle);
   const audio = useRef<HTMLAudioElement>(null);
   const topicId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -193,6 +201,30 @@ export function NewVideoForm({
           {told
             ? FORM_USES[told]
             : "Guion elige la que mejor aguanten los hechos, sin repetir la de tus últimos dos videos."}
+        </p>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="plate-text mb-2 text-ink-dim">Estilo</legend>
+        <div className="segmented">
+          {VIDEO_STYLES.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="style"
+                value={value}
+                checked={style === value}
+                onChange={() => setStyle(value)}
+              />
+              {STYLE_LABELS[value]}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-ink-faint">
+          {STYLE_USES[style]}{" "}
+          {style === nextStyle
+            ? "Es el que toca, para no repetir el de los últimos videos."
+            : `Por rotación tocaba ${STYLE_LABELS[nextStyle]}.`}
         </p>
       </fieldset>
 

@@ -14,6 +14,11 @@ export const packageDocSchema = z
     /** La del Short (9:16): sin capítulos, con #Shorts. Un largo o uno solo 16:9 no la tiene. */
     descriptionShort: z.string().optional(),
     credits: z.string(),
+    /**
+     * Huella de lo que leyó la IA (el guion y los formatos). Si no cambió y el operador no pidió
+     * nada, la publicación se reutiliza (ADR 0040). Los paquetes viejos no la tienen.
+     */
+    basis: z.string().optional(),
     /** Relativo a la carpeta del video, una por formato del video. */
     thumbnails: z
       .object({ "9x16": z.string().optional(), "16x9": z.string().optional() })

@@ -1,5 +1,11 @@
 import "server-only";
-import { canReuseVoice, formatsFor, VIDEO_FORMAT_FOLDERS, type VideoFormat } from "@radev/core";
+import {
+  canReuseVoice,
+  formatsFor,
+  VIDEO_FORMAT_FOLDERS,
+  type VideoFormat,
+  type VideoStyle,
+} from "@radev/core";
 import {
   getCurrentVideoDocument,
   getVideo,
@@ -47,12 +53,13 @@ async function loadFrames(
   script: z.infer<typeof scriptSchema>,
   candidates: z.infer<typeof imagesDocSchema>["candidates"],
   formats: readonly VideoFormat[],
+  style: VideoStyle,
 ) {
   const url = async (path: string) =>
     (await statMediaFile(`videos/${videoId}/${path}`)) ? `/media/videos/${videoId}/${path}` : null;
   const frames = new Map<number, SceneFrames>();
   await Promise.all(
-    sceneFrames(script, candidates).map(async ({ scene, key }) => {
+    sceneFrames(script, candidates, style).map(async ({ scene, key }) => {
       const urls = await Promise.all(formats.map((f) => url(framePath(key, f))));
       frames.set(
         scene,
@@ -92,7 +99,13 @@ export async function loadScriptDocuments(videoId: string) {
       speed: voice.data.speed,
     });
   const formats = formatsFor(video);
-  const frames = await loadFrames(videoId, script.data, images.data.candidates, formats);
+  const frames = await loadFrames(
+    videoId,
+    script.data,
+    images.data.candidates,
+    formats,
+    video.style,
+  );
   return {
     frames,
     formats,

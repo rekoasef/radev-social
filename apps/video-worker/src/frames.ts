@@ -1,3 +1,4 @@
+import type { VideoStyle } from "@radev/core";
 import {
   type FrameFormat,
   framePath,
@@ -31,10 +32,11 @@ export async function drawFrames(
   script: Script,
   candidates: ImageCandidate[],
   formats: readonly FrameFormat[],
+  style: VideoStyle,
 ): Promise<{ frames: DrawnFrame[]; drawn: number }> {
   const frames: DrawnFrame[] = [];
   const jobs: StillJob[] = [];
-  for (const { scene, key, candidate } of sceneFrames(script, candidates)) {
+  for (const { scene, key, candidate } of sceneFrames(script, candidates, style)) {
     const source = script.scenes[scene - 1];
     if (!source) continue;
     const files: Partial<Record<FrameFormat, string>> = {};
@@ -44,7 +46,7 @@ export async function drawFrames(
       if (!(await deps.exists(path))) {
         jobs.push({
           composition: "frame",
-          props: frameProps(source, candidate, format),
+          props: frameProps(source, candidate, format, style),
           publicDir: deps.mediaDir,
           outFile: `${deps.mediaDir}/${path}`,
         });

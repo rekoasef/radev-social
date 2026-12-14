@@ -1,8 +1,10 @@
+import { STYLE_LABELS, type VideoStyle } from "@radev/core";
 import { Plate } from "@/components/console/plate";
 import { CopyButton } from "@/components/posts/copy-button";
 import { API_COST_NOTE } from "@/lib/api-cost";
 import type { Delivery } from "@/lib/video-delivery";
 import { elapsed } from "@/lib/video-display";
+import { ChangeStyle } from "./change-style";
 import { Players } from "./players";
 import { ReopenVideo, VideoDecision } from "./video-decision";
 
@@ -16,11 +18,13 @@ const size = (bytes: number) =>
 export function VideoDesk({
   videoId,
   delivery,
+  style,
   approved,
   paused,
 }: {
   videoId: string;
   delivery: Delivery;
+  style: VideoStyle;
   approved: boolean;
   paused: boolean;
 }) {
@@ -36,6 +40,7 @@ export function VideoDesk({
             .map((f) => (f.format === "9x16" ? "Short 9:16" : "normal 16:9"))
             .join(" y ")}
         </span>
+        <span>Estilo: {STYLE_LABELS[style]}</span>
         <span>{delivery.scenes} escenas</span>
         <span>{number.format(delivery.characters)} caracteres de voz</span>
       </p>
@@ -140,6 +145,9 @@ export function VideoDesk({
               characters={delivery.characters}
               paused={paused}
             />
+          )}
+          {!approved && (
+            <ChangeStyle key={style} videoId={videoId} style={style} desk="video" paused={paused} />
           )}
           <section aria-labelledby="package-heading" className="desk-panel flex flex-col gap-3">
             <h2 id="package-heading" className="plate-text flex justify-between text-ink">

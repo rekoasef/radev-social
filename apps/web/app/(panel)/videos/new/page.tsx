@@ -1,5 +1,11 @@
-import { madeVideoTopics } from "@radev/core";
-import { listVideoDoneTopics, listVideoIdeaRequests, listVideos, listVoices } from "@radev/db";
+import { madeVideoTopics, nextVideoStyle } from "@radev/core";
+import {
+  listVideoDoneTopics,
+  listVideoIdeaRequests,
+  listVideos,
+  listVoices,
+  recentVideoStyles,
+} from "@radev/db";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plate } from "@/components/console/plate";
@@ -26,12 +32,13 @@ const ROUTE = [
 ] as const;
 
 export default async function NewVideoPage() {
-  const [{ brands }, voices, requests, videos, done] = await Promise.all([
+  const [{ brands }, voices, requests, videos, done, styles] = await Promise.all([
     getBrandContext(),
     listVoices(db),
     listVideoIdeaRequests(db),
     listVideos(db),
     listVideoDoneTopics(db),
+    recentVideoStyles(db),
   ]);
   const ideas = ideaBoard(requests, [...madeVideoTopics(videos), ...done.map((d) => d.topic)]);
 
@@ -47,6 +54,7 @@ export default async function NewVideoPage() {
       <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <NewVideoForm
           ideas={ideas}
+          nextStyle={nextVideoStyle(styles)}
           done={done.map(({ id, topic }) => ({ id, topic }))}
           brands={brands
             .filter((brand) => brand.archivedAt === null)

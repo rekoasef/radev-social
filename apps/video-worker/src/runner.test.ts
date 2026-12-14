@@ -18,6 +18,7 @@ const video = (over: Partial<Video> = {}): Video => ({
   form: null,
   length: "short",
   formats: "both",
+  style: "archivo",
   contribution: null,
   stage: "researching",
   progress: null,

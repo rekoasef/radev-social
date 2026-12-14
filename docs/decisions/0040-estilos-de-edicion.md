@@ -32,4 +32,6 @@
 - La composición `photos` y el cuadro fijo (`frame`) reciben `style`; sin él, *Archivo*. Los videos y cuadros que ya existen no cambian.
 - El cuadro fijo lleva el estilo en su nombre solo si no es *Archivo*, así los cuadros ya dibujados siguen sirviendo.
 - `videos.style` guarda el estilo de cada video (una migración que solo agrega la columna; los viejos quedan en *Archivo*).
+- Publicación reutiliza su documento si el guion y los formatos no cambiaron y no hay nota del operador: sin eso, cada cambio de estilo volvía a usar la IA.
+- La rotación elige el que hace más que no se usa (2026-12-14): cumple «sin repetir los 2 anteriores» y pasa por todos.
 - Hay un comando para diseñar estilos sin gastar nada: dibuja la misma escena de un video local con cada estilo.

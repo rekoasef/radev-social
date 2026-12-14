@@ -12,3 +12,21 @@ export const STYLE_LABELS: Record<VideoStyle, string> = {
   archivo: "Archivo",
   noticiero: "Noticiero",
 };
+
+/** What each style looks like, for the operator's choice. */
+export const STYLE_USES: Record<VideoStyle, string> = {
+  archivo: "Papel viejo: sepia suave, fundidos cortos y tarjetas oscuras.",
+  noticiero: "Frío y directo: cortes secos, mayúsculas palabra por palabra y zócalos azules.",
+};
+
+/**
+ * The style a new video gets (ADR 0040): the one unused for longest, so with four styles none comes
+ * back within the next two videos. `recent`: the styles of the latest videos, newest first.
+ */
+export function nextVideoStyle(recent: readonly VideoStyle[]): VideoStyle {
+  const age = (style: VideoStyle) => {
+    const at = recent.indexOf(style);
+    return at === -1 ? Number.POSITIVE_INFINITY : at;
+  };
+  return VIDEO_STYLES.reduce((best, style) => (age(style) > age(best) ? style : best));
+}

@@ -80,11 +80,11 @@ export const createRenderOffice =
       script.scenes.map((s) => s.tail),
     );
     const jobs: RenderJob[] = formats.map((format) => ({
-      props: { voices, shots, format },
+      props: { voices, shots, format, style: ctx.video.style },
       publicDir: ctx.mediaDir,
       outFile: `${ctx.mediaDir}/render/video-${format}.mp4`,
     }));
-    ctx.log.info("rendering", { frames: expectedFrames, formats });
+    ctx.log.info("rendering", { frames: expectedFrames, formats, style: ctx.video.style });
     // Remotion reports every frame: saved every 2 % of the format being rendered.
     let last = "";
     const times = await deps.renderer.renderAll(jobs, (index, fraction) => {

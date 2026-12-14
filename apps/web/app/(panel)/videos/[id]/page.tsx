@@ -85,6 +85,7 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
           videoId={video.id}
           version={documents.version}
           desk={desk}
+          style={video.style}
           drawing={drawing}
           paused={video.pausedAt !== null}
           voiceLeft={quota ? Math.max(0, quota.limit - quota.used) : null}
@@ -103,6 +104,7 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
         <VideoDesk
           videoId={video.id}
           delivery={delivery}
+          style={video.style}
           approved={video.stage === "approved"}
           paused={video.pausedAt !== null}
         />

@@ -263,7 +263,7 @@ export async function lookAtFrames(
   await ctx.progress({ detail: `${where}Dibujando los cuadros` });
   let frames: Awaited<ReturnType<typeof drawFrames>>["frames"];
   try {
-    frames = (await drawFrames(framesDeps, part, candidates, formats)).frames;
+    frames = (await drawFrames(framesDeps, part, candidates, formats, ctx.video.style)).frames;
   } catch (error) {
     return skipped(`No se pudieron dibujar los cuadros: ${String(error).slice(0, 200)}`);
   }
@@ -359,7 +359,7 @@ export async function lookAtFrames(
     const changed = opts.range
       ? { ...fixed, chapters: undefined, scenes: fixed.scenes.slice(from, opts.range.to) }
       : fixed;
-    await drawFrames(framesDeps, changed, candidates, formats).catch((error) =>
+    await drawFrames(framesDeps, changed, candidates, formats, ctx.video.style).catch((error) =>
       ctx.log.warn("changed frames not drawn", { error: String(error) }),
     );
   }

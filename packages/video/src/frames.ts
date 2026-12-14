@@ -55,7 +55,7 @@ export function frameProps(
 }
 
 /** FNV-1a de 32 bits, en hexadecimal: igual en la web y en el worker, sin depender de node. */
-function hash(text: string): string {
+export function contentHash(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -71,7 +71,7 @@ export function frameKey(
   style: VideoStyle = DEFAULT_VIDEO_STYLE,
 ): string {
   const { format: _, ...props } = frameProps(scene, candidate, "9x16", style);
-  return `${hash(JSON.stringify([FRAME_VERSION, candidate.width, candidate.height, props]))}`;
+  return `${contentHash(JSON.stringify([FRAME_VERSION, candidate.width, candidate.height, props]))}`;
 }
 
 /** Relativo a la carpeta del video. */

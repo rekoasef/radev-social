@@ -187,7 +187,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] Elegir el formato del video (ADR 0039, 2026-12-11): solo Short (por defecto), solo 16:9 o los dos; solo se hace lo elegido (migración `0044`). Programado y migrado en local; falta mirarlo con login y medir el render con el próximo video real
 - [ ] Estilos de edición que rotan (ADR 0040, 2026-12-11): cuatro estilos fijos (Archivo, Noticiero, Policial, Crónica), rotación sin repetir los 2 anteriores, elegible en «Nuevo video» y cambiable hasta aprobar
   - [x] S1: el estilo en la composición y el cuadro fijo, *Noticiero* y el comando `styles:preview` para compararlos
-  - [ ] S2: `videos.style` (migración), rotación, selector en «Nuevo video», cuadros y Render con el estilo del video, cambio en el escritorio
+  - [x] S2: `videos.style` (migración `0045`), rotación, selector en «Nuevo video», cuadros y Render con el estilo del video, cambio en los dos escritorios (2026-12-14; falta probarlo con login)
   - [ ] S3: *Policial* y *Crónica*, cada uno aprobado con capturas
 
 ## Video — edición con material propio (ADR 0037, aprobado el 2026-12-09)

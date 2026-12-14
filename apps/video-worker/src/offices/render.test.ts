@@ -88,6 +88,17 @@ describe("render office", () => {
     expect(r.usage).toEqual([{ kind: "render", quantity: 2, unit: "seconds" }]);
   });
 
+  it("renders with the video's style (ADR 0040)", async () => {
+    const d = deps(good);
+    const { ctx } = makeCtx({
+      video: video({ style: "noticiero" }),
+      docs: docs(),
+      files: wordFiles(),
+    });
+    await createRenderOffice(d)(ctx);
+    expect(d.jobs.map((j) => j.props.style)).toEqual(["noticiero", "noticiero"]);
+  });
+
   it("renders only the picked format (ADR 0039)", async () => {
     const d = deps(good);
     const { ctx } = makeCtx({

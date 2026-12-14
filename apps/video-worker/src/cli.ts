@@ -2,7 +2,7 @@
 // It runs the same worker as `index.ts` inside this process, and stops at the operator's two desks:
 // the script (before paying for the voice) and the finished video.
 //
-//   pnpm --filter @radev/video-worker video "<tema>" [--long] [--format 9x16|16x9|both] [--out <carpeta>]
+//   pnpm --filter @radev/video-worker video "<tema>" [--long] [--format 9x16|16x9|both] [--style archivo|noticiero] [--out <carpeta>]
 //   pnpm --filter @radev/video-worker video --resume <id> [--out <carpeta>]
 //
 // Without a terminal (stdin is not a TTY, or with `--no-prompt`) each desk prints what it shows and exits; the operator's
@@ -18,11 +18,14 @@ import {
   packageFiles,
   packageSlug,
   packageSource,
+  STYLE_LABELS,
   stageLabel,
   VIDEO_FORMAT_CHOICES,
+  VIDEO_STYLES,
   type VideoEvent,
   type VideoFormatChoice,
   type VideoStage,
+  type VideoStyle,
   videoDisplayStatus,
   type WorkingStage,
 } from "@radev/core";
@@ -59,6 +62,8 @@ function parseArgs(argv: string[]) {
   let noPrompt = false;
   let long = false;
   let formats: VideoFormatChoice = DEFAULT_FORMAT_CHOICE;
+  /** Without it, the one that rotation gives (ADR 0040). */
+  let style: VideoStyle | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--resume") resume = argv[++i];
@@ -74,15 +79,19 @@ function parseArgs(argv: string[]) {
         fail(`--format: ${VIDEO_FORMAT_CHOICES.join(", ")}`);
       }
       formats = value as VideoFormatChoice;
+    } else if (arg === "--style") {
+      const value = argv[++i];
+      if (!VIDEO_STYLES.some((s) => s === value)) fail(`--style: ${VIDEO_STYLES.join(", ")}`);
+      style = value as VideoStyle;
     } else if (arg && !arg.startsWith("--")) topic = arg;
   }
   if (!topic && !resume) {
     fail(
-      'Uso: pnpm --filter @radev/video-worker video "<tema>" [--long] [--format 9x16|16x9|both] [--out <carpeta>]\n' +
+      'Uso: pnpm --filter @radev/video-worker video "<tema>" [--long] [--format 9x16|16x9|both] [--style archivo|noticiero] [--out <carpeta>]\n' +
         "     pnpm --filter @radev/video-worker video --resume <id> [--out <carpeta>]",
     );
   }
-  return { topic, resume, out, approve, reject, to, noPrompt, long, formats };
+  return { topic, resume, out, approve, reject, to, noPrompt, long, formats, style };
 }
 
 const say = (text = "") => process.stdout.write(`${text}\n`);
@@ -320,11 +329,12 @@ async function main() {
       // A long video (ADR 0034): chapters, only 16:9. Otherwise, the picked formats (ADR 0039).
       length: args.long ? "long" : "short",
       formats: args.formats,
+      style: args.style,
     });
     videoId = video.id;
     await worker.queue({ videoId, stage: "researching", limitAttempt: 0 }, 0);
     say(
-      `Video ${video.id} creado${args.long ? " (largo)" : ""} · voz ${voice.name}\nTema: ${video.topic}`,
+      `Video ${video.id} creado${args.long ? " (largo)" : ""} · voz ${voice.name} · estilo ${STYLE_LABELS[video.style]}\nTema: ${video.topic}`,
     );
   }
 

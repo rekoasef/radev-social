@@ -22,6 +22,12 @@ describe("newVideoSchema", () => {
     expect(newVideoSchema.safeParse({ ...valid, formats: "4x5" }).success).toBe(false);
   });
 
+  it("takes an editing style, or none for the rotation (ADR 0040)", () => {
+    expect(newVideoSchema.parse(valid).style).toBeUndefined();
+    expect(newVideoSchema.parse({ ...valid, style: "noticiero" }).style).toBe("noticiero");
+    expect(newVideoSchema.safeParse({ ...valid, style: "vaporwave" }).success).toBe(false);
+  });
+
   it("takes a form of telling it, or none for automatic", () => {
     expect(newVideoSchema.parse({ ...valid, form: "misterio" }).form).toBe("misterio");
     expect(newVideoSchema.safeParse({ ...valid, form: "novela" }).success).toBe(false);

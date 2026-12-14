@@ -140,6 +140,36 @@ describe("package office", () => {
     expect(files.has("package/descripcion-short.txt")).toBe(false);
   });
 
+  it("reuses the publication when only the style changed, without the AI (ADR 0040)", async () => {
+    const first = makeCtx({ docs: docs(), answers: [answer(publication())], files: small() });
+    const made = await createPackageOffice({ renderer: renderer() })(first.ctx);
+    if (made.kind !== "done") throw new Error("debía terminar");
+    const before = made.documents[0]?.data;
+
+    const again = makeCtx({
+      video: video({ style: "noticiero" }),
+      docs: { ...docs(), package: before },
+      files: small(),
+    });
+    const out = await createPackageOffice({ renderer: renderer() })(again.ctx);
+    expect(again.asked).toEqual([]);
+    expect(out).toMatchObject({ kind: "done", documents: [{ data: before }] });
+
+    // A note from the operator, or another script: the AI writes it again.
+    const changed = docs();
+    const scene = changed.script.scenes[0];
+    if (!scene) throw new Error("sin escenas");
+    scene.narration = `${scene.narration} Otra cosa.`;
+    for (const over of [
+      { video: video({ rejectionNote: "Otro título." }), docs: { ...docs(), package: before } },
+      { docs: { ...changed, package: before } },
+    ]) {
+      const { ctx, asked } = makeCtx({ ...over, answers: [answer(publication())], files: small() });
+      await createPackageOffice({ renderer: renderer() })(ctx);
+      expect(asked).toHaveLength(1);
+    }
+  });
+
   it("asks again when the thumbnail uses an image the video does not show", async () => {
     const bad = publication();
     bad.thumbnail.image = "i99";
