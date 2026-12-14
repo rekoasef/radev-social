@@ -4,6 +4,7 @@ import {
   duplicateScene,
   editSceneAt,
   editSceneStarts,
+  insertScene,
   motionZoom,
   moveScene,
   normalizeEditPlan,
@@ -107,6 +108,31 @@ describe("normalizeEditPlan", () => {
       })),
     };
     expect(normalizeEditPlan(moved, "9x16").scenes[0]?.texts?.[0]?.y).toBe(0.5);
+  });
+});
+
+describe("sumar una escena del material", () => {
+  const two = plan([scene({ id: "a" }), scene({ id: "b" })]);
+  const ids = (p: { scenes: EditPlanScene[] }) => p.scenes.map((s) => s.id);
+  let n = 0;
+  const newId = () => `n${++n}`;
+
+  it("entra donde se suelta, 3 s desde el comienzo de la toma", () => {
+    const out = insertScene(two, 1, { ref: "v7", kind: "video", seconds: 20 }, newId);
+    expect(ids(out)).toEqual(["a", "n1", "b"]);
+    expect(out.scenes[1]).toMatchObject({ asset: "v7", from: 0, seconds: 3, say: "", texts: [] });
+    expect(ids(insertScene(two, 9, { ref: "f1", kind: "photo", seconds: null }, newId))).toEqual([
+      "a",
+      "b",
+      "n2",
+    ]);
+  });
+
+  it("una toma corta entra entera, y con 20 escenas no suma", () => {
+    const short = insertScene(two, 0, { ref: "v2", kind: "video", seconds: 1.2 }, newId);
+    expect(short.scenes[0]?.seconds).toBe(1.15);
+    const full = plan(Array.from({ length: 20 }, (_, i) => scene({ id: `s${i}` })));
+    expect(insertScene(full, 0, { ref: "v2", kind: "video", seconds: 9 }, newId)).toBe(full);
   });
 });
 

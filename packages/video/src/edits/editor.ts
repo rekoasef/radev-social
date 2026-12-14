@@ -117,6 +117,47 @@ export function deleteScene<T extends Pick<EditPlan, "scenes">>(plan: T, index: 
   return { ...plan, scenes: plan.scenes.filter((_, i) => i !== index) };
 }
 
+/** Lo que dura una escena sumada a mano (o la toma entera, si es más corta). */
+export const INSERTED_SCENE_SECONDS = 3;
+/** El plan admite hasta 20 escenas (`editPlanSchema`). */
+export const MAX_SCENES = 20;
+
+/**
+ * Una escena nueva con una toma o una foto del material, en el lugar `index` (0: al comienzo). Dura
+ * 3 s desde el comienzo de la toma (o la toma entera, si es más corta), sin relato ni textos: el
+ * operador la recorta y la completa. Con 20 escenas no suma nada.
+ */
+export function insertScene<T extends Pick<EditPlan, "scenes">>(
+  plan: T,
+  index: number,
+  asset: { ref: string; kind: "video" | "photo"; seconds: number | null },
+  newId: NewId,
+): T {
+  if (plan.scenes.length >= MAX_SCENES) return plan;
+  const available = asset.kind === "video" ? (asset.seconds ?? 0) : INSERTED_SCENE_SECONDS;
+  const scene: EditPlanScene = {
+    id: newId(),
+    asset: asset.ref,
+    from: 0,
+    seconds: round(
+      clamp(
+        Math.min(INSERTED_SCENE_SECONDS, available - 0.05),
+        MIN_SCENE_SECONDS,
+        MAX_SCENE_SECONDS,
+      ),
+    ),
+    say: "",
+    title: "",
+    chips: [],
+    texts: [],
+    keepSound: false,
+    why: "Sumada a mano.",
+  };
+  const scenes = [...plan.scenes];
+  scenes.splice(clamp(index, 0, scenes.length), 0, scene);
+  return { ...plan, scenes };
+}
+
 /** Una copia de la escena justo después de ella, con identificadores nuevos. */
 export function duplicateScene<T extends Pick<EditPlan, "scenes">>(
   plan: T,

@@ -1336,3 +1336,136 @@
     padding-bottom: calc(11rem + env(safe-area-inset-bottom));
   }
 }
+
+@layer components {
+  /* The editor's workspace (ADR 0037, like CapCut): denser controls than the rest of the panel. */
+  .studio-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 4px;
+    color: var(--color-ink);
+    font-size: 13px;
+    transition: background-color 120ms ease-out;
+  }
+  .studio-icon:hover:not(:disabled) {
+    background: var(--color-bezel);
+  }
+  .studio-icon:disabled {
+    opacity: 0.35;
+  }
+  .studio-icon[aria-pressed="true"] {
+    background: var(--color-bezel-strong);
+  }
+  .studio-icon:focus-visible,
+  .studio-tab:focus-visible,
+  .studio-chip:focus-visible,
+  .studio-primary:focus-visible,
+  .studio-secondary:focus-visible {
+    outline: 2px solid var(--color-tally-amber);
+    outline-offset: 2px;
+  }
+  .studio-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    padding: 10px 4px;
+    border-radius: 4px;
+    color: var(--color-ink-dim);
+    font-size: 11px;
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+  .studio-tab:hover {
+    color: var(--color-ink);
+    background: var(--color-panel-raised);
+  }
+  .studio-tab[aria-pressed="true"] {
+    color: var(--color-ink);
+    background: var(--color-bezel);
+  }
+  .studio-field {
+    min-height: 32px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--color-bezel-strong);
+    border-radius: 6px;
+    background: var(--color-console);
+    color: var(--color-ink);
+    font-size: 13px;
+  }
+  .studio-field:focus-visible {
+    outline: 2px solid var(--color-tally-amber);
+    outline-offset: 1px;
+  }
+  .studio-field[aria-invalid="true"] {
+    border-color: var(--color-tally-red);
+  }
+  .studio-label {
+    font-size: 12px;
+    color: var(--color-ink-dim);
+  }
+  /* Section titles inside the workspace's panels, engraved like the panel's labels. */
+  .studio-heading {
+    @apply plate-text text-ink-dim;
+  }
+  .studio-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border: 1px solid var(--color-bezel-strong);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--color-ink);
+  }
+  .studio-chip:hover {
+    border-color: var(--color-ink-faint);
+  }
+  .studio-chip[aria-pressed="true"] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-console);
+  }
+  .studio-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 4px;
+    background: var(--color-ink);
+    color: var(--color-console);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .studio-primary:hover:not(:disabled) {
+    background: #ffffff;
+  }
+  .studio-primary:disabled {
+    opacity: 0.4;
+  }
+  .studio-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--color-bezel-strong);
+    border-radius: 4px;
+    color: var(--color-ink);
+    font-size: 13px;
+  }
+  .studio-secondary:hover:not(:disabled) {
+    background: var(--color-bezel);
+  }
+  .studio-secondary:disabled {
+    opacity: 0.4;
+  }
+}

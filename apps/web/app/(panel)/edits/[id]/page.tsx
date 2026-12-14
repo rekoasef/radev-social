@@ -33,7 +33,8 @@ import {
   ReopenEditButton,
   RetryEditButton,
 } from "@/components/edits/edit-controls";
-import { AskAi, EditCut } from "@/components/edits/edit-cut";
+import { EditCut } from "@/components/edits/edit-cut";
+import { AskAi } from "@/components/edits/edit-panels";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
@@ -251,7 +252,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <Plate id="cut-heading" aside="Editor">
             El corte
           </Plate>
-          <EditCut editId={edit.id} cut={cut} />
+          <EditCut editId={edit.id} name={edit.name} cut={cut} />
         </section>
       )}
       {edit.stage === "editing" && !cut && (
