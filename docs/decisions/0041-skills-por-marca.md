@@ -1,0 +1,30 @@
+# ADR 0041 — Skills por marca, como texto
+
+- Fecha: 2026-12-14
+- Estado: **aprobada en lo general** (2026-12-14); sin programar. Los detalles se cierran con la primera skill real del amigo.
+
+## Contexto
+El operador quiere instalarle la plataforma a un amigo (marca Parce): su copia del repo, con Docker, su `.env` y su propio Claude. El amigo está armando skills en su Claude (guion, video) y quiere que los videos de la plataforma las usen.
+
+Hoy no pasaría: `claude -p` corre en una carpeta vacía, con un `HOME` propio y solo con nuestras instrucciones (ADR 0005). No ve las skills instaladas en la máquina, y está bien que sea así: el resultado no depende de la máquina, gasta menos y no accede a secretos.
+
+## Decisión
+- Una skill es **un texto con criterio** (cómo escribe, qué ganchos usa, qué ritmo quiere) que se carga desde el panel, en la marca: se pega o se sube su `SKILL.md`.
+- Se guarda en la base, con versiones, como los documentos de la marca (regla 6), y se puede apagar.
+- Se elige **dónde se usa**: guion, corte, gráficos, títulos. Solo viaja en los pedidos de esas tareas.
+- Va **después** de las instrucciones de la plataforma, que mandan si se contradicen. Los controles no cambian: Zod, los del código y los números solo de datos provistos (reglas 4 y 9).
+- **No se ejecuta nada**: ni scripts, ni herramientas, ni servidores MCP. Si una skill trae un programa útil, se programa como función de la plataforma.
+- Antes de dar por buena una skill, se compara el mismo video con y sin ella.
+
+## Alternativas descartadas
+- **Que `claude -p` cargue las skills de la máquina:** rompe el aislamiento del ADR 0005, cambia el resultado según dónde corra y deja ejecutar código ajeno al lado de los datos.
+- **Que la plataforma cree skills sola:** no hay con qué medir si mejoran. Se revisa cuando haya varias en uso.
+
+## Consecuencias
+- Cada skill suma tokens en cada pedido donde se usa: hace falta un límite de largo.
+- Se programa con C2 (corte por frases, ADR 0037) o después, no antes.
+
+## Antes de pasarle el repo al amigo
+- El seed crea RAdev y Lumus, y `seeds/brands` trae sus voces, precios y casos (también en el historial de git). Su copia no puede llevarlos.
+- `CLAUDE.md` y el PRD hablan de un solo operador: cada instalación sigue siendo de uno solo, con su base y sus credenciales.
+- Sin decidir: cómo recibe las actualizaciones y quién lo ayuda si algo falla.

@@ -204,6 +204,8 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] C3 Subtítulos y panel de transcripción en el editor
 - [ ] C4 Tomas de apoyo que tapan la imagen, acercamientos, transiciones, carteles, música y efectos (como la segunda versión de C0)
 - [ ] C5 Prueba completa
+- [ ] Skills por marca, como texto (ADR 0041): con C2 o después, con una skill real del amigo
+- [ ] Copia para el amigo sin los datos de RAdev y Lumus (ADR 0041)
 
 ## Después de la v1
 

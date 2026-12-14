@@ -41,3 +41,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0035 | RAdev Studio corre en el servidor | aceptada |
 | 0036 | Recreaciones con IA para una escena | aceptada |
 | 0037 | Edición de video con material propio | aceptada |
+| 0041 | Skills por marca, como texto | aceptada (sin programar) |
