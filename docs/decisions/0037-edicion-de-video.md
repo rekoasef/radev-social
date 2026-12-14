@@ -89,6 +89,8 @@ Una persona habla a cámara y el video sale de lo que dijo. **El texto manda**: 
 
 Alcance: **una sola persona** (sin entrevistas), hasta 90 s de video final, en el mismo módulo y con las mismas etapas. Las tomas de apoyo tapan la imagen mientras la voz sigue: las ubica la IA según lo que se dice y el operador las mueve. En los cortes sobre la misma toma, un acercamiento leve disimula el salto.
 
+**La imagen sigue a la palabra** (pedido del operador, 2026-12-14: «si dice se tiñe, mostrar la pintura»): la IA primero anota qué muestra cada segundo de las tomas de apoyo y después elige, para cada palabra o acción, la que muestra eso mismo o un paso del mismo proceso. Si no hay ninguna, se queda la persona. El video lleva además música y efectos hechos por código, el sonido real de las tomas, carteles en las enumeraciones y la palabra fuerte destacada en los subtítulos.
+
 Etapas:
 - **C0** Prueba con una grabación real, fuera del sistema (`spikes/video-camera`): qué tan bien oye Whisper el habla rioplatense, los «eh» y las repeticiones. *(Hecha el 2026-12-14: alcanza, con el modelo `large-v3-turbo` y los tiempos por alineación (DTW); con `small` y los tiempos comunes, no. Resultados en `spikes/video-camera/README.md`.)*
 - **C1** Elegir «A cámara» al crear, y la transcripción.

@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "lib": ["DOM", "ES2023"]
+    "lib": ["DOM", "ES2023"],
+    "jsx": "react-jsx"
   },
-  "include": ["*.mts"]
+  "include": ["*.mts", "src"]
 }

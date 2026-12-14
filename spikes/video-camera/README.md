@@ -1,31 +1,42 @@
 # C0: videos a cámara (ADR 0037, 2026-12-14)
 
-Prueba fuera del sistema: de una grabación hablando a cámara, con errores y pausas, a un video cortado por frases con tomas de apoyo y subtítulos. No usa la base ni ElevenLabs.
+Prueba fuera del sistema: de una grabación hablando a cámara, con errores y pausas, a un video cortado por frases, con tomas de apoyo, subtítulos, música y efectos. No usa la base ni ElevenLabs.
 
 ```
 docker build --target whisper -t radev-whisper:c0 .            # desde la raíz: Whisper compilado
 # modelo: ggml-large-v3-turbo-q5_0.bin (547 MB, huggingface.co/ggerganov/whisper.cpp)
 node listen.mjs <grabación> <carpeta> --model <modelo.bin>      # qué se dijo y cuándo
-pnpm cut <grabación> <carpeta> <tomas de apoyo> <salida.mp4>    # la IA elige, el código corta
+pnpm plan <grabación> <carpeta> <tomas de apoyo> [--note "…"]   # la IA: catálogo de tomas y plan
+pnpm build <grabación> <carpeta> <tomas de apoyo> <salida.mp4>  # cortes, sonido y render
+#   --sound: solo la mezcla (mix.wav) · --stills 1,9.5: cuadros sueltos
+#   CHROME=<ruta> usa un Chrome ya bajado · ACCENT=#rrggbb, el color de la marca
 ```
 
-`listen.mjs` escucha una vez por carpeta; `cut.mts` reutiliza `plan.json` si ya está (borrarlo para pedir otro corte).
+Cada paso deja su resultado en la carpeta (`phrases.json`, `catalog.json`, `plan.json`); borrar uno lo rehace.
 
-## Resultado con la grabación real (Parce, 143 s de WhatsApp, 5 tomas de apoyo)
+## Cómo queda (grabación real de Parce: 143 s de WhatsApp y 5 tomas de apoyo)
 
-36,4 s de video. La IA eligió las 114 palabras del guion, sin repeticiones ni frases a medias, y 3 tomas de apoyo. Un pedido, 82 cuadros, 48 s, USD 0,11 de lista (suscripción). Whisper volvió a escuchar el video terminado y oyó las 114: ningún corte se comió una palabra.
+- **37 s de video.** Whisper volvió a escuchar la mezcla terminada, con música, y oyó las 114 palabras.
+- **Primera versión:** cortes secos, una toma por frase, sin música. Al operador le gustó el corte y pidió mejorar sonido, música, transiciones, subtítulos y que la imagen tenga lógica con lo que se dice.
+- **Segunda versión:** dos pedidos a la IA. El primero anota qué muestra cada segundo de las tomas (93 cuadros, 82 s); el segundo arma el video con ese catálogo. Con una nota de corrección, ~USD 0,60 de lista en total (suscripción).
 
 ## Qué cambia para C1 a C4
 
 | Hallazgo | Qué hacer |
 |---|---|
-| Los tiempos comunes de Whisper (los que usa hoy `video-worker`) erran 0,6 s y hasta 1,6 s | Alineación DTW (`-dtw`): el **final** de cada palabra queda a 0,06 s; el 90 %, a menos de 0,2 s |
-| El modelo `small` entiende mal a una persona real («se tisa mano luego va estampado») | `large-v3-turbo` q5: 547 MB. Tardó 1,5 veces lo que dura la grabación en esta PC; **falta medirlo en el servidor** |
-| Se saltea arranques fallidos y ruidos | Un tramo con sonido y sin palabras no entra en el corte. No volver a escucharlo: inventa («Gracias por ver el video») |
+| Los tiempos comunes de Whisper (los que usa hoy `video-worker`) erran 0,6 s y hasta 1,6 s | Alineación DTW (`-dtw`): el **final** de cada palabra queda a 0,06 s; el 90 %, a 0,2 s o menos |
+| El modelo `small` entiende mal a una persona real | `large-v3-turbo` q5: 547 MB. Tardó 1,5 veces lo que dura la grabación en esta PC; **falta medirlo en el servidor** |
+| Se saltea arranques fallidos y ruidos | Un tramo con sonido y sin palabras no entra. No volver a escucharlo: inventa («Gracias por ver el video») |
 | Inventa palabras donde nadie habla, todas en el mismo instante | Se descartan por código |
-| Escuchar el video ya cortado da mejor texto («se tiza a mano», puntuación) | Segunda escucha del corte para los subtítulos |
-| Los subtítulos salen sin los acentos del voseo («compras», «tiras») | Corrección de ortografía que no pueda cambiar la palabra. En la prueba se corrigieron 5 a mano |
-| La IA ubica mal la cara (dijo 0,45 y 0,40; era 0,55 y 0,47) | Medirla por código o marcarla en el editor. En la prueba se puso a mano |
-| Una toma horizontal recortada a vertical pierde a la gente | Entera sobre fondo desenfocado (ya lo hace `editFraming`) |
+| Escuchar el video ya cortado da mejor texto («se tiza a mano» y no «se pisa») | Segunda escucha del corte para los subtítulos |
+| Una toma por frase pone imágenes sin relación | La toma va sobre **las palabras** que ilustra, elegida de un catálogo hecho antes: lo mismo que se dice o un paso del mismo proceso; si no hay, la persona |
+| Volver menos de un segundo a la persona entre dos tomas parece un error | Se estira la toma anterior |
+| Una toma horizontal con gente a los dos lados se pierde en vertical | Pantalla partida (`focus: sides`) |
+| La IA ubica mal la cara, también con una grilla encima (0,25 y era 0,47) | Detectarla por código o marcarla en el editor |
+| Deja charla previa como gancho («Estamos on, amigo») | Regla en el prompt y nota del operador (la corrigió en 29 s sin tocar el resto) |
 
-**Sin probar:** otra persona, ruido de calle, música de fondo, grabaciones de más de 3 minutos.
+**A mano en esta prueba:** la cara, el texto del gancho, la puntuación de tres palabras y cinco palabras de la transcripción («tiza», «elegís», «comprás», «tirás», «ponés»).
+
+**Sonido:** voz con ecualizador, compresor y −14 LUFS; música hecha por código (hip hop lento, 88 BPM) que entra en una idea nueva, calla en la pregunta y baja sola cuando hablan; efectos también por código; y el sonido real de las tomas, bajito.
+
+**Sin probar:** otra persona, ruido de calle, grabaciones de más de 3 minutos. El render tardó unos 4 minutos en esta PC; en el servidor va a ser más.

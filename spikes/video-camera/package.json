@@ -6,15 +6,23 @@
   "description": "C0 de los videos a cámara (ADR 0037): transcribir una grabación real y cortarla por frases, antes de diseñarlo en el sistema.",
   "scripts": {
     "listen": "node listen.mjs",
-    "cut": "node ../../scripts/with-root-env.mjs tsx cut.mts",
+    "plan": "node ../../scripts/with-root-env.mjs tsx plan.mts",
+    "build": "tsx build.mts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.0",
     "@radev/ai": "workspace:*",
+    "@remotion/bundler": "4.0.545",
+    "@remotion/renderer": "4.0.545",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "remotion": "4.0.545",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "24.13.6",
+    "@types/react": "19.2.18",
     "tsx": "4.23.15"
   }
 }
