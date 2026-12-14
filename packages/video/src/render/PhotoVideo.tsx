@@ -138,7 +138,9 @@ export function SceneLayers({
         }}
       />
       {look.photo.tint && (
-        <AbsoluteFill style={{ background: look.photo.tint, mixBlendMode: "soft-light" }} />
+        <AbsoluteFill
+          style={{ background: look.photo.tint.color, mixBlendMode: look.photo.tint.blend }}
+        />
       )}
       {/* viñeta y degradados para que se lean los subtítulos y el crédito */}
       <AbsoluteFill style={{ background: look.shade }} />

@@ -45,7 +45,8 @@ export const FrameStill = (props: FrameProps) => {
         format={props.format}
         k={0.5}
         words={words}
-        t={SECONDS_PER_WORD * 2}
+        // within the third word, not at its start: word by word, it would not be seen yet
+        t={SECONDS_PER_WORD * 2.6}
         graphicTime={(g) => settledTime(g, words)}
         look={look}
       />

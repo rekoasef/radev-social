@@ -19,6 +19,7 @@ describe("styles (ADR 0040)", () => {
     expect(archivo.entrance).toBe("fade");
     expect(archivo.motion).toBe("smooth");
     expect(archivo.captions.mode).toBe("karaoke");
+    expect(archivo.panel.shape).toBe("card");
   });
 
   it("makes each new style differ from Archivo in the five things it changes", () => {

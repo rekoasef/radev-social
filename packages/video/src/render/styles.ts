@@ -10,8 +10,8 @@ export type StyleLook = {
   photo: {
     /** CSS filter of the photo. */
     filter: string;
-    /** Color layer over the photo (`soft-light`), or null. */
-    tint: string | null;
+    /** Color layer over the photo and how it blends, or null. `multiply` also tints the whites. */
+    tint: { color: string; blend: "soft-light" | "multiply" } | null;
   };
   /** Vignette and gradients so subtitles and credit read. */
   shade: string;
@@ -32,18 +32,20 @@ export type StyleLook = {
     scale: number;
   };
   panel: {
+    /**
+     * `card`: a box with a colored left edge that comes up. `band`: a newscast's lower third, flush
+     * with the screen's edge, a colored strip with the fact over a dark one, unrolled from the left.
+     */
+    shape: "card" | "band";
     background: string;
-    /** The colored edge and on which side it goes. */
+    /** The card's left edge, or the band's colored strip. */
     edge: string;
-    edgeSide: "left" | "top";
     radius: number;
     text: string;
     /** Dates, figures, roles. */
     accent: string;
-    /** Timeline dots and the quote mark. */
+    /** Timeline dots and the quote mark (cards). */
     mark: string;
-    /** Where it comes in from. */
-    enter: "up" | "left";
   };
   /** «Opinión» and the chapter card. */
   badge: { background: string; color: string };
@@ -68,24 +70,23 @@ export const STYLE_LOOKS: Record<VideoStyle, StyleLook> = {
       scale: 1,
     },
     panel: {
+      shape: "card",
       background: "rgba(16,13,10,0.8)",
       edge: "#D2563A",
-      edgeSide: "left",
       radius: 18,
       text: "#F1E8D4",
       accent: "#E3B04B",
       mark: "#D2563A",
-      enter: "up",
     },
     badge: { background: "#E3B04B", color: "#100D0A" },
   },
   // A newscast: cold and contrasted, dry cuts, an even zoom, word-by-word capitals on a square
-  // strip, night-blue panels with a top bar that come in from the side.
+  // strip, and lower thirds from edge to edge (blue over night blue) instead of cards.
   noticiero: {
     background: "#05080D",
     photo: {
-      filter: "grayscale(0.4) contrast(1.16) brightness(0.94)",
-      tint: "rgba(30,100,220,0.3)",
+      filter: "grayscale(0.68) contrast(1.16) brightness(1.04)",
+      tint: { color: "#B4D5FC", blend: "multiply" },
     },
     shade:
       "radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.38) 100%), linear-gradient(to bottom, rgba(2,8,20,0.55) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 78%, rgba(2,8,20,0.62) 100%)",
@@ -101,14 +102,13 @@ export const STYLE_LOOKS: Record<VideoStyle, StyleLook> = {
       scale: 0.88,
     },
     panel: {
-      background: "rgba(6,14,28,0.9)",
-      edge: "#2F80ED",
-      edgeSide: "top",
-      radius: 6,
+      shape: "band",
+      background: "rgba(6,14,28,0.92)",
+      edge: "#1A5FCC",
+      radius: 0,
       text: "#FFFFFF",
       accent: "#7FB8FF",
       mark: "#2F80ED",
-      enter: "left",
     },
     badge: { background: "#2F80ED", color: "#FFFFFF" },
   },
