@@ -16,6 +16,7 @@ const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
   editId: "e1",
   ref,
   kind: "video",
+  recording: false,
   originalName: `${ref}.mov`,
   file: `edits/e1/original/${ref}.mov`,
   mime: "video/quicktime",

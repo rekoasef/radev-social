@@ -93,7 +93,7 @@ Alcance: **una sola persona** (sin entrevistas), hasta 90 s de video final, en e
 
 Etapas:
 - **C0** Prueba con una grabación real, fuera del sistema (`spikes/video-camera`): qué tan bien oye Whisper el habla rioplatense, los «eh» y las repeticiones. *(Hecha el 2026-12-14: alcanza, con el modelo `large-v3-turbo` y los tiempos por alineación (DTW); con `small` y los tiempos comunes, no. Resultados en `spikes/video-camera/README.md`.)*
-- **C1** Elegir «A cámara» al crear, y la transcripción.
+- **C1** Elegir «A cámara» al crear, y la transcripción. *(Programada el 2026-12-14. El tipo no cambia después de crear; la grabación va en su propia zona, una sola, y el resto son tomas de apoyo.)*
 - **C2** El corte por frases con la IA y sus controles.
 - **C3** Subtítulos y panel de transcripción en el editor.
 - **C4** Tomas de apoyo y acercamientos.

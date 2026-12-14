@@ -16,7 +16,7 @@ import {
   statMediaFile,
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
-import { EDIT_MUSIC_BED, editRenderDocSchema } from "@radev/video";
+import { EDIT_MUSIC_BED, editRenderDocSchema, editTranscriptDocSchema } from "@radev/video";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -36,6 +36,7 @@ import {
 import { EditCut } from "@/components/edits/edit-cut";
 import { AskAi } from "@/components/edits/edit-panels";
 import { EditUploader } from "@/components/edits/edit-uploader";
+import { TranscriptView } from "@/components/edits/transcript-view";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { db } from "@/lib/db";
 import { buildEditCut } from "@/lib/edit-cut";
@@ -54,22 +55,38 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
-  const editing = edit.stage === "editing";
+  const onCamera = edit.kind === "camera";
+  // On camera there is no cut yet (C2): the editor's place shows the transcript.
+  const editing = edit.stage === "editing" && !onCamera;
+  const transcribed = edit.stage === "editing" && onCamera;
   const reviewing = edit.stage === "in_review" || edit.stage === "approved";
-  const [assets, used, free, versions, checkDoc, voiceDoc, brand, brandFiles, renderDoc, bed] =
-    await Promise.all([
-      listEditAssets(db, edit.id),
-      editBytes(db, edit.id),
-      mediaFreeBytes(),
-      editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
-      editing ? getCurrentEditDocument(db, edit.id, "check") : null,
-      editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
-      editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
-      editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
-      reviewing ? getCurrentEditDocument(db, edit.id, "render") : null,
-      editing ? statMediaFile(`edits/${edit.id}/${EDIT_MUSIC_BED}`) : undefined,
-    ]);
+  const [
+    assets,
+    used,
+    free,
+    versions,
+    checkDoc,
+    voiceDoc,
+    brand,
+    brandFiles,
+    renderDoc,
+    bed,
+    transcriptDoc,
+  ] = await Promise.all([
+    listEditAssets(db, edit.id),
+    editBytes(db, edit.id),
+    mediaFreeBytes(),
+    editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
+    editing ? getCurrentEditDocument(db, edit.id, "check") : null,
+    editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
+    editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
+    editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
+    reviewing ? getCurrentEditDocument(db, edit.id, "render") : null,
+    editing ? statMediaFile(`edits/${edit.id}/${EDIT_MUSIC_BED}`) : undefined,
+    transcribed ? getCurrentEditDocument(db, edit.id, "transcript") : null,
+  ]);
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
+  const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
   const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
   const cut = editing
@@ -87,6 +104,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
+    ...(onCamera ? (["recording"] as const) : []),
     "media",
     ...(edit.brandId ? [] : (["logo"] as const)),
     "music",
@@ -106,7 +124,9 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
       </Plate>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Tally state={view.tally}>{view.status}</Tally>
-        <span className="text-sm text-ink-dim">{VOICE_LABELS[edit.voiceSource]}</span>
+        <span className="text-sm text-ink-dim">
+          {onCamera ? "A cámara" : VOICE_LABELS[edit.voiceSource]}
+        </span>
       </div>
       <DiskWarning freeBytes={free} />
 
@@ -137,7 +157,9 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
             editId={edit.id}
             zones={zones}
             usedBytes={used}
-            canFinish={assets.some((asset) => isSceneAssetKind(asset.kind))}
+            canFinish={assets.some((asset) =>
+              onCamera ? asset.recording : isSceneAssetKind(asset.kind),
+            )}
           />
         </section>
       )}
@@ -146,6 +168,13 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         <p className="text-sm text-ink">
           Preparando el material: {done} de {assets.length} archivos. Los videos largos en 4K pueden
           tardar varios minutos cada uno.
+        </p>
+      )}
+
+      {edit.stage === "transcribing" && !edit.failure && (
+        <p className="text-sm text-ink">
+          Escuchando la grabación para escribir qué se dice y cuándo. Tarda más que lo que dura el
+          video: en uno de dos minutos, varios minutos.
         </p>
       )}
 
@@ -255,7 +284,23 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <EditCut editId={edit.id} name={edit.name} cut={cut} />
         </section>
       )}
-      {edit.stage === "editing" && !cut && (
+      {transcribed && (
+        <section aria-labelledby="transcript-heading" className="flex flex-col gap-4">
+          <Plate id="transcript-heading">Lo que se dice</Plate>
+          <p className="text-sm text-ink-dim">
+            Los videos a cámara llegan por ahora hasta acá: la IA todavía no corta por frases. Puede
+            haber alguna palabra mal entendida.
+          </p>
+          {transcript.success ? (
+            <TranscriptView transcript={transcript.data} />
+          ) : (
+            <p className="text-sm text-tally-red">
+              No se pudo leer la transcripción. Volvé a subir la grabación.
+            </p>
+          )}
+        </section>
+      )}
+      {editing && !cut && (
         <p className="text-sm text-tally-red">
           No se pudo leer el corte. Pedile a la IA que lo arme de nuevo o volvé a subir material.
         </p>

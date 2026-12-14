@@ -3,6 +3,7 @@ import {
   EDIT_MAX_FILE_BYTES,
   EDIT_MAX_TOTAL_BYTES,
   type EditAssetKind,
+  type EditKind,
   type EditVoiceSource,
 } from "./constants";
 
@@ -10,8 +11,8 @@ import {
 // web appends to the file on disk (ADR 0037). A repeated part is ignored and a lost one is sent
 // again, so a 500 MB video never sits whole in the web's memory and a cut does not start it over.
 
-/** The four places of the upload page. */
-export const EDIT_UPLOAD_ZONES = ["media", "logo", "music", "voice"] as const;
+/** The places of the upload page. `recording`: the person talking, in an on-camera video. */
+export const EDIT_UPLOAD_ZONES = ["recording", "media", "logo", "music", "voice"] as const;
 export type EditUploadZone = (typeof EDIT_UPLOAD_ZONES)[number];
 
 export const EDIT_UPLOAD_CHUNK_BYTES = 8 * 1024 ** 2;
@@ -37,6 +38,7 @@ const FILE_TYPES: Record<string, FileType> = {
 
 /** The extensions each zone takes, for the file picker. */
 export const EDIT_ZONE_EXTENSIONS = {
+  recording: ["mp4", "mov", "m4v", "webm"],
   media: ["mp4", "mov", "m4v", "webm", "jpg", "jpeg", "png", "webp"],
   logo: ["png", "jpg", "jpeg", "webp"],
   music: ["mp3", "m4a", "wav", "aac", "ogg"],
@@ -58,6 +60,9 @@ export type EditUploadInput = {
   usedBytes: number;
   /** The kinds already uploaded, to keep a single logo, music and voice. */
   existingKinds: readonly EditAssetKind[];
+  /** Whether the recording of an on-camera video is already there (it is a single one). */
+  hasRecording: boolean;
+  editKind: EditKind;
   voiceSource: EditVoiceSource;
   hasBrand: boolean;
 };
@@ -83,6 +88,12 @@ export function checkEditUpload(input: EditUploadInput): EditUploadCheck {
   if (!type || !allowed.includes(extension)) {
     return refuse(`«${name}» no va acá: se aceptan ${allowed.join(", ").toUpperCase()}.`);
   }
+  if (input.zone === "recording" && input.editKind !== "camera") {
+    return refuse("Esta edición es por tomas: la grabación va en las que son a cámara.");
+  }
+  if (input.zone === "recording" && input.hasRecording) {
+    return refuse("Ya subiste la grabación: borrala para subir otra.");
+  }
   if (input.zone === "voice" && input.voiceSource !== "uploaded") {
     return refuse("Esta edición no va con tu audio de voz: lo elegiste al crearla.");
   }
@@ -105,7 +116,11 @@ export function checkEditUpload(input: EditUploadInput): EditUploadCheck {
     );
   }
   const kind: EditAssetKind =
-    input.zone === "media" ? (type.kind === "video" ? "video" : "photo") : input.zone;
+    input.zone === "media" || input.zone === "recording"
+      ? type.kind === "video"
+        ? "video"
+        : "photo"
+      : input.zone;
   return { ok: true, kind, extension, mime: type.mime, name };
 }
 

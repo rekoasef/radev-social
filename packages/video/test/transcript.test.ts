@@ -111,8 +111,20 @@ describe("buildTranscript", () => {
     expect(transcriptWords(transcript).map((w) => w.word)).toEqual(["segundo"]);
   });
 
+  it("drops a word squeezed in after the last one of a phrase, not a quick real one", () => {
+    const invented = [at("mis", 8.5), at("manos", 8.9), at("gracias", 8.98)];
+    const { transcript, dropped } = buildTranscript(invented, stretches, 10);
+    expect(dropped.map((w) => w.word)).toEqual(["gracias"]);
+    expect(transcriptWords(transcript).map((w) => w.word)).toEqual(["mis", "manos"]);
+
+    const real = [at("qué", 8.5), at("es", 8.6), at("esto", 8.8)];
+    expect(buildTranscript(real, stretches, 10).dropped).toEqual([]);
+    // Alone in its stretch there is nothing to measure it against: it stays.
+    expect(buildTranscript([at("hola", 7.02)], stretches, 10).dropped).toEqual([]);
+  });
+
   it("keeps two short words at the same instant, never with times going back", () => {
-    const heard = [at("a", 7.5), at("el", 7.5), at("logo", 7.45)];
+    const heard = [at("a", 7.5), at("el", 7.5), at("logo", 7.45), at("va", 7.8)];
     const words = transcriptWords(buildTranscript(heard, stretches, 10).transcript);
     const times = words.flatMap((w) => [w.start, w.end]);
     expect(times).toEqual([...times].sort((a, b) => a - b));

@@ -11,6 +11,7 @@ import {
   EDIT_ASSET_KINDS,
   EDIT_DOCUMENT_KINDS,
   EDIT_FORMATS,
+  EDIT_KINDS,
   EDIT_STAGES,
   EDIT_VOICE_SOURCES,
   GENERATION_RUN_STATUSES,
@@ -1080,6 +1081,8 @@ export const edits = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     // Optional: with a brand, its colors, fonts and logo (rule 6); without one, a neutral style.
     brandId: uuid("brand_id").references(() => brands.id, { onDelete: "restrict" }),
+    /** By takes or on camera: chosen at the start, it decides the stages. */
+    kind: text("kind", { enum: EDIT_KINDS }).notNull().default("takes"),
     /** The operator's name for it, for the list. */
     name: text("name").notNull(),
     /** What the operator wants, in his own words. */
@@ -1087,6 +1090,7 @@ export const edits = pgTable(
     /** Prices, amenities, contact…: the only source of numbers in the video (rule 9). */
     facts: text("facts").notNull().default(""),
     format: text("format", { enum: EDIT_FORMATS }).notNull(),
+    /** `none` in an on-camera video: its voice is the recording's. */
     voiceSource: text("voice_source", { enum: EDIT_VOICE_SOURCES }).notNull(),
     /** The ElevenLabs voice when `voiceSource` is `elevenlabs`; null: the default one. */
     voiceId: uuid("voice_id").references(() => voices.id, { onDelete: "restrict" }),
@@ -1105,6 +1109,7 @@ export const edits = pgTable(
   },
   (t) => [
     index("edits_stage_idx").on(t.stage),
+    check("edits_kind_valid", sql`${t.kind} in (${inList(EDIT_KINDS)})`),
     check("edits_stage_valid", sql`${t.stage} in (${inList(EDIT_STAGES)})`),
     check("edits_format_valid", sql`${t.format} in (${inList(EDIT_FORMATS)})`),
     check("edits_voice_source_valid", sql`${t.voiceSource} in (${inList(EDIT_VOICE_SOURCES)})`),
@@ -1129,6 +1134,8 @@ export const editAssets = pgTable(
       .references(() => edits.id, { onDelete: "cascade" }),
     ref: text("ref").notNull(),
     kind: text("kind", { enum: EDIT_ASSET_KINDS }).notNull(),
+    /** The person talking in an on-camera video: the cut comes from it. */
+    recording: boolean("recording").notNull().default(false),
     /** The name it had on the operator's device. */
     originalName: text("original_name").notNull(),
     /** Relative to MEDIA_DIR. Null once the originals are deleted. */
@@ -1155,7 +1162,7 @@ export const editAssets = pgTable(
 );
 
 /**
- * The plan, its check, the voice and the render of an edit: versioned and validated with Zod
+ * The transcript, the plan, its check, the voice and the render of an edit: versioned and validated with Zod
  * (rule 4), like `video_documents`. A change writes a new version; the highest is current.
  */
 export const editDocuments = pgTable(

@@ -16,9 +16,27 @@ const base: EditUploadInput = {
   bytes: 40 * MB,
   usedBytes: 0,
   existingKinds: [],
+  hasRecording: false,
+  editKind: "takes",
   voiceSource: "elevenlabs",
   hasBrand: false,
 };
+
+describe("the recording of an on-camera video", () => {
+  const recording: EditUploadInput = { ...base, zone: "recording", editKind: "camera" };
+
+  it("is a single video, and only in that kind of edit", () => {
+    expect(checkEditUpload(recording)).toMatchObject({ ok: true, kind: "video" });
+    expect(checkEditUpload({ ...recording, hasRecording: true })).toMatchObject({ ok: false });
+    expect(checkEditUpload({ ...recording, editKind: "takes" })).toMatchObject({ ok: false });
+    expect(checkEditUpload({ ...recording, name: "foto.jpg" })).toMatchObject({ ok: false });
+  });
+
+  it("goes with other takes and photos", () => {
+    const filler: EditUploadInput = { ...recording, zone: "media", hasRecording: true };
+    expect(checkEditUpload(filler)).toMatchObject({ ok: true, kind: "video" });
+  });
+});
 
 describe("what can be uploaded", () => {
   it("takes videos and photos of the phone in the media zone", () => {

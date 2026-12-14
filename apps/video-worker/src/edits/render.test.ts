@@ -10,6 +10,7 @@ const at = new Date("2026-12-09T12:00:00Z");
 
 const edit = (over: Partial<Edit> = {}): Edit => ({
   id: "e1",
+  kind: "takes",
   brandId: "b1",
   name: "Casa",
   brief: "Un aviso de la casa.",
@@ -35,6 +36,7 @@ const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
   editId: "e1",
   ref,
   kind: "video",
+  recording: false,
   originalName: `${ref}.mov`,
   file: `edits/e1/original/${ref}.mov`,
   mime: "video/quicktime",

@@ -7,6 +7,7 @@ const at = new Date("2026-12-09T12:00:00Z");
 
 const edit = (over: Partial<Edit> = {}): Edit => ({
   id: "e1",
+  kind: "takes",
   brandId: null,
   name: "Casa",
   brief: "Aviso",
@@ -32,6 +33,7 @@ const asset = (over: Partial<EditAsset>): EditAsset => ({
   editId: "e1",
   ref: "v1",
   kind: "video",
+  recording: false,
   originalName: "IMG_1.MOV",
   file: "edits/e1/original/u1.mov",
   mime: "video/quicktime",
@@ -156,6 +158,27 @@ describe("edit.prepare", () => {
       "Ningún video ni foto se pudo usar: mirá el problema de cada archivo, volvé a subir y probá de nuevo.",
     ]);
     expect(calls.completed).toBe(0);
+  });
+
+  it("on camera, stops without a usable recording, even with other takes", async () => {
+    const camera = edit({ kind: "camera", voiceSource: "none" });
+    const recording = { id: "a2", ref: "v2", recording: true, file: "edits/e1/original/rec.mp4" };
+    const silent = setup(
+      [asset({}), asset(recording)],
+      {
+        ffprobe: async (path) => {
+          const probe = videoProbe(4);
+          return path.includes("rec") ? { ...probe, streams: probe.streams.slice(0, 1) } : probe;
+        },
+      },
+      camera,
+    );
+    expect(await prepareEdit(silent.deps, { editId: "e1" })).toBe("failed");
+    expect(silent.rows.get("a2")?.problem).toContain("no tiene sonido");
+    expect(silent.calls.failed[0]).toContain("La grabación a cámara");
+
+    const fine = setup([asset(recording)], {}, camera);
+    expect(await prepareEdit(fine.deps, { editId: "e1" })).toBe("prepared");
   });
 
   it("does nothing for an edit that is not being prepared, is paused or failed", async () => {

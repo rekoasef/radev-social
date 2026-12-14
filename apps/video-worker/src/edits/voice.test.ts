@@ -11,6 +11,7 @@ const RATE = 48_000;
 
 const edit = (over: Partial<Edit> = {}): Edit => ({
   id: "e1",
+  kind: "takes",
   brandId: null,
   name: "Casa",
   brief: "Un aviso de la casa.",
@@ -36,6 +37,7 @@ const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
   editId: "e1",
   ref,
   kind: "video",
+  recording: false,
   originalName: `${ref}.mov`,
   file: `edits/e1/original/${ref}.mov`,
   mime: "video/quicktime",

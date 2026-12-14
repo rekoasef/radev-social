@@ -214,7 +214,8 @@ async function ownVoice(
     );
   }
   // `aligned`: what was heard before the aligned times (C1) was off by up to 1.6 s; it is heard again.
-  const fingerprint = `own:aligned:${recording.preparedFile}`;
+  // By the file's id, not its name: another audio uploaded after deleting this one takes its name.
+  const fingerprint = `own:aligned:${recording.id}`;
   const saved = editVoiceDocSchema.safeParse((await deps.currentVoice(edit.id))?.data);
   const first = saved.success ? saved.data.parts[0] : undefined;
   let doc: EditVoiceDoc;

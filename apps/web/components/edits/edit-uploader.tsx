@@ -16,11 +16,18 @@ import { type EditActionState, finishUploadingAction } from "@/app/(panel)/edits
 // says how many bytes it has, so a lost answer never duplicates anything.
 
 const ZONES = {
+  recording: {
+    title: "Grabación a cámara",
+    hint: "Un solo video: la persona hablando, con sus errores y pausas.",
+  },
   media: { title: "Tomas y fotos", hint: "Videos MP4, MOV o WebM y fotos JPG, PNG o WebP." },
   logo: { title: "Logo", hint: "PNG con fondo transparente, si tenés." },
   music: { title: "Música", hint: "Opcional. Sin música, se genera una." },
   voice: { title: "Tu voz", hint: "La locución grabada, en MP3, M4A o WAV." },
 } as const satisfies Record<EditUploadZone, { title: string; hint: string }>;
+
+/** In an on-camera video, the other videos and photos go over the voice. */
+const FILLER = { title: "Tomas de apoyo", hint: "Opcional. Videos y fotos de lo que se cuenta." };
 
 type Item = {
   key: string;
@@ -113,6 +120,7 @@ export function EditUploader({
   const [finishState, finishAction, finishing] = useActionState(finishUploadingAction, {
     status: "idle",
   } as EditActionState);
+  const onCamera = zones.includes("recording");
   const busy = items.some((item) => item.state === "waiting" || item.state === "sending");
 
   const update = useCallback((key: string, change: Partial<Item>) => {
@@ -162,7 +170,12 @@ export function EditUploader({
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 md:grid-cols-2">
         {zones.map((zone) => (
-          <DropZone key={zone} zone={zone} onFiles={(files) => add(zone, files)} />
+          <DropZone
+            key={zone}
+            zone={zone}
+            text={onCamera && zone === "media" ? FILLER : ZONES[zone]}
+            onFiles={(files) => add(zone, files)}
+          />
         ))}
       </div>
 
@@ -216,7 +229,9 @@ export function EditUploader({
             ? "Esperá a que terminen de subir."
             : canFinish
               ? "Después ya no se suma material sin volver a esta pantalla."
-              : "Subí al menos un video o una foto."}
+              : onCamera
+                ? "Subí la grabación a cámara."
+                : "Subí al menos un video o una foto."}
         </span>
         {finishState.status === "error" && (
           <p role="alert" className="w-full text-sm text-tally-red">
@@ -230,9 +245,11 @@ export function EditUploader({
 
 function DropZone({
   zone,
+  text,
   onFiles,
 }: {
   zone: EditUploadZone;
+  text: { title: string; hint: string };
   onFiles: (files: FileList | null) => void;
 }) {
   const [over, setOver] = useState(false);
@@ -252,8 +269,8 @@ function DropZone({
         onFiles(event.dataTransfer.files);
       }}
     >
-      <legend className="plate-text float-left text-ink-dim">{ZONES[zone].title}</legend>
-      <p className="text-sm text-ink-faint">{ZONES[zone].hint}</p>
+      <legend className="plate-text float-left text-ink-dim">{text.title}</legend>
+      <p className="text-sm text-ink-faint">{text.hint}</p>
       <button type="button" className="console-button w-fit" onClick={() => input.current?.click()}>
         <Upload className="size-4" aria-hidden="true" />
         Elegir archivos

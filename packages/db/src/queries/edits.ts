@@ -3,12 +3,14 @@ import {
   checkRejectionNote,
   EDIT_INITIAL_STAGE,
   EDIT_SCENE_ASSET_KINDS,
+  EDIT_WORKING_STAGES,
   type EditAssetKind,
   type EditCondition,
   type EditDocumentKind,
   type EditEvent,
   type EditFailure,
   type EditFormat,
+  type EditKind,
   type EditStage,
   type EditVoiceSource,
   editEventNeedsNote,
@@ -50,6 +52,7 @@ export function editCondition(
 }
 
 export type CreateEditInput = {
+  kind: EditKind;
   name: string;
   brief: string;
   facts?: string;
@@ -64,6 +67,7 @@ export async function createEdit(db: Executor, input: CreateEditInput): Promise<
   const [edit] = await db
     .insert(edits)
     .values({
+      kind: input.kind,
       name: input.name.trim(),
       brief: input.brief.trim(),
       facts: (input.facts ?? "").trim(),
@@ -98,7 +102,7 @@ export type EditTransitionOutcome =
 /**
  * Applies an event of the state machine to an edit, locking its row. A paused edit does not
  * advance (it can still be discarded); asking the AI for something needs a note; the material is
- * done only with at least one video or photo. Moving to another stage clears the failure of the
+ * done only with at least one video or photo (on camera, with the recording). Moving to another stage clears the failure of the
  * old one. This is the only place that writes `edits.stage`.
  */
 export async function transitionEdit(
@@ -112,7 +116,7 @@ export async function transitionEdit(
     const [edit] = await tx.select().from(edits).where(eq(edits.id, editId)).for("update");
     if (!edit) return { ok: false, reason: "Esa edición no existe." };
 
-    const result = nextEditStage(edit.stage, event);
+    const result = nextEditStage(edit.stage, event, edit.kind);
     if (!result.ok) return result;
     const advance = canAdvanceEdit(editCondition(edit), event, now);
     if (!advance.ok) return advance;
@@ -134,13 +138,20 @@ export async function transitionEdit(
     }
 
     if (event === "uploaded") {
+      const onCamera = edit.kind === "camera";
+      const needed = onCamera
+        ? eq(editAssets.recording, true)
+        : inArray(editAssets.kind, [...EDIT_SCENE_ASSET_KINDS]);
       const [shown] = await tx
         .select({ n: count() })
         .from(editAssets)
-        .where(
-          and(eq(editAssets.editId, editId), inArray(editAssets.kind, [...EDIT_SCENE_ASSET_KINDS])),
-        );
-      if (!shown?.n) return { ok: false, reason: "Subí al menos un video o una foto." };
+        .where(and(eq(editAssets.editId, editId), needed));
+      if (!shown?.n) {
+        const reason = onCamera
+          ? "Subí la grabación a cámara."
+          : "Subí al menos un video o una foto.";
+        return { ok: false, reason };
+      }
     }
 
     let note = edit.note;
@@ -254,6 +265,8 @@ export async function resumeEdit(db: Executor, editId: string): Promise<void> {
 export type AddEditAssetInput = {
   editId: string;
   kind: EditAssetKind;
+  /** The person talking, in an on-camera video. */
+  recording?: boolean;
   originalName: string;
   /** Relative to MEDIA_DIR. */
   file: string;
@@ -361,9 +374,8 @@ export async function setEditAssetProblem(
 }
 
 /**
- * Edits at a working stage (preparing, planning, voicing, rendering) that nobody touched for a while, to queue them
- * again (the sweep). A paused
- * or failed edit is not stuck: it waits for its own reason.
+ * Edits at a working stage that nobody touched for a while, to queue them again (the sweep). A
+ * paused or failed edit is not stuck: it waits for its own reason.
  */
 export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
   return db
@@ -371,7 +383,7 @@ export function listStuckEdits(db: Executor, olderThan: Date): Promise<Edit[]> {
     .from(edits)
     .where(
       and(
-        inArray(edits.stage, ["preparing", "planning", "voicing", "rendering"]),
+        inArray(edits.stage, [...EDIT_WORKING_STAGES]),
         isNull(edits.failure),
         isNull(edits.pausedAt),
         lt(edits.updatedAt, olderThan),

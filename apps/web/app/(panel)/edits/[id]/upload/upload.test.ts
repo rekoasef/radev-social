@@ -12,8 +12,15 @@ import { POST as start } from "./route";
 
 const EDIT = "11111111-1111-4111-8111-111111111111";
 const state = vi.hoisted(() => ({
-  assets: [] as { kind: string; bytes: number; file: string; ref: string }[],
+  assets: [] as {
+    kind: string;
+    recording?: boolean;
+    bytes: number;
+    file: string;
+    ref: string;
+  }[],
   stage: "uploading",
+  kind: "takes",
 }));
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -21,7 +28,7 @@ vi.mock("@/lib/edit-request", () => ({
   refused: (message: string, status = 400) => Response.json({ message }, { status }),
   uploadingEdit: async () =>
     state.stage === "uploading"
-      ? { id: EDIT, stage: state.stage, voiceSource: "elevenlabs", brandId: null }
+      ? { id: EDIT, kind: state.kind, stage: state.stage, voiceSource: "elevenlabs", brandId: null }
       : Response.json({ message: "La edición ya no está recibiendo material." }, { status: 409 }),
 }));
 vi.mock("@radev/db", async (original) => ({
@@ -44,15 +51,16 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => {
   state.assets = [];
   state.stage = "uploading";
+  state.kind = "takes";
 });
 
 const base = `http://localhost/edits/${EDIT}/upload`;
 const editParams = { params: Promise.resolve({ id: EDIT }) };
 const uploadParams = (upload: string) => ({ params: Promise.resolve({ id: EDIT, upload }) });
 
-async function begin(name: string, size: number) {
+async function begin(name: string, size: number, zone = "media") {
   const response = await start(
-    new Request(base, { method: "POST", body: JSON.stringify({ zone: "media", name, size }) }),
+    new Request(base, { method: "POST", body: JSON.stringify({ zone, name, size }) }),
     editParams as never,
   );
   return { response, body: (await response.json()) as Record<string, unknown> };
@@ -98,6 +106,17 @@ describe("uploading a file in parts", () => {
     expect(saved && Buffer.compare(saved, Buffer.from(file))).toBe(0);
     // The upload is over: its parts are gone.
     expect((await end(upload)).status).toBe(404);
+  });
+
+  it("marks the recording of an on-camera video, and takes only one", async () => {
+    expect((await begin("yo.mp4", 5, "recording")).response.status).toBe(422);
+    state.kind = "camera";
+    const upload = String((await begin("yo.mp4", 5, "recording")).body.uploadId);
+    await part(upload, 0, new Uint8Array(5));
+    await end(upload);
+    expect(state.assets).toMatchObject([{ kind: "video", recording: true }]);
+    expect((await begin("otra.mp4", 5, "recording")).response.status).toBe(422);
+    expect((await begin("toma.mp4", 5)).response.status).toBe(200);
   });
 
   it("refuses a HEIC photo and a file over 500 MB before any byte arrives", async () => {

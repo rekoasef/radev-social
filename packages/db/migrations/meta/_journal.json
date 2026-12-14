@@ -323,6 +323,13 @@
       "when": 1797256131246,
       "tag": "0045_sour_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797270703823,
+      "tag": "0046_salty_black_crow",
+      "breakpoints": true
     }
   ]
 }

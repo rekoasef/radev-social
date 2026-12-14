@@ -12,7 +12,9 @@ const WAITING: Partial<Record<EditStage, string>> = {
   in_review: "Esperando que apruebes el video",
 };
 
-export function describeEdit(edit: Pick<Edit, "stage" | "failure" | "pausedAt">): EditView {
+export function describeEdit(
+  edit: Pick<Edit, "kind" | "stage" | "failure" | "pausedAt">,
+): EditView {
   if (edit.stage === "archived") return { tally: "off", status: "Descartada", working: false };
   if (edit.stage === "approved") return { tally: "ready", status: "Aprobada", working: false };
   if (edit.failure) {
@@ -22,6 +24,10 @@ export function describeEdit(edit: Pick<Edit, "stage" | "failure" | "pausedAt">)
   if (isEditWorkingStage(edit.stage)) {
     const label = editStageLabel(edit.stage);
     return { tally: "live", status: label[0]?.toUpperCase() + label.slice(1), working: true };
+  }
+  // On camera there is no cut to edit yet (ADR 0037, C1).
+  if (edit.kind === "camera" && edit.stage === "editing") {
+    return { tally: "cued", status: "Transcripción lista", working: false };
   }
   return {
     tally: "cued",

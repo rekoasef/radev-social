@@ -10,14 +10,19 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-14)
 >
-> **▶▶ PRÓXIMO PASO: C1 de los videos a cámara** (aprobado por el operador el 2026-12-14): elegir «A cámara» al crear una edición, y la transcripción nueva.
+> **▶▶ PRÓXIMO PASO: medir Whisper en el servidor (punto 5, pedir permiso antes de entrar) y después C2**, el corte por frases con la IA. C1 de los videos a cámara está programado (2026-12-14).
 > 1. Se trabaja en el worktree `.claude/worktrees/feat-video-variety` (fábrica), rama `feat/video-camera`, subida a GitHub. En otra PC: `git fetch && git switch feat/video-camera && pnpm install`.
 > 2. ✅ **`feat/video-styles` ya está en esta rama** (merge `1420929`, 2026-12-14): la migración de C1 es la `0046`.
 > 3. ✅ **Whisper nuevo (2026-12-14):** `large-v3-turbo` q5 (con su SHA-256 fijo en el `Dockerfile`) y tiempos por DTW. `apps/video-worker/src/whisper.ts` llama a `whisper-cli` directo (se fue `@remotion/install-whisper-cpp`, que no conoce el modelo comprimido); la lógica, en `packages/video/src/transcript.ts` con tests. `transcribe` da los tramos, para C1; `listen`, las palabras, para el audio propio (E6) y la voz grabada (ADR 0033). Un audio propio ya escuchado con los tiempos viejos se escucha de nuevo al apretar «Preparar la voz».
 >    - Verificado: tipos, 1.706 tests, la etapa `whisper` de la imagen construida (amd64) y **el código real sobre la grabación de Parce**: 30 tramos y 149 palabras, con los mismos tiempos que C0. Solo difieren las 5 palabras que en C0 se corrigieron a mano («compras» por «comprás», «pisa» por «tiza»…): las mejora la segunda escucha, en C2.
 >    - En la fábrica tardó 295 s para 143 s de audio, con otra cosa pesada corriendo a la vez (C0, sola: 1,5 veces lo que dura).
 >    - **Sin probar:** la imagen completa del `video-worker`, arm64, y los subtítulos de audio propio y la voz grabada con login.
-> 4. **Formulario, base y etapa:** el tipo de edición (por tomas o a cámara) y el documento con la transcripción.
+> 4. ✅ **Formulario, base y etapa (2026-12-14, aprobado por el operador):** en «Nueva edición» se elige «Por tomas» (por defecto) o «A cámara», y no cambia después (`edits.kind`). La grabación va en su propia zona, una sola (`edit_assets.recording`); el resto son tomas de apoyo. Etapa nueva `transcribing` (`edit.transcribe`), documento `transcript`, y la edición muestra lo que se dice frase por frase, solo para leer. Hasta C2, la máquina de estados rechaza en ese tipo pedirle a la IA, generar la voz y exportar. Detalle en `docs/ARCHITECTURE.md` §15.
+>    - **Migración `0046` aplicada en la base de la fábrica** (agrega dos columnas y amplía valores; las ediciones que había quedaron «Por tomas»). En la PC de casa: `pnpm db:migrate`.
+>    - Verificado: tipos, 1.718 tests, build de la web y **el recorrido real en el navegador** (crear, subir la grabación de Parce y una toma, preparar, transcribir) con el worker, sobre una base descartable ya borrada. 261 s de Whisper para 143 s de video, en la fábrica.
+>    - **Encontrado ahí:** Whisper agregó un «gracias» de 0,08 s al final de una frase. Se descarta la última palabra de una frase si sale a menos de 0,02 s por letra (la real más rápida, 0,027).
+>    - **Arreglado de paso (E6):** al borrar un audio propio y subir otro, el nuevo tomaba el mismo nombre corto y se quedaba con la transcripción del anterior. Ahora se reconoce por su id.
+>    - **Para C2:** en `EDIT_JOB_NEXT.camera`, `transcribing` pasa a `planning`, y se abre `NOT_ON_CAMERA` (`state-machine.ts`).
 > 5. **Medir en el servidor** cuánto tarda el modelo grande (pedir permiso antes de entrar), **antes de cualquier deploy**: los trabajos que escuchan se cortan a los 20 min (`edit.voice`) y 30 min (`video.recording`).
 >
 > Las referencias para C2 a C4 son `spikes/video-camera` (README y código) y el video `corte-prueba-3.mp4`. **Skills por marca: decidido, ADR 0041**, se programa con C2 o después. Los estilos *Policial* y *Crónica* (ADR 0040, S3) quedaron en pausa a pedido del operador. Nada de esto está en `main` ni en producción.

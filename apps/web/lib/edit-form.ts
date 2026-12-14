@@ -2,6 +2,7 @@ import {
   EDIT_BRIEF_MAX,
   EDIT_FACTS_MAX,
   EDIT_FORMATS,
+  EDIT_KINDS,
   EDIT_NAME_MAX,
   EDIT_UPLOAD_ZONES,
   EDIT_VOICE_SOURCES,
@@ -13,6 +14,7 @@ import { z } from "zod";
 export const BRIEF_MIN = 10;
 
 export const newEditSchema = z.object({
+  kind: z.enum(EDIT_KINDS, "Elegí si es por tomas o a cámara."),
   name: z
     .string()
     .trim()

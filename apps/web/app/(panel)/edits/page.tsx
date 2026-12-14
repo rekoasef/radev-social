@@ -1,4 +1,4 @@
-import { EDIT_FORMAT_LABELS, formatBytes } from "@radev/core";
+import { EDIT_FORMAT_LABELS, EDIT_KIND_LABELS, formatBytes } from "@radev/core";
 import { listEdits, mediaFreeBytes } from "@radev/db";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -59,7 +59,7 @@ export default async function EditsPage() {
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-sm font-medium text-ink">{edit.name}</span>
                   <span className="truncate text-xs text-ink-faint">
-                    {EDIT_FORMAT_LABELS[edit.format]}
+                    {EDIT_KIND_LABELS[edit.kind]} · {EDIT_FORMAT_LABELS[edit.format]}
                   </span>
                 </span>
                 <Tally state={view.tally} className="min-w-0 text-sm">

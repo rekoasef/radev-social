@@ -43,6 +43,11 @@ const EARLY_SECONDS = 0.1;
 const LATE_SECONDS = 0.25;
 /** Words closer than this are "at the same instant". */
 const SAME_INSTANT_SECONDS = 0.03;
+/**
+ * Nobody says a word faster than this per letter: in the test recording the fastest took 0.027 and
+ * the «gracias» that Whisper added after a phrase, 0.011.
+ */
+const MIN_LETTER_SECONDS = 0.02;
 
 /**
  * The level (dB) under which there is silence, from what ffmpeg's `volumedetect` prints: relative to
@@ -122,8 +127,8 @@ export function whisperWords(output: unknown): WordEnd[] {
 }
 
 /**
- * Places the words on the stretches of sound. Dropped: those with no sound, and those made up (three
- * or more at the same instant). The last of these is kept: it is the real word the others were stuck
+ * Places the words on the stretches of sound. Dropped: those with no sound, one squeezed in after the
+ * last real word of a phrase («gracias»), and those made up (three or more at the same instant). The last of these is kept: it is the real word the others were stuck
  * to, and if nobody spoke there it has no sound and goes out anyway.
  */
 export function buildTranscript(
@@ -145,6 +150,16 @@ export function buildTranscript(
     );
     if (!home || madeUp(i)) dropped.push(word);
     else home.words.push(word);
+  }
+  for (const { span, words } of placed) {
+    for (let last = words.length - 1; last > 0; last--) {
+      const [before, word] = [words[last - 1], words[last]];
+      if (!before || !word) break;
+      const letters = word.word.replace(/[^\p{L}\p{N}]/gu, "").length;
+      if (Math.min(span.end, word.end) - before.end >= letters * MIN_LETTER_SECONDS) break;
+      dropped.push(word);
+      words.pop();
+    }
   }
 
   let id = 0;
@@ -169,3 +184,11 @@ export function transcriptWords(transcript: Transcript): HeardWord[] {
     phrase.words.map(({ word, start, end }) => ({ word, start, end })),
   );
 }
+
+/** The transcript an on-camera edit keeps (`edit_documents`, kind `transcript`). */
+export const editTranscriptDocSchema = transcriptSchema.extend({
+  /** The recording it comes from (`edit_assets.id` and its short name). */
+  assetId: z.string().min(1),
+  ref: z.string().min(1),
+});
+export type EditTranscriptDoc = z.infer<typeof editTranscriptDocSchema>;

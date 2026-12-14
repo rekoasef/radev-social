@@ -6,6 +6,8 @@ import type { EditStage } from "./constants";
 export const EDIT_JOBS = {
   /** Measures the uploaded files and makes the copies the editor and the render use. */
   prepare: "edit.prepare",
+  /** On-camera videos: Whisper writes down what is said in the recording, and when. */
+  transcribe: "edit.transcribe",
   /** The AI's cut (first one, a requested change or with new material) and its check. */
   plan: "edit.plan",
   /** «Generar voz»: ElevenLabs reads the narration, or Whisper listens to the uploaded voice. */
@@ -18,6 +20,7 @@ export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
 
 export type EditJob = { editId: string };
 export type EditPrepareJob = EditJob;
+export type EditTranscribeJob = EditJob;
 export type EditPlanJob = EditJob;
 export type EditVoiceJob = EditJob;
 export type EditRenderJob = EditJob;
@@ -25,6 +28,7 @@ export type EditRenderJob = EditJob;
 /** The job that works an edit at each of its working stages (the rest wait for the operator). */
 export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
   preparing: EDIT_JOBS.prepare,
+  transcribing: EDIT_JOBS.transcribe,
   planning: EDIT_JOBS.plan,
   voicing: EDIT_JOBS.voice,
   rendering: EDIT_JOBS.render,
@@ -44,6 +48,13 @@ export const EDIT_QUEUE_OPTIONS = {
     retryDelay: 60,
     retryBackoff: true,
     expireInSeconds: 90 * 60,
+  },
+  // Whisper on the CPU takes about 1.5 times the recording on a PC; not measured on the server yet.
+  [EDIT_JOBS.transcribe]: {
+    retryLimit: 1,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 3 * 60 * 60,
   },
   // Up to three AI calls of 8 minutes (cut, its correction, check), waiting their turn for the lock.
   [EDIT_JOBS.plan]: {

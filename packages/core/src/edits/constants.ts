@@ -3,12 +3,25 @@
 // Editing lives apart from the documentaries (`videos`): its stages and documents are different.
 
 /**
+ * How the video is made, chosen when creating the edit and never changed (ADR 0037): from takes the
+ * AI puts together, or from one person talking to the camera, cut by what they say.
+ */
+export const EDIT_KINDS = ["takes", "camera"] as const;
+export type EditKind = (typeof EDIT_KINDS)[number];
+
+export const EDIT_KIND_LABELS = {
+  takes: "Por tomas",
+  camera: "A cámara",
+} as const satisfies Record<EditKind, string>;
+
+/**
  * `uploading`, the editor (`editing`) and the review of the exported video (`in_review`) wait for
  * the operator; the other working stages are a job of the video-worker.
  */
 export const EDIT_STAGES = [
   "uploading",
   "preparing",
+  "transcribing",
   "planning",
   "editing",
   "voicing",
@@ -22,6 +35,7 @@ export type EditStage = (typeof EDIT_STAGES)[number];
 /** Stages where a job of the video-worker is doing the work. */
 export const EDIT_WORKING_STAGES = [
   "preparing",
+  "transcribing",
   "planning",
   "voicing",
   "rendering",
@@ -61,7 +75,7 @@ export const EDIT_SCENE_ASSET_KINDS = [
 ] as const satisfies readonly EditAssetKind[];
 
 /** The documents an edit keeps in `edit_documents`, versioned like the documentaries'. */
-export const EDIT_DOCUMENT_KINDS = ["plan", "check", "voice", "render"] as const;
+export const EDIT_DOCUMENT_KINDS = ["transcript", "plan", "check", "voice", "render"] as const;
 export type EditDocumentKind = (typeof EDIT_DOCUMENT_KINDS)[number];
 
 /** Limits of the first version (ADR 0037, approved by the operator on 2026-12-09). */

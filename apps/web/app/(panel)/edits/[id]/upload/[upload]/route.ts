@@ -58,12 +58,15 @@ export async function POST(request: Request, context: Context) {
     return refused(`Llegaron ${received} de ${meta.size} bytes: falta una parte.`, 409);
   }
   // Checked again: another tab may have uploaded meanwhile.
+  const assets = await listEditAssets(db, edit.id);
   const checked = checkEditUpload({
     zone: meta.zone,
     name: meta.name,
     bytes: meta.size,
     usedBytes: await editBytes(db, edit.id),
-    existingKinds: (await listEditAssets(db, edit.id)).map((asset) => asset.kind),
+    existingKinds: assets.map((asset) => asset.kind),
+    hasRecording: assets.some((asset) => asset.recording),
+    editKind: edit.kind,
     voiceSource: edit.voiceSource,
     hasBrand: edit.brandId !== null,
   });
@@ -76,6 +79,7 @@ export async function POST(request: Request, context: Context) {
   const asset = await addEditAsset(db, {
     editId: edit.id,
     kind: meta.kind,
+    recording: meta.zone === "recording",
     originalName: meta.name,
     file,
     mime: meta.mime,

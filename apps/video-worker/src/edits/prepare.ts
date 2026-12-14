@@ -35,7 +35,7 @@ export type PrepareEditDeps = {
   listAssets(editId: string): Promise<EditAsset[]>;
   setPrepared(assetId: string, prepared: PreparedAsset): Promise<void>;
   setProblem(assetId: string, problem: string): Promise<void>;
-  /** Moves the edit on to the AI's first cut. */
+  /** Moves the edit on: to the AI's first cut or, on camera, to the transcript. */
   complete(editId: string): Promise<EditTransitionOutcome>;
   fail(editId: string, failure: EditFailure): Promise<void>;
   /** Deletes what half-finished uploads left behind. */
@@ -52,6 +52,8 @@ export type PrepareEditDeps = {
 
 export type PrepareOutcome = "skipped" | "prepared" | "failed";
 
+const NO_RECORDING =
+  "La grabación a cámara no se pudo usar: mirá su problema, volvé a subirla y probá de nuevo.";
 const NO_USABLE =
   "Ningún video ni foto se pudo usar: mirá el problema de cada archivo, volvé a subir y probá de nuevo.";
 
@@ -83,13 +85,17 @@ export async function prepareEdit(
     }
   }
 
+  const onCamera = edit.kind === "camera";
   const usable = (await deps.listAssets(edit.id)).some(
-    (asset) => isSceneAssetKind(asset.kind) && asset.preparedAt && !asset.problem,
+    (asset) =>
+      (onCamera ? asset.recording : isSceneAssetKind(asset.kind)) &&
+      asset.preparedAt &&
+      !asset.problem,
   );
   if (!usable) {
     await deps.fail(edit.id, {
       stage: "preparing",
-      message: NO_USABLE,
+      message: onCamera ? NO_RECORDING : NO_USABLE,
       retryable: false,
       at: deps.now(),
     });
@@ -111,6 +117,9 @@ async function prepareAsset(
   const probe = parseEditProbe(await deps.ffprobe(input).catch(() => null));
   const reason = unusableReason(asset.kind, probe);
   if (reason !== null || !probe) return reason ?? "No se pudo leer el archivo.";
+  if (asset.recording && !probe.hasAudio) {
+    return "La grabación no tiene sonido: hace falta la voz de quien habla.";
+  }
 
   const prepared = `${folder}/${preparedPath(asset.ref, asset.kind)}`;
   const proxy = asset.kind === "video" ? `${folder}/${proxyPath(asset.ref)}` : undefined;

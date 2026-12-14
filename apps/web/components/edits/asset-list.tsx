@@ -75,7 +75,8 @@ export function AssetList({ assets, deletable }: { assets: EditAsset[]; deletabl
                 </span>
               </div>
               <p className="timecode text-xs text-ink-dim">
-                {KIND_LABELS[asset.kind]} · {formatBytes(asset.bytes)}
+                {asset.recording ? "Grabación" : KIND_LABELS[asset.kind]} ·{" "}
+                {formatBytes(asset.bytes)}
                 {asset.seconds !== null && ` · ${clock(asset.seconds)}`}
                 {asset.width && asset.height && ` · ${asset.width}×${asset.height}`}
               </p>

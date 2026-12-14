@@ -1,5 +1,6 @@
 "use server";
 
+import { isEditWorkingStage } from "@radev/core";
 import {
   createEdit,
   deleteEditAsset,
@@ -47,11 +48,13 @@ export async function createEditAction(
 ): Promise<EditActionState> {
   await requireOperator();
   const input = newEditSchema.safeParse({
+    kind: form.get("kind"),
     name: form.get("name"),
     brief: form.get("brief"),
     facts: form.get("facts") ?? "",
     format: form.get("format"),
-    voiceSource: form.get("voiceSource"),
+    // On camera the form does not ask: the voice is the recording's.
+    voiceSource: form.get("kind") === "camera" ? "none" : form.get("voiceSource"),
     brandId: form.get("brandId") ?? "",
     voiceId: form.get("voiceId") ?? "",
   });
@@ -120,7 +123,7 @@ export async function retryEditAction(
   const id = editId.safeParse(form.get("editId"));
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit) return error("Esa edición no existe.");
-  if (!edit.failure || !["preparing", "planning", "voicing", "rendering"].includes(edit.stage)) {
+  if (!edit.failure || !isEditWorkingStage(edit.stage)) {
     return error("La edición no está frenada.");
   }
   await retryEdit(db, edit.id);

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { nextAssetRef } from "./assets";
 import { canAdvanceEdit, canRunEditJob, type EditCondition } from "./condition";
-import { EDIT_INITIAL_STAGE, EDIT_STAGES, EDIT_WORKING_STAGES, type EditStage } from "./constants";
+import {
+  EDIT_INITIAL_STAGE,
+  EDIT_KINDS,
+  EDIT_STAGES,
+  EDIT_WORKING_STAGES,
+  type EditKind,
+  type EditStage,
+} from "./constants";
 import {
   availableEditEvents,
   EDIT_EVENTS,
@@ -10,18 +17,25 @@ import {
   type EditEvent,
   editEventNeedsNote,
   editStageLabel,
-  nextEditStage,
+  nextEditStage as nextStage,
 } from "./state-machine";
 
+const nextEditStage = (from: EditStage, event: EditEvent, kind: EditKind = "takes") =>
+  nextStage(from, event, kind);
+
 /** Every stage reachable from `start`, never taking the events in `avoid`. */
-function reachable(start: EditStage, avoid: readonly EditEvent[] = []): Set<EditStage> {
+function reachable(
+  start: EditStage,
+  avoid: readonly EditEvent[] = [],
+  kind: EditKind = "takes",
+): Set<EditStage> {
   const seen = new Set<EditStage>([start]);
   const queue = [start];
   while (queue.length > 0) {
     const from = queue.shift() as EditStage;
     for (const event of EDIT_EVENTS) {
       if (avoid.includes(event)) continue;
-      const result = nextEditStage(from, event);
+      const result = nextEditStage(from, event, kind);
       if (!result.ok || seen.has(result.to)) continue;
       seen.add(result.to);
       queue.push(result.to);
@@ -30,11 +44,15 @@ function reachable(start: EditStage, avoid: readonly EditEvent[] = []): Set<Edit
   return seen;
 }
 
-function walk(start: EditStage, events: readonly EditEvent[]): EditStage[] {
+function walk(
+  start: EditStage,
+  events: readonly EditEvent[],
+  kind: EditKind = "takes",
+): EditStage[] {
   const path = [start];
   let stage = start;
   for (const event of events) {
-    const result = nextEditStage(stage, event);
+    const result = nextEditStage(stage, event, kind);
     if (!result.ok) throw new Error(`${event} desde ${stage}: ${result.reason}`);
     stage = result.to;
     path.push(stage);
@@ -106,8 +124,11 @@ describe("edit state machine", () => {
   });
 
   it("each job leads to the next stage, and only from a working stage", () => {
-    for (const stage of EDIT_WORKING_STAGES) {
-      expect(nextEditStage(stage, "jobDone")).toEqual({ ok: true, to: EDIT_JOB_NEXT[stage] });
+    for (const kind of EDIT_KINDS) {
+      for (const stage of EDIT_WORKING_STAGES) {
+        const to = EDIT_JOB_NEXT[kind][stage];
+        expect(nextEditStage(stage, "jobDone", kind)).toEqual({ ok: true, to });
+      }
     }
     for (const stage of ["uploading", "editing", "in_review", "approved", "archived"] as const) {
       expect(nextEditStage(stage, "jobDone").ok).toBe(false);
@@ -119,7 +140,35 @@ describe("edit state machine", () => {
     for (const stage of EDIT_STAGES) {
       expect(nextEditStage(stage, "archive").ok).toBe(stage !== "archived");
     }
-    expect(availableEditEvents("archived")).toEqual([]);
+    expect(availableEditEvents("archived", "takes")).toEqual([]);
+  });
+
+  it("an on-camera video is transcribed after preparing it, and one by takes never is", () => {
+    expect(walk(EDIT_INITIAL_STAGE, ["uploaded", "jobDone", "jobDone"], "camera")).toEqual([
+      "uploading",
+      "preparing",
+      "transcribing",
+      "editing",
+    ]);
+    expect(reachable(EDIT_INITIAL_STAGE).has("transcribing")).toBe(false);
+    // With a recording where nobody talks, another one can be uploaded.
+    expect(nextEditStage("transcribing", "addMaterial", "camera")).toEqual({
+      ok: true,
+      to: "uploading",
+    });
+  });
+
+  it("an on-camera video has no cut yet: no changes by the AI, no voice and no render", () => {
+    const stages = reachable(EDIT_INITIAL_STAGE, [], "camera");
+    for (const stage of ["planning", "voicing", "rendering", "approved"] as const) {
+      expect(stages.has(stage)).toBe(false);
+    }
+    expect(nextEditStage("editing", "export", "camera")).toMatchObject({ ok: false });
+    expect(availableEditEvents("editing", "camera")).toEqual([
+      "saveEdit",
+      "addMaterial",
+      "archive",
+    ]);
   });
 
   it("refuses in Spanish, naming the stage", () => {
@@ -130,7 +179,7 @@ describe("edit state machine", () => {
   });
 
   it("offers the panel only the operator's events", () => {
-    expect(availableEditEvents("editing")).toEqual([
+    expect(availableEditEvents("editing", "takes")).toEqual([
       "askAi",
       "saveEdit",
       "makeVoice",
@@ -138,7 +187,7 @@ describe("edit state machine", () => {
       "addMaterial",
       "archive",
     ]);
-    expect(availableEditEvents("preparing")).toEqual(["addMaterial", "archive"]);
+    expect(availableEditEvents("preparing", "takes")).toEqual(["addMaterial", "archive"]);
   });
 
   it("has a label for every stage and a known target for every transition", () => {

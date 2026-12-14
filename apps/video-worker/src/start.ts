@@ -20,6 +20,7 @@ import {
   type EditPlanJob,
   type EditPrepareJob,
   type EditRenderJob,
+  type EditTranscribeJob,
   type EditVoiceJob,
   editJobKey,
   formatsFor,
@@ -97,6 +98,7 @@ import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
 import { renderEdit } from "./edits/render";
+import { transcribeEdit } from "./edits/transcribe";
 import { voiceEdit } from "./edits/voice";
 import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
@@ -118,7 +120,7 @@ import { probeVideo, remotionRenderer, renderEdit as renderEditVideo } from "./r
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
 import { fillVoicePreviews } from "./voices";
-import { listen } from "./whisper";
+import { listen, transcribe } from "./whisper";
 
 /**
  * `createQueue` leaves a queue that already exists as it was created (pg-boss: ON CONFLICT DO
@@ -394,8 +396,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                 jobLog.warn("music bed not written", { error }),
               );
               const outcome = await completeEditJob(db, id, []);
-              // Next, the AI's first cut. If this send fails, the sweep queues it.
-              if (outcome.ok) await sendEditJob(EDIT_JOBS.plan, { editId: id });
+              // Next, the AI's first cut or, on camera, the transcript. If this send fails, the
+              // sweep queues it.
+              const next = outcome.ok ? EDIT_STAGE_JOB[outcome.to] : undefined;
+              if (next) await sendEditJob(next, { editId: id });
               return outcome;
             },
             fail: (id, failure) => recordEditFailure(db, id, failure),
@@ -418,6 +422,45 @@ export async function startVideoWorker(): Promise<VideoWorker> {
           await recordEditFailure(db, job.data.editId, {
             stage: "preparing",
             message: "No se pudo preparar el material. Probá de nuevo.",
+            retryable: true,
+            at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // On-camera videos: what is said in the recording (ADR 0037, C1).
+  const transcribeOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.transcribe];
+  await ensureQueue(boss, EDIT_JOBS.transcribe, transcribeOptions);
+  await boss.work(
+    EDIT_JOBS.transcribe,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditTranscribeJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.transcribe, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await transcribeEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            listAssets: (id) => listEditAssets(db, id),
+            currentTranscript: (id) => getCurrentEditDocument(db, id, "transcript"),
+            transcribe,
+            absolute: mediaPath,
+            complete: (id, documents) => completeEditJob(db, id, documents),
+            fail: (id, failure) => recordEditFailure(db, id, failure),
+            now: () => new Date(),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit transcribe finished", { outcome });
+      } catch (error) {
+        if (job.retryCount >= transcribeOptions.retryLimit) {
+          await recordEditFailure(db, job.data.editId, {
+            stage: "transcribing",
+            message: "No se pudo escuchar la grabación. Probá de nuevo.",
             retryable: true,
             at: new Date(),
           });

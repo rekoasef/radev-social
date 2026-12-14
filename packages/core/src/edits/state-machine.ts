@@ -1,4 +1,9 @@
-import { EDIT_WORKING_STAGES, type EditStage, type EditWorkingStage } from "./constants";
+import {
+  EDIT_WORKING_STAGES,
+  type EditKind,
+  type EditStage,
+  type EditWorkingStage,
+} from "./constants";
 
 // The only way an edit's stage changes (CLAUDE.md, rule 2; ADR 0037). packages/db applies it in a
 // transaction; nothing else writes `edits.stage`. Pause and failure are a separate condition
@@ -16,13 +21,29 @@ type Transition = {
   label: string;
 };
 
-/** Where each working stage leads when its job finishes: the voice goes back to the editor. */
+/**
+ * Where each working stage leads when its job finishes: the voice goes back to the editor. An
+ * on-camera video is first transcribed; until the cut by phrases exists (C2), it waits there.
+ */
 export const EDIT_JOB_NEXT = {
-  preparing: "planning",
-  planning: "editing",
-  voicing: "editing",
-  rendering: "in_review",
-} as const satisfies Record<EditWorkingStage, EditStage>;
+  takes: {
+    preparing: "planning",
+    transcribing: "planning",
+    planning: "editing",
+    voicing: "editing",
+    rendering: "in_review",
+  },
+  camera: {
+    preparing: "transcribing",
+    transcribing: "editing",
+    planning: "editing",
+    voicing: "editing",
+    rendering: "in_review",
+  },
+} as const satisfies Record<EditKind, Record<EditWorkingStage, EditStage>>;
+
+/** What an on-camera video cannot do yet: there is no cut to change, voice or render (C2 to C4). */
+const NOT_ON_CAMERA: readonly EditEvent[] = ["askAi", "makeVoice", "export"];
 
 export const EDIT_TRANSITIONS = {
   /** The operator finished uploading: the worker prepares the material, then the AI cuts. */
@@ -44,10 +65,10 @@ export const EDIT_TRANSITIONS = {
   export: { from: ["editing"], to: "rendering", label: "exportar" },
   /**
    * Back to uploading: to add material from the editor or the review (it is prepared and the AI
-   * cuts again), or to fix it when no file could be prepared.
+   * cuts again), or to fix it when no file could be prepared or nobody talks in the recording.
    */
   addMaterial: {
-    from: ["preparing", "editing", "in_review"],
+    from: ["preparing", "transcribing", "editing", "in_review"],
     to: "uploading",
     label: "volver a subir material",
   },
@@ -68,6 +89,7 @@ export const EDIT_TRANSITIONS = {
     from: [
       "uploading",
       "preparing",
+      "transcribing",
       "planning",
       "editing",
       "voicing",
@@ -88,6 +110,7 @@ export type EditTransitionResult = { ok: true; to: EditStage } | { ok: false; re
 const STAGE_LABELS: Record<EditStage, string> = {
   uploading: "esperando el material",
   preparing: "preparando el material",
+  transcribing: "escuchando la grabación",
   planning: "armando el primer corte",
   editing: "en el editor",
   voicing: "en locución",
@@ -97,8 +120,12 @@ const STAGE_LABELS: Record<EditStage, string> = {
   archived: "descartada",
 };
 
-/** Where `event` takes an edit that is at `from`, or why it cannot happen. */
-export function nextEditStage(from: EditStage, event: EditEvent): EditTransitionResult {
+/** Where `event` takes an edit of `kind` that is at `from`, or why it cannot happen. */
+export function nextEditStage(
+  from: EditStage,
+  event: EditEvent,
+  kind: EditKind,
+): EditTransitionResult {
   const transition: Transition = EDIT_TRANSITIONS[event];
   if (!transition.from.includes(from)) {
     return {
@@ -106,8 +133,14 @@ export function nextEditStage(from: EditStage, event: EditEvent): EditTransition
       reason: `No se puede ${transition.label} con la edición ${STAGE_LABELS[from]}.`,
     };
   }
+  if (kind === "camera" && NOT_ON_CAMERA.includes(event)) {
+    return {
+      ok: false,
+      reason: `Todavía no se puede ${transition.label} en un video a cámara: por ahora llega hasta la transcripción.`,
+    };
+  }
   if (transition.to !== null) return { ok: true, to: transition.to };
-  return { ok: true, to: EDIT_JOB_NEXT[from as EditWorkingStage] };
+  return { ok: true, to: EDIT_JOB_NEXT[kind][from as EditWorkingStage] };
 }
 
 /** Whether `event` needs the operator's note. */
@@ -117,11 +150,8 @@ export function editEventNeedsNote(event: EditEvent): boolean {
 }
 
 /** Events available from a stage, for the panel's buttons (`jobDone` is the worker's). */
-export function availableEditEvents(from: EditStage): EditEvent[] {
-  return EDIT_EVENTS.filter(
-    (event) =>
-      event !== "jobDone" && (EDIT_TRANSITIONS[event].from as readonly EditStage[]).includes(from),
-  );
+export function availableEditEvents(from: EditStage, kind: EditKind): EditEvent[] {
+  return EDIT_EVENTS.filter((event) => event !== "jobDone" && nextEditStage(from, event, kind).ok);
 }
 
 /** Spanish description of a stage, for the panel and for errors. */
