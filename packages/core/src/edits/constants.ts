@@ -74,8 +74,18 @@ export const EDIT_SCENE_ASSET_KINDS = [
   "photo",
 ] as const satisfies readonly EditAssetKind[];
 
-/** The documents an edit keeps in `edit_documents`, versioned like the documentaries'. */
-export const EDIT_DOCUMENT_KINDS = ["transcript", "plan", "check", "voice", "render"] as const;
+/**
+ * The documents an edit keeps in `edit_documents`, versioned like the documentaries'. Only on camera:
+ * `transcript` (what is said) and `catalog` (what the other takes show); its `plan` has its own schema.
+ */
+export const EDIT_DOCUMENT_KINDS = [
+  "transcript",
+  "catalog",
+  "plan",
+  "check",
+  "voice",
+  "render",
+] as const;
 export type EditDocumentKind = (typeof EDIT_DOCUMENT_KINDS)[number];
 
 /** Limits of the first version (ADR 0037, approved by the operator on 2026-12-09). */

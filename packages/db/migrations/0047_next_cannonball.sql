@@ -1,0 +1,2 @@
+ALTER TABLE "edit_documents" DROP CONSTRAINT "edit_documents_kind_valid";--> statement-breakpoint
+ALTER TABLE "edit_documents" ADD CONSTRAINT "edit_documents_kind_valid" CHECK ("edit_documents"."kind" in ('transcript', 'catalog', 'plan', 'check', 'voice', 'render'));

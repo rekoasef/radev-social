@@ -8,9 +8,15 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-14)
+> ### ▶ Retomar acá (última sesión: 2026-12-15)
 >
-> **▶▶ PRÓXIMO PASO: C2 de los videos a cámara**, el corte por frases con la IA (ADR 0037; proponerle el plan al operador antes de codear). **C1 está terminado (2026-12-14)**, sin deploy.
+> **▶▶ PRÓXIMO PASO: que el operador mire el corte de C2 con login** (`/edits/<id>` de «Parce, las bolsas (prueba C2)», en la base de la fábrica; probar «Pedirle a la IA»). Después, C3 (subtítulos y panel de transcripción en el editor; proponer el plan antes de codear). **C1 y C2 programados**, sin deploy.
+>
+> **C2 hecho (2026-12-15), falta mirarlo con login.** Plan aprobado por el operador el 2026-12-15 (el código se había escrito el 2026-12-14 sin commitear). Corte por frases con la IA: catálogo de las tomas de apoyo (documento nuevo `catalog`, migración `0047`, solo amplía valores), corte con números de palabra (la IA no escribe texto), control en código con una vuelta de corrección y, si solo fallan tomas, se sacan; panel con reproductor, lo que quedó, dudas, lo que sacó y «Pedirle a la IA». Al terminar la transcripción se encola solo el corte. Detalle en `docs/ARCHITECTURE.md` §15.
+> - Verificado: tipos, 1.747 tests y **una corrida real con la grabación de Parce** (`video-worker` en Docker con la imagen nueva; la edición se cargó con un script que hace lo mismo que la subida): 11 min 36 s de punta a punta (preparar 104 s, Whisper 287 s, catálogo 142 s con 123 cuadros y 40 momentos, corte 154 s), USD 0,50 de lista, sin vuelta de corrección. Quedaron **37,1 s** de 143 (C0 a mano: 36 s).
+> - Bien: orden respetado, sacó la charla previa, los «bueno» y los arranques fallidos; abre y cierra con la persona; tildes y voseo. Dudas útiles: «se pisa a mano» no cierra (es «se tiza») y **anuncia tres diferencias y cuenta dos**.
+> - Mal: «las costuras con refuerzo» llevaba una toma de cortar tela como «relacionada». **Ajustado a pedido del operador (2026-12-15):** `related` es el material o el resultado de lo que se nombra, nunca otra acción del mismo proceso; si no hay, queda la persona. **Sin volver a correr** (pide reconstruir la imagen del worker). También: Whisper oyó «Elegí» por «elegís» y la IA no lo marcó; mayúscula después de coma entre dos pedazos («en esto, ¿Qué»): para C3.
+> - **Migración `0047` aplicada en la base de la fábrica.** En la PC de casa: `pnpm db:migrate`.
 > 1. Se trabaja en el worktree `.claude/worktrees/feat-video-variety` (fábrica), rama `feat/video-camera`, subida a GitHub. En otra PC: `git fetch && git switch feat/video-camera && pnpm install`.
 > 2. ✅ **`feat/video-styles` ya está en esta rama** (merge `1420929`, 2026-12-14): la migración de C1 es la `0046`.
 > 3. ✅ **Whisper nuevo (2026-12-14):** `large-v3-turbo` q5 (con su SHA-256 fijo en el `Dockerfile`) y tiempos por DTW. `apps/video-worker/src/whisper.ts` llama a `whisper-cli` directo (se fue `@remotion/install-whisper-cpp`, que no conoce el modelo comprimido); la lógica, en `packages/video/src/transcript.ts` con tests. `transcribe` da los tramos, para C1; `listen`, las palabras, para el audio propio (E6) y la voz grabada (ADR 0033). Un audio propio ya escuchado con los tiempos viejos se escucha de nuevo al apretar «Preparar la voz».

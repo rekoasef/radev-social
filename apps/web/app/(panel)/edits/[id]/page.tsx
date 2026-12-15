@@ -24,6 +24,7 @@ import { z } from "zod";
 import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
 import { AssetList } from "@/components/edits/asset-list";
+import { CameraCut } from "@/components/edits/camera-cut";
 import { DiskWarning } from "@/components/edits/disk-warning";
 import {
   ApproveEditButton,
@@ -38,6 +39,7 @@ import { AskAi } from "@/components/edits/edit-panels";
 import { EditUploader } from "@/components/edits/edit-uploader";
 import { TranscriptView } from "@/components/edits/transcript-view";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
+import { buildCameraCut } from "@/lib/camera-cut";
 import { db } from "@/lib/db";
 import { buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
@@ -56,9 +58,9 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
   const onCamera = edit.kind === "camera";
-  // On camera there is no cut yet (C2): the editor's place shows the transcript.
+  // On camera the cut is watched here and changed by asking the AI; there is no editor yet (C3).
   const editing = edit.stage === "editing" && !onCamera;
-  const transcribed = edit.stage === "editing" && onCamera;
+  const watching = edit.stage === "editing" && onCamera;
   const reviewing = edit.stage === "in_review" || edit.stage === "approved";
   const [
     assets,
@@ -72,6 +74,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     renderDoc,
     bed,
     transcriptDoc,
+    cameraDoc,
   ] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
@@ -83,7 +86,8 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
     reviewing ? getCurrentEditDocument(db, edit.id, "render") : null,
     editing ? statMediaFile(`edits/${edit.id}/${EDIT_MUSIC_BED}`) : undefined,
-    transcribed ? getCurrentEditDocument(db, edit.id, "transcript") : null,
+    watching ? getCurrentEditDocument(db, edit.id, "transcript") : null,
+    watching ? getCurrentEditDocument(db, edit.id, "plan") : null,
   ]);
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
@@ -101,6 +105,9 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         bed: bed ? EDIT_MUSIC_BED : null,
         versions,
       })
+    : null;
+  const cameraCut = watching
+    ? buildCameraCut({ edit, plan: cameraDoc?.data, transcript: transcriptDoc?.data, assets })
     : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
@@ -180,9 +187,15 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
       {edit.stage === "planning" && !edit.failure && (
         <p className="text-sm text-ink">
-          La IA está mirando{" "}
-          {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando el
-          corte; después otra pasada controla cada escena. Tarda unos minutos.
+          {onCamera ? (
+            "La IA está mirando las tomas y eligiendo qué frases quedan. Tarda unos minutos; podés cerrar la página."
+          ) : (
+            <>
+              La IA está mirando{" "}
+              {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando el
+              corte; después otra pasada controla cada escena. Tarda unos minutos.
+            </>
+          )}
         </p>
       )}
 
@@ -284,19 +297,31 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <EditCut editId={edit.id} name={edit.name} cut={cut} />
         </section>
       )}
-      {transcribed && (
-        <section aria-labelledby="transcript-heading" className="flex flex-col gap-4">
-          <Plate id="transcript-heading">Lo que se dice</Plate>
-          <p className="text-sm text-ink-dim">
-            Los videos a cámara llegan por ahora hasta acá: la IA todavía no corta por frases. Puede
-            haber alguna palabra mal entendida.
-          </p>
-          {transcript.success ? (
-            <TranscriptView transcript={transcript.data} />
+      {watching && (
+        <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
+          <Plate id="cut-heading" aside="A cámara">
+            El corte
+          </Plate>
+          {cameraCut ? (
+            <>
+              <p className="text-sm text-ink-dim">
+                Por ahora se ve el corte con la voz de la grabación y las tomas encima. Los
+                subtítulos, los cambios a mano, la música y la exportación todavía no están.
+              </p>
+              <CameraCut editId={edit.id} cut={cameraCut} />
+            </>
           ) : (
-            <p className="text-sm text-tally-red">
-              No se pudo leer la transcripción. Volvé a subir la grabación.
-            </p>
+            <>
+              <p className="text-sm text-ink">
+                Todavía no hay un corte de esta grabación. Pedíselo a la IA.
+              </p>
+              <AskAi
+                editId={edit.id}
+                dirty={false}
+                placeholder="Ej.: armá un video de 30 segundos con lo más importante."
+              />
+              {transcript.success && <TranscriptView transcript={transcript.data} />}
+            </>
           )}
         </section>
       )}
@@ -315,7 +340,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <Plate id="material-heading" aside={`${assets.length} archivos`}>
             Material
           </Plate>
-          {cut || reviewing ? (
+          {cut || cameraCut || reviewing ? (
             <details>
               <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
               <div className="mt-4">

@@ -1,4 +1,5 @@
 export * from "./assign";
+export * from "./camera";
 export * from "./commons";
 export * from "./dossier";
 export * from "./edit";

@@ -330,6 +330,13 @@
       "when": 1797270703823,
       "tag": "0046_salty_black_crow",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797272794154,
+      "tag": "0047_next_cannonball",
+      "breakpoints": true
     }
   ]
 }

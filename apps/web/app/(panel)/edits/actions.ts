@@ -297,7 +297,10 @@ export async function saveEditPlanAction(input: {
   const parsed = savePlanInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Esa edición no existe.", conflict: false };
   const edit = await getEdit(db, parsed.data.editId);
-  if (!edit) return { ok: false, message: "Esa edición no existe.", conflict: false };
+  // An on-camera cut has another document: changing it by hand comes with C3.
+  if (edit?.kind !== "takes") {
+    return { ok: false, message: "Esa edición no existe.", conflict: false };
+  }
   const plan = editPlanDocSchema.safeParse(parsed.data.plan);
   if (!plan.success) {
     const issue = plan.error.issues[0];
@@ -326,7 +329,7 @@ export async function restoreEditPlanAction(input: {
   const edit = await getEdit(db, parsed.data.editId);
   const old = edit ? await getEditDocumentVersion(db, edit.id, "plan", parsed.data.version) : null;
   const plan = editPlanDocSchema.safeParse(old?.data);
-  if (!edit || !plan.success)
+  if (edit?.kind !== "takes" || !plan.success)
     return { ok: false, message: "Esa versión no existe.", conflict: false };
   const doc = { ...normalizeEditPlan(plan.data, edit.format), request: null };
   return savePlan(edit, parsed.data.baseVersion, doc);

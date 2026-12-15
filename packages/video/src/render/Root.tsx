@@ -1,6 +1,8 @@
 import { Composition } from "remotion";
+import type { CameraVideoProps } from "../camera/props";
 import { EDIT_FPS } from "../edits/framing";
 import type { FrameProps } from "../frames";
+import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "./CameraVideo";
 import { EditVideo, type EditVideoProps, editVideoFrames, editVideoSize } from "./EditVideo";
 import { FrameStill } from "./FrameStill";
 import { PHOTO_SIZE, PhotoVideo, type PhotoVideoProps, photoFrames } from "./PhotoVideo";
@@ -8,7 +10,7 @@ import { THUMB_SIZE, Thumb, type ThumbProps } from "./Thumb";
 
 const FPS = 30;
 
-/** Las composiciones: el video documental (`photos`, dos formatos), el de material propio (`edit`, ADR 0037), el cuadro fijo de una escena y la miniatura. */
+/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), el cuadro fijo de una escena y la miniatura. */
 export const Root = () => (
   <>
     <Composition
@@ -48,6 +50,27 @@ export const Root = () => (
       calculateMetadata={({ props }) => ({
         durationInFrames: Math.max(1, editVideoFrames(props.plan)),
         ...editVideoSize(props.format),
+      })}
+    />
+    <Composition
+      id="camera"
+      component={CameraVideo}
+      width={1080}
+      height={1920}
+      fps={EDIT_FPS}
+      durationInFrames={30 * EDIT_FPS}
+      defaultProps={
+        {
+          format: "9x16",
+          person: { src: "", framing: "cover" },
+          pieces: [],
+          covers: [],
+          base: "",
+        } satisfies CameraVideoProps
+      }
+      calculateMetadata={({ props }) => ({
+        durationInFrames: Math.max(1, cameraVideoFrames(props)),
+        ...cameraVideoSize(props.format),
       })}
     />
     <Composition

@@ -144,12 +144,9 @@ describe("edit state machine", () => {
   });
 
   it("an on-camera video is transcribed after preparing it, and one by takes never is", () => {
-    expect(walk(EDIT_INITIAL_STAGE, ["uploaded", "jobDone", "jobDone"], "camera")).toEqual([
-      "uploading",
-      "preparing",
-      "transcribing",
-      "editing",
-    ]);
+    expect(
+      walk(EDIT_INITIAL_STAGE, ["uploaded", "jobDone", "jobDone", "jobDone"], "camera"),
+    ).toEqual(["uploading", "preparing", "transcribing", "planning", "editing"]);
     expect(reachable(EDIT_INITIAL_STAGE).has("transcribing")).toBe(false);
     // With a recording where nobody talks, another one can be uploaded.
     expect(nextEditStage("transcribing", "addMaterial", "camera")).toEqual({
@@ -158,13 +155,15 @@ describe("edit state machine", () => {
     });
   });
 
-  it("an on-camera video has no cut yet: no changes by the AI, no voice and no render", () => {
+  it("an on-camera video has no other voice and cannot be exported yet; the AI can change it", () => {
     const stages = reachable(EDIT_INITIAL_STAGE, [], "camera");
-    for (const stage of ["planning", "voicing", "rendering", "approved"] as const) {
+    for (const stage of ["voicing", "rendering", "approved"] as const) {
       expect(stages.has(stage)).toBe(false);
     }
     expect(nextEditStage("editing", "export", "camera")).toMatchObject({ ok: false });
+    expect(nextEditStage("editing", "askAi", "camera")).toEqual({ ok: true, to: "planning" });
     expect(availableEditEvents("editing", "camera")).toEqual([
+      "askAi",
       "saveEdit",
       "addMaterial",
       "archive",

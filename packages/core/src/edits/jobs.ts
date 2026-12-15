@@ -56,7 +56,8 @@ export const EDIT_QUEUE_OPTIONS = {
     retryBackoff: true,
     expireInSeconds: 3 * 60 * 60,
   },
-  // Up to three AI calls of 8 minutes (cut, its correction, check), waiting their turn for the lock.
+  // Up to three AI calls of 8 minutes (cut, its correction and check; on camera, the catalog of the
+  // takes instead of the check), waiting their turn for the lock.
   [EDIT_JOBS.plan]: {
     retryLimit: 1,
     retryDelay: 60,

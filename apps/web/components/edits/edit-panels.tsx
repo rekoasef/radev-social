@@ -581,7 +581,15 @@ export function List({ title, items }: { title: string; items: readonly string[]
 }
 
 /** «Pedirle a la IA»: a note about what to change; the AI redoes the cut from the saved one. */
-export function AskAi({ editId, dirty }: { editId: string; dirty: boolean }) {
+export function AskAi({
+  editId,
+  dirty,
+  placeholder = "Ej.: más corto, que arranque con la fogata y sacá la escena 4.",
+}: {
+  editId: string;
+  dirty: boolean;
+  placeholder?: string;
+}) {
   const [state, action, pending] = useActionState(askAiAction, idle);
   const noteId = useId();
   return (
@@ -598,7 +606,7 @@ export function AskAi({ editId, dirty }: { editId: string; dirty: boolean }) {
         required
         minLength={5}
         maxLength={500}
-        placeholder="Ej.: más corto, que arranque con la fogata y sacá la escena 4."
+        placeholder={placeholder}
         className="studio-field text-sm"
       />
       {dirty && (

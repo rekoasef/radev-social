@@ -23,7 +23,7 @@ type Transition = {
 
 /**
  * Where each working stage leads when its job finishes: the voice goes back to the editor. An
- * on-camera video is first transcribed; until the cut by phrases exists (C2), it waits there.
+ * on-camera video is first transcribed, because the AI cuts it by what is said.
  */
 export const EDIT_JOB_NEXT = {
   takes: {
@@ -35,15 +35,15 @@ export const EDIT_JOB_NEXT = {
   },
   camera: {
     preparing: "transcribing",
-    transcribing: "editing",
+    transcribing: "planning",
     planning: "editing",
     voicing: "editing",
     rendering: "in_review",
   },
 } as const satisfies Record<EditKind, Record<EditWorkingStage, EditStage>>;
 
-/** What an on-camera video cannot do yet: there is no cut to change, voice or render (C2 to C4). */
-const NOT_ON_CAMERA: readonly EditEvent[] = ["askAi", "makeVoice", "export"];
+/** What an on-camera video cannot do: its voice is the recording's, and exporting comes with C4. */
+const NOT_ON_CAMERA: readonly EditEvent[] = ["makeVoice", "export"];
 
 export const EDIT_TRANSITIONS = {
   /** The operator finished uploading: the worker prepares the material, then the AI cuts. */
@@ -136,7 +136,10 @@ export function nextEditStage(
   if (kind === "camera" && NOT_ON_CAMERA.includes(event)) {
     return {
       ok: false,
-      reason: `Todavía no se puede ${transition.label} en un video a cámara: por ahora llega hasta la transcripción.`,
+      reason:
+        event === "makeVoice"
+          ? "Un video a cámara no lleva otra voz: es la de la grabación."
+          : "Todavía no se puede exportar un video a cámara: por ahora llega hasta el corte.",
     };
   }
   if (transition.to !== null) return { ok: true, to: transition.to };

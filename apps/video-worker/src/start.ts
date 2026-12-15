@@ -16,6 +16,7 @@ import {
   EDIT_JOBS,
   EDIT_QUEUE_OPTIONS,
   EDIT_STAGE_JOB,
+  type EditFailure,
   type EditJob,
   type EditPlanJob,
   type EditPrepareJob,
@@ -40,10 +41,12 @@ import {
   type WorkingStage,
 } from "@radev/core";
 import {
+  addEditDocument,
   addVideoDocument,
   completeEditJob,
   createDb,
   type Database,
+  type EditDocumentOut,
   finishVideoIdeaRequest,
   getBrandById,
   getCurrentEditDocument,
@@ -94,6 +97,7 @@ import {
 import { type JobWithMetadata, PgBoss } from "pg-boss";
 import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
+import { planCameraEdit } from "./edits/camera";
 import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
@@ -448,7 +452,12 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             currentTranscript: (id) => getCurrentEditDocument(db, id, "transcript"),
             transcribe,
             absolute: mediaPath,
-            complete: (id, documents) => completeEditJob(db, id, documents),
+            complete: async (id, documents) => {
+              const outcome = await completeEditJob(db, id, documents);
+              const next = outcome.ok ? EDIT_STAGE_JOB[outcome.to] : undefined;
+              if (next) await sendEditJob(next, { editId: id });
+              return outcome;
+            },
             fail: (id, failure) => recordEditFailure(db, id, failure),
             now: () => new Date(),
             log: jobLog,
@@ -528,27 +537,42 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       if (!job) return;
       const jobLog = log.child({ job: EDIT_JOBS.plan, id: job.id, editId: job.data.editId });
       try {
-        const outcome = await planEdit(
-          {
-            getEdit: (id) => getEdit(db, id),
-            listAssets: (id) => listEditAssets(db, id),
-            currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
-            brandNotes,
-            ai: editAi,
-            complete: (id, documents) => completeEditJob(db, id, documents),
-            fail: (id, failure) => recordEditFailure(db, id, failure),
-            absolute: mediaPath,
-            readFile: (path) => readFile(path),
-            ffmpeg: (args) => runTool("ffmpeg", args),
-            tempDir: async () => {
-              const path = await mkdtemp(join(tmpdir(), "edit-check-"));
-              return { path, remove: () => rm(path, { recursive: true, force: true }) };
-            },
-            now: () => new Date(),
-            log: jobLog,
-          },
-          job.data,
-        );
+        const shared = {
+          getEdit: (id: string) => getEdit(db, id),
+          listAssets: (id: string) => listEditAssets(db, id),
+          ai: editAi,
+          complete: (id: string, documents: EditDocumentOut[]) =>
+            completeEditJob(db, id, documents),
+          fail: (id: string, failure: EditFailure) => recordEditFailure(db, id, failure),
+          absolute: mediaPath,
+          readFile: (path: string) => readFile(path),
+          now: () => new Date(),
+          log: jobLog,
+        };
+        // An on-camera video is cut by what is said; the rest, from its takes.
+        const onCamera = (await getEdit(db, job.data.editId))?.kind === "camera";
+        const outcome = onCamera
+          ? await planCameraEdit(
+              {
+                ...shared,
+                currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
+                saveDocument: (id, document) => addEditDocument(db, { editId: id, ...document }),
+              },
+              job.data,
+            )
+          : await planEdit(
+              {
+                ...shared,
+                currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
+                brandNotes,
+                ffmpeg: (args) => runTool("ffmpeg", args),
+                tempDir: async () => {
+                  const path = await mkdtemp(join(tmpdir(), "edit-check-"));
+                  return { path, remove: () => rm(path, { recursive: true, force: true }) };
+                },
+              },
+              job.data,
+            );
         jobLog.info("edit plan finished", { outcome });
       } catch (error) {
         if (job.retryCount >= planOptions.retryLimit) {

@@ -1,0 +1,228 @@
+import type { EditFailure } from "@radev/core";
+import type { Edit, EditAsset, EditDocumentOut } from "@radev/db";
+import type { CameraCatalogAnswer, CameraPlanAnswer, EditTranscriptDoc } from "@radev/video";
+import { describe, expect, it } from "vitest";
+import type { AiRequest, EditAi } from "../ai";
+import { createLogger } from "../logger";
+import { type PlanCameraDeps, planCameraEdit } from "./camera";
+
+const at = new Date("2026-12-14T12:00:00Z");
+
+const edit = (over: Partial<Edit> = {}): Edit => ({
+  id: "e1",
+  kind: "camera",
+  brandId: null,
+  name: "Packaging",
+  brief: "Un video a cámara sobre las bolsas.",
+  facts: "",
+  format: "9x16",
+  voiceSource: "none",
+  voiceId: null,
+  stage: "planning",
+  pausedAt: null,
+  pauseReason: null,
+  resumeAt: null,
+  failure: null,
+  note: null,
+  approvedAt: null,
+  originalsDeletedAt: null,
+  createdAt: at,
+  updatedAt: at,
+  ...over,
+});
+
+const asset = (id: string, ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
+  id,
+  editId: "e1",
+  ref,
+  kind: "video",
+  recording: false,
+  originalName: `${ref}.mp4`,
+  file: `edits/e1/original/${ref}.mp4`,
+  mime: "video/mp4",
+  bytes: 1,
+  seconds: 30,
+  width: 1080,
+  height: 1920,
+  preparedFile: `edits/e1/prepared/${ref}.mp4`,
+  frames: [0.2, 0.7].map((t) => ({ at: t, file: `edits/e1/frames/${ref}/${t}.jpg` })),
+  preparedAt: at,
+  problem: null,
+  createdAt: at,
+  ...over,
+});
+const recording = asset("rec", "v1", { recording: true });
+const filler = asset("a2", "v2", { seconds: 6 });
+
+/** Two phrases of 12 words, one every half second. */
+const transcript: EditTranscriptDoc = {
+  assetId: "rec",
+  ref: "v1",
+  seconds: 20,
+  phrases: [0, 1].map((p) => ({
+    start: 1 + p * 8,
+    end: 7 + p * 8,
+    words: Array.from({ length: 12 }, (_, i) => ({
+      id: p * 12 + i,
+      word: `palabra${p * 12 + i}`,
+      start: 1 + p * 8 + i / 2,
+      end: 1.5 + p * 8 + i / 2,
+    })),
+  })),
+};
+
+const seen: CameraCatalogAnswer = {
+  moments: [
+    { clip: "v2", from: 0, to: 4, shows: "Tela", goesWith: [], steady: true, focus: "center" },
+  ],
+};
+const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
+  idea: "Las bolsas.",
+  pieces: [
+    { first: 0, last: 11, why: "Abre." },
+    { first: 12, last: 23, why: "Cierra." },
+  ],
+  covers: [{ first: 3, last: 6, moment: "v2.1", from: 0, link: "same", why: "La tela." }],
+  spelling: [],
+  removed: [],
+  doubts: [],
+  ...over,
+});
+
+function setup(
+  answers: unknown[],
+  over: {
+    edit?: Edit;
+    assets?: EditAsset[];
+    documents?: Partial<Record<"transcript" | "catalog" | "plan", unknown>>;
+  } = {},
+) {
+  const requests: AiRequest<unknown>[] = [];
+  const calls = {
+    saved: [] as EditDocumentOut[],
+    completed: [] as EditDocumentOut[][],
+    failed: [] as EditFailure[],
+    rejected: [] as string[][],
+  };
+  const ai: EditAi = {
+    run: async <T>(_edit: unknown, request: AiRequest<T>) => {
+      requests.push(request as AiRequest<unknown>);
+      const next = answers.shift();
+      if (next === undefined) throw new Error("no more answers");
+      if (next === "limit") {
+        return { ok: false, error: { kind: "rate_limited", message: "limit", retryAfterMs: null } };
+      }
+      return { ok: true, data: request.schema.parse(next), runId: `run-${requests.length}` };
+    },
+    reject: async (_runId, problems) => {
+      calls.rejected.push(problems);
+    },
+  };
+  const documents = { transcript, ...over.documents };
+  const deps: PlanCameraDeps = {
+    getEdit: async () => over.edit ?? edit(),
+    listAssets: async () => over.assets ?? [recording, filler],
+    currentDocument: async (_id, kind) => {
+      const data = documents[kind as keyof typeof documents];
+      return data ? { data } : null;
+    },
+    saveDocument: async (_id, document) => calls.saved.push(document),
+    ai,
+    complete: async (_id, docs) => {
+      calls.completed.push(docs);
+      return { ok: true, from: "planning", to: "editing" };
+    },
+    fail: async (_id, failure) => {
+      calls.failed.push(failure);
+    },
+    absolute: (path) => `/media/${path}`,
+    readFile: async () => new Uint8Array([1]),
+    now: () => at,
+    log: createLogger({ service: "test" }, "error"),
+  };
+  return { requests, calls, run: () => planCameraEdit(deps, { editId: "e1" }) };
+}
+
+const planOf = (calls: { completed: EditDocumentOut[][] }) =>
+  calls.completed[0]?.find((d) => d.kind === "plan");
+
+describe("planCameraEdit", () => {
+  it("looks at the takes, keeps what they show, and then cuts", async () => {
+    const t = setup([seen, cut()]);
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[0]?.images?.map((i) => i.id)).toEqual(["v2@0.2", "v2@0.7"]);
+    expect(t.calls.saved).toMatchObject([
+      { kind: "catalog", generationRunId: "run-1", data: { moments: [{ id: "v2.1" }] } },
+    ]);
+    expect(t.requests[1]?.images?.[0]?.note).toBe("grabación, segundo 0.2");
+    expect(t.requests[1]?.files?.["transcripcion.txt"]).toContain("12:palabra12@9.0");
+    expect(planOf(t.calls)).toMatchObject({
+      generationRunId: "run-2",
+      data: { assetId: "rec", covers: [{ asset: "v2" }] },
+    });
+  });
+
+  it("without other takes, cuts in one request and always shows the person", async () => {
+    const t = setup([cut({ covers: [] })], { assets: [recording] });
+    expect(await t.run()).toBe("planned");
+    expect(t.requests).toHaveLength(1);
+    expect(t.requests[0]?.images).toEqual([]);
+    expect(t.calls.saved).toEqual([]);
+  });
+
+  it("a change keeps the catalog and works on the cut there was", async () => {
+    const first = setup([seen, cut()]);
+    await first.run();
+    const t = setup([cut({ pieces: [{ first: 0, last: 23, why: "" }] }), cut()], {
+      edit: edit({ note: "Sacá el saludo" }),
+      documents: { catalog: first.calls.saved[0]?.data, plan: planOf(first.calls)?.data },
+    });
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[0]?.prompt).toContain("Sacá el saludo");
+    expect(t.requests[0]?.files?.["plan-actual.json"]).toContain('"moment": "v2.1"');
+    // The first answer crossed a pause: it went back with what was wrong.
+    expect(t.calls.rejected[0]?.[0]).toContain("un solo tramo");
+    expect(t.requests[1]?.prompt).toContain("un solo tramo");
+    expect(planOf(t.calls)?.data).toMatchObject({ request: "Sacá el saludo" });
+  });
+
+  it("starts over when the recording is another one", async () => {
+    const first = setup([seen, cut()]);
+    await first.run();
+    const t = setup([cut()], {
+      documents: {
+        catalog: first.calls.saved[0]?.data,
+        plan: { ...planOf(first.calls)?.data, assetId: "old" },
+      },
+    });
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[0]?.files?.["plan-actual.json"]).toBeUndefined();
+  });
+
+  it("keeps the talk when only a take stays wrong, and fails when the talk is", async () => {
+    const wrong = { first: 3, last: 6, moment: "v9.9", from: 0, link: "same" as const, why: "" };
+    const t = setup([seen, cut({ covers: [wrong] }), cut({ covers: [wrong] })]);
+    expect(await t.run()).toBe("planned");
+    expect(planOf(t.calls)?.data).toMatchObject({ covers: [] });
+
+    const short = cut({ pieces: [{ first: 0, last: 3, why: "" }], covers: [] });
+    const bad = setup([seen, short, short]);
+    expect(await bad.run()).toBe("failed");
+    expect(bad.calls.failed[0]).toMatchObject({ stage: "planning", retryable: true });
+    expect(bad.calls.completed).toEqual([]);
+  });
+
+  it("says when the use of Claude ran out, keeping the catalog already made", async () => {
+    const t = setup([seen, "limit"]);
+    expect(await t.run()).toBe("failed");
+    expect(t.calls.saved).toHaveLength(1);
+    expect(t.calls.failed[0]?.message).toContain("uso de Claude");
+  });
+
+  it("does nothing out of its stage, and needs the transcript of this recording", async () => {
+    expect(await setup([], { edit: edit({ stage: "editing" }) }).run()).toBe("skipped");
+    const t = setup([], { documents: { transcript: { ...transcript, assetId: "old" } } });
+    expect(await t.run()).toBe("failed");
+    expect(t.calls.failed[0]?.retryable).toBe(false);
+  });
+});

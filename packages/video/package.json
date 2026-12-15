@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./render": "./src/render/index.ts",
     "./render/entry": "./src/render/entry.ts",
-    "./render/edit": "./src/render/EditVideo.tsx"
+    "./render/edit": "./src/render/EditVideo.tsx",
+    "./render/camera": "./src/render/CameraVideo.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -25,9 +25,9 @@ export function describeEdit(
     const label = editStageLabel(edit.stage);
     return { tally: "live", status: label[0]?.toUpperCase() + label.slice(1), working: true };
   }
-  // On camera there is no cut to edit yet (ADR 0037, C1).
+  // On camera the cut is watched and changed by asking; there is no editor yet (ADR 0037, C3).
   if (edit.kind === "camera" && edit.stage === "editing") {
-    return { tally: "cued", status: "Transcripción lista", working: false };
+    return { tally: "cued", status: "Corte listo para mirar", working: false };
   }
   return {
     tally: "cued",

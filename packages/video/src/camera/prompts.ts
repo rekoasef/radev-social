@@ -1,0 +1,112 @@
+import type { Transcript } from "../transcript";
+import type { CameraCatalog, CameraClip, CameraPlanAnswer, CameraPlanDoc } from "./plan";
+
+// What `claude -p` is told to cut an on-camera video (ADR 0037, C2). Two requests, as the test with a
+// real recording taught (spikes/video-camera): first it writes down what every take shows, second by
+// second; then it cuts with that list. Choosing the take and looking at it at once put images that
+// had nothing to do with what was being said.
+
+/** The CLAUDE.md of the first request. */
+export const CAMERA_CATALOG_RULES = `# Catálogo de tomas
+Recibís cuadros de tomas cortas y fotos, con su segundo. Anotá en \`moments\` qué se ve en cada parte de cada una, para que después un editor encuentre la imagen justa para cada palabra.
+- \`clip\`: el nombre corto de \`tomas.json\`. No te saltees ninguna.
+- Un momento es una acción o un plano, no un cuadro: mientras se vea o se haga lo mismo es un solo momento, aunque la mano o la cámara se muevan. Partí solo cuando cambia. Dura entre 1 y 6 segundos, sin pasarte de la duración de la toma; una toma de 10 segundos tiene entre 2 y 5 momentos. Cubrí la toma entera. Una foto es un solo momento, de 0 a 0.
+- \`shows\`: solo lo que se distingue, con el objeto, el material y la acción. No adivines.
+- \`goesWith\`: palabras que alguien diría mientras se ve eso, en español rioplatense: el material, la acción, el oficio («tela», «cortar», «pintura», «teñir», «logo»). Solo si la imagen las sostiene.
+- \`steady\`: false si está movida o desenfocada.
+- \`focus\`: dónde está lo importante del cuadro; \`sides\` si son dos cosas, una a cada lado.`;
+
+export const cameraCatalogPrompt =
+  "Mirá los cuadros y armá el catálogo de las tomas de `tomas.json`. Devolvé solo el objeto que pide el schema.";
+
+export const cameraClipsJson = (clips: readonly CameraClip[]) =>
+  JSON.stringify(
+    clips.map(({ ref, seconds }) =>
+      seconds === null
+        ? { clip: ref, tipo: "foto" }
+        : { clip: ref, tipo: "video", segundos: Math.round(seconds * 10) / 10 },
+    ),
+    null,
+    1,
+  );
+
+/** The CLAUDE.md of the cut. */
+export function cameraPlanRules(input: { hasCatalog: boolean }): string {
+  const covers = input.hasCatalog
+    ? `- \`catalogo.json\` dice qué muestra cada momento de las tomas de apoyo. La toma va sobre LAS PALABRAS que ilustra, no sobre la frase entera: en «se corta, se cose y se plancha» van tres tomas, una por acción. \`first\` y \`last\` son esas palabras; una toma puede seguir sobre el principio de la frase siguiente. Van en orden y no se pisan.
+- **Tiene que ser lógica.** Para cada palabra o acción buscá en el catálogo: 1) el momento que muestra exactamente eso (\`link: same\`); 2) si no hay, el que muestra el material o el resultado de ESO mismo (\`link: related\`): «se tiñe» con la pintura, «costuras» con la prenda terminada en la mano. **Otra acción no vale, aunque sea del mismo proceso:** «costuras» con alguien cortando tela, no; «se estira» con alguien midiendo, no. Si no hay ninguna de las dos, se queda la persona: es mejor que una toma que cuenta otra cosa. Nunca una toma que muestre OTRA cosa de las que nombra.
+- \`moment\` es el \`id\` del catálogo; \`from\`, el segundo de la toma donde empieza, dentro de ese momento.
+- Si la frase cuenta un resultado («el logo va estampado»), elegí el momento donde el resultado se ve, o primero la acción y después el resultado.
+- No uses el mismo momento dos veces. Evitá las movidas (\`steady: false\`) si hay otra. Cada toma dura entre 0,8 y 3 segundos: fijate en los segundos de las palabras.
+- El arranque y el cierre van con la persona a la vista. Tampoco la tapes cuando muestra algo con las manos: mirá los cuadros de la grabación.`
+    : "- No hay tomas de apoyo: `covers` va vacío y se ve siempre a la persona.";
+  return `# Editor de videos a cámara
+Una persona grabó un video hablando a cámara, con errores, repeticiones y pausas. Elegís qué queda para armar un video corto, con ritmo. \`transcripcion.txt\` trae cada tramo de habla (entre pausas) con sus palabras numeradas y el segundo en que empieza cada una. \`pedido.txt\` y \`datos.txt\` son del cliente.
+
+## Qué queda (\`pieces\`)
+- Cada pedazo va de la palabra \`first\` a la \`last\` (incluidas), dentro de UN SOLO tramo. No escribís ni corregís lo que dice: elegís.
+- **En el orden en que se dijo.** No muevas frases de lugar: cambia el sentido.
+- Sacá la charla de antes de empezar («estamos grabando», «hola, hola»), aunque suene bien: el video arranca en la primera frase del tema. Sacá también los arranques fallidos, las frases a medias y lo que se dice al cortar.
+- Si algo se dijo más de una vez, dejá UNA sola: la más completa y fluida. Entre una que se dijo de corrido y otra partida por una pausa, la de corrido.
+- Duración: la que pida el cliente; si no la dice, todo lo que aporte, entre 20 y 60 segundos. Nunca menos de 10 ni más de 90.
+- Leído de corrido tiene que ser un discurso completo, que respete lo que la persona quiso decir. Nunca cortes un «no», un «pero» ni una condición que cambie el sentido. Revisalo palabra por palabra.
+
+## Qué se ve (\`covers\`)
+${covers}
+
+## Cómo se escribe (\`spelling\`)
+- Solo las palabras que quedan y están mal escritas: tildes y voseo («comprás», «tirás», «ponés»), mayúscula al empezar cada oración y la puntuación pegada a la palabra. Nunca otra palabra: si una suena mal oída, va en \`doubts\`.
+
+## Lo demás
+- \`removed\`: qué sacaste y por qué, en una línea cada uno.
+- \`doubts\`: solo lo que el cliente tiene que corregir o decidir, como mucho cinco: palabras que suenan mal oídas porque no tienen sentido en la frase (decí cuál sería) y lo que falte, como si anuncia tres cosas y cuenta dos. No pongas lo que se entiende solo. Si no hay nada, vacío.
+- \`idea\`, \`why\`, \`removed\` y \`doubts\` los lee el cliente: claros, en rioplatense, sin tecnicismos ni números de palabra.`;
+}
+
+/** `transcripcion.txt`: the phrases with their words numbered and timed. */
+export function cameraTranscriptText(transcript: Transcript): string {
+  return transcript.phrases
+    .filter((p) => p.words.length > 0)
+    .map((p, i) => {
+      const words = p.words.map((w) => `${w.id}:${w.word}@${w.start.toFixed(1)}`).join(" ");
+      return `Tramo ${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s]: ${words}`;
+    })
+    .join("\n");
+}
+
+export const cameraCatalogJson = (catalog: CameraCatalog) =>
+  JSON.stringify(
+    catalog.moments.map(({ id, clip, ...moment }) => ({ id, toma: clip, ...moment })),
+    null,
+    1,
+  );
+
+/** `plan-actual.json`: the saved cut in the shape the AI answers with. */
+export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): string {
+  const { idea, pieces, spelling, removed, doubts } = plan;
+  const covers = plan.covers
+    .filter((c) => catalog.moments.some((m) => m.id === c.moment))
+    .map(({ asset: _asset, focus: _focus, shows: _shows, ...cover }) => cover);
+  return JSON.stringify(
+    { idea, pieces, covers, spelling, removed, doubts } satisfies CameraPlanAnswer,
+    null,
+    1,
+  );
+}
+
+/** The first cut, a change the operator asked for, or takes added to the cut there was. */
+export function cameraPlanPrompt(input: { hasPlan: boolean; note: string | null }): string {
+  const answer = "Devolvé solo el objeto que pide el schema, con el corte entero.";
+  if (!input.hasPlan) {
+    const note = input.note ? `\nEl cliente además pide: «${input.note}»\n` : "";
+    return `Leé \`pedido.txt\` y \`transcripcion.txt\`, mirá los cuadros y armá el video.${note} ${answer}`;
+  }
+  if (input.note) {
+    return `El cliente miró el corte actual (\`plan-actual.json\`) y pide este cambio:\n«${input.note}»\n\nHacé ese cambio y dejá igual lo que no toca. Si pide algo que no se dijo o que ninguna toma muestra, no lo inventes: decilo en \`doubts\`. ${answer}`;
+  }
+  return `El cliente sumó tomas al corte actual (\`plan-actual.json\`). Dejá las palabras que quedaron y mejorá \`covers\` con lo nuevo del catálogo. ${answer}`;
+}
+
+/** The second try, when the code found problems. */
+export const cameraPlanCorrection = (answer: CameraPlanAnswer, problems: readonly string[]) =>
+  `\n\nTu respuesta anterior:\n${JSON.stringify(answer)}\n\nTiene estos problemas. Corregilos, dejá igual el resto y devolvé el corte entero:\n${problems.map((p) => `- ${p}`).join("\n")}`;

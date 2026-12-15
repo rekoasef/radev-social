@@ -256,7 +256,7 @@ async function checkPlan(
   }
 }
 
-function aiMessage(error: AIError): string {
+export function aiMessage(error: AIError): string {
   if (error.kind === "rate_limited") {
     return "Se terminó el uso de Claude por ahora. Probá de nuevo en un rato.";
   }

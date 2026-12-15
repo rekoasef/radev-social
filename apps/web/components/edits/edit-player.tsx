@@ -7,7 +7,7 @@ import {
   editVideoSize,
 } from "@radev/video/render/edit";
 import { Player, type PlayerRef } from "@remotion/player";
-import type { ReactNode, RefObject } from "react";
+import type { ComponentType, ReactNode, RefObject } from "react";
 
 // The cut, drawn live in the browser by the same composition the worker renders (ADR 0037): what
 // is seen here is what comes out. It plays the editor's light copies; the web renders nothing
@@ -16,26 +16,48 @@ import type { ReactNode, RefObject } from "react";
 // much of its box as fits without changing its shape (the workspace's center); Space is then the
 // workspace's, not the player's.
 
-export function EditPlayer({
-  props,
-  playerRef,
-  overlay,
-  fill = false,
-}: {
-  props: EditVideoProps;
+type PlayerOptions = {
   playerRef: RefObject<PlayerRef | null>;
   overlay?: ReactNode;
   fill?: boolean;
+};
+
+export function EditPlayer({ props, ...options }: PlayerOptions & { props: EditVideoProps }) {
+  return (
+    <StudioPlayer
+      component={EditVideo}
+      props={props}
+      frames={editVideoFrames(props.plan)}
+      size={editVideoSize(props.format)}
+      {...options}
+    />
+  );
+}
+
+/** The player itself, for any composition of packages/video. */
+export function StudioPlayer<Props extends Record<string, unknown>>({
+  component,
+  props,
+  frames,
+  size,
+  playerRef,
+  overlay,
+  fill = false,
+}: PlayerOptions & {
+  component: ComponentType<Props>;
+  props: Props;
+  frames: number;
+  size: { width: number; height: number };
 }) {
-  const { width, height } = editVideoSize(props.format);
+  const { width, height } = size;
   const vertical = height > width;
   const player = (
     <>
       <Player
         ref={playerRef}
-        component={EditVideo}
+        component={component}
         inputProps={props}
-        durationInFrames={Math.max(1, editVideoFrames(props.plan))}
+        durationInFrames={Math.max(1, frames)}
         fps={30}
         compositionWidth={width}
         compositionHeight={height}
