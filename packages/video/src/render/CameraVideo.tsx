@@ -12,22 +12,35 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { signParts } from "../camera/plan";
 import type { CameraVideoProps } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
-import { Captions, FontGate, LookContext, lookOf, WARM } from "./edit-text";
+import {
+  Captions,
+  FontGate,
+  LookContext,
+  lookOf,
+  readableOn,
+  useLook,
+  useUnit,
+  WARM,
+} from "./edit-text";
 
 // An on-camera video (ADR 0037): the pieces of the talk that stayed, one after the other with their
 // own sound, the camera closer or farther on each cut (C4a), the takes over them while the voice goes
-// on, and the captions word by word (C3). Music, texts over the video and graphics come with C4b–c.
+// on, the captions word by word (C3), and the texts over it: the big one at the start, the signs and
+// the end card with the logo (C4b). Music and sound come with C4c.
 
-export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces">) =>
-  props.pieces.reduce((sum, piece) => sum + piece.frames, 0);
+/** The talk and, after it, the end card. */
+export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "closing">) =>
+  props.pieces.reduce((sum, piece) => sum + piece.frames, 0) + (props.closing?.frames ?? 0);
 
 export const cameraVideoSize = (format: EditFormat) => EDIT_SIZE[format];
 
-const resolve = (base: string, path: string) => (base ? `${base}${path}` : staticFile(path));
+const resolve = (base: string, path: string) =>
+  path.startsWith("/") ? path : base ? `${base}${path}` : staticFile(path);
 
 /** Fills the frame, or whole over a blurred copy of itself. */
 function Framed({
@@ -133,6 +146,217 @@ function Entering({
   );
 }
 
+/** Dark, almost black: the end card and the signs' label. */
+const INK = "#0d0d0d";
+/** A thick dark edge around the big letters, so they read over any image. */
+const outline = (unit: number) =>
+  ({ WebkitTextStroke: `${14 * unit}px ${INK}`, paintOrder: "stroke fill" }) as const;
+
+/** The big text at the start: word by word, jumping in, and fading out. */
+function Hook({ text, frames }: { text: string; frames: number }) {
+  const frame = useCurrentFrame();
+  const { fps, height } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  const out = interpolate(frame, [frames - 7, frames], [1, 0], clamp);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 70 * unit,
+        right: 70 * unit,
+        top: height * 0.13,
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        gap: `0 ${26 * unit}px`,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        fontSize: 132 * unit,
+        lineHeight: 1.02,
+        letterSpacing: "-0.03em",
+        textTransform: "uppercase",
+        textAlign: "center",
+        color: "white",
+        opacity: out,
+        ...outline(unit),
+      }}
+    >
+      {text.split(" ").map((word, i) => {
+        const p = spring({ frame: frame - i * 3, fps, config: { damping: 12, stiffness: 210 } });
+        return (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+            key={i}
+            style={{ transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` }}
+          >
+            {word}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A sign when the talk counts things: the number in the brand's color, from the left. */
+function Sign({ text, frames, accent }: { text: string; frames: number; accent: string }) {
+  const frame = useCurrentFrame();
+  const { fps, height } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  const p = spring({ frame, fps, config: { damping: 15, stiffness: 190 } });
+  const out = interpolate(frame, [frames - 8, frames], [0, 1], clamp);
+  const { number, label } = signParts(text);
+  const away = 900 * unit;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        top: height * 0.14,
+        maxWidth: "92%",
+        transform: `translateX(${-away * (1 - p) - away * out}px)`,
+        display: "flex",
+        alignItems: "stretch",
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        fontSize: 76 * unit,
+        lineHeight: 1.1,
+        letterSpacing: "-0.02em",
+        textTransform: "uppercase",
+      }}
+    >
+      {number ? (
+        <span
+          style={{
+            background: accent,
+            color: readableOn(accent),
+            padding: `${14 * unit}px ${34 * unit}px ${18 * unit}px ${60 * unit}px`,
+          }}
+        >
+          {number}
+        </span>
+      ) : null}
+      <span
+        style={{
+          background: INK,
+          color: "white",
+          padding: `${14 * unit}px ${40 * unit}px ${18 * unit}px ${number ? 34 * unit : 60 * unit}px`,
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The end card: two sheets come in from the side (the brand's color, then dark), the logo lands
+ * and the phrase rises word by word.
+ */
+function ClosingCard({
+  text,
+  logo,
+  accent,
+  lead,
+}: {
+  text: string;
+  logo: string | null;
+  accent: string;
+  /** Frames it starts before the talk ends: the sheets come in over its last words. */
+  lead: number;
+}) {
+  const frame = useCurrentFrame();
+  const { fps, width } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  const sheet = (at: number) =>
+    interpolate(frame, [at, at + 9], [-1.35, 0], { ...clamp, easing: Easing.out(Easing.cubic) });
+  const land = spring({ frame: frame - lead, fps, config: { damping: 14, stiffness: 150 } });
+  const drift = 1 + 0.025 * Math.max(0, (frame - lead - 10) / fps);
+  const layer = (at: number, color: string) => (
+    <AbsoluteFill style={{ transform: `translateX(${sheet(at) * width}px)`, overflow: "visible" }}>
+      <AbsoluteFill style={{ background: color }} />
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          right: -260 * unit,
+          width: 520 * unit,
+          background: color,
+          transform: "skewX(-12deg)",
+        }}
+      />
+    </AbsoluteFill>
+  );
+  return (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      {layer(0, accent)}
+      {layer(4, INK)}
+      <AbsoluteFill
+        style={{
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 70 * unit,
+          padding: `0 ${70 * unit}px`,
+          transform: `scale(${drift})`,
+          opacity: frame < lead ? 0 : 1,
+        }}
+      >
+        {logo ? (
+          <Img
+            src={logo}
+            style={{
+              // A box, not a limit: a small logo grows to fill it.
+              width: 620 * unit,
+              height: 380 * unit,
+              objectFit: "contain",
+              transform: `translateY(${(1 - land) * -160 * unit}px) scale(${0.6 + 0.4 * land})`,
+              opacity: Math.min(1, land * 2),
+            }}
+          />
+        ) : null}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: `0 ${18 * unit}px`,
+            maxWidth: 960 * unit,
+            fontFamily: look.family,
+            fontWeight: look.weight,
+            fontSize: 70 * unit,
+            lineHeight: 1.15,
+            letterSpacing: "-0.02em",
+            color: "white",
+          }}
+        >
+          {text.split(" ").map((word, i) => {
+            const p = spring({
+              frame: frame - lead - (logo ? 18 : 6) - i * 2,
+              fps,
+              config: { damping: 15, stiffness: 190 },
+            });
+            return (
+              <span
+                // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+                key={i}
+                style={{ opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` }}
+              >
+                {word}
+              </span>
+            );
+          })}
+        </div>
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+}
+
+/** Frames the end card comes in over the last words. */
+const CLOSING_LEAD = 10;
+
 export function CameraVideo(props: CameraVideoProps) {
   const person = resolve(props.base, props.person.src);
   const look = lookOf(props.font);
@@ -191,12 +415,38 @@ export function CameraVideo(props: CameraVideoProps) {
             </Entering>
           </Sequence>
         ))}
+        <AbsoluteFill
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(0,0,0,.34), transparent 24%, transparent 55%, rgba(0,0,0,.42))",
+          }}
+        />
+        {props.hook ? (
+          <Sequence durationInFrames={props.hook.frames}>
+            <Hook {...props.hook} />
+          </Sequence>
+        ) : null}
+        {props.signs.map((sign) => (
+          <Sequence key={sign.from} from={sign.from} durationInFrames={sign.frames}>
+            <Sign text={sign.text} frames={sign.frames} accent={props.accent ?? WARM} />
+          </Sequence>
+        ))}
         {props.captions.settings.show && groups.length > 0 ? (
           <Captions
             groups={groups}
             settings={props.captions.settings}
             accent={props.accent ?? WARM}
           />
+        ) : null}
+        {props.closing ? (
+          <Sequence from={Math.max(0, props.closing.from - CLOSING_LEAD)}>
+            <ClosingCard
+              text={props.closing.text}
+              logo={props.closing.logo ? resolve(props.base, props.closing.logo) : null}
+              accent={props.accent ?? WARM}
+              lead={Math.min(CLOSING_LEAD, props.closing.from)}
+            />
+          </Sequence>
         ) : null}
       </AbsoluteFill>
     </LookContext.Provider>

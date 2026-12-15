@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { captionGroups } from "../edits/voice";
+import { cameraVideoFrames } from "../render/CameraVideo";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, wordFrame } from "./cut";
 import {
+  addSign,
   cameraCaptionsOf,
   cameraCaptionWords,
   phraseRange,
   removeCovers,
+  removeSign,
+  setCameraText,
   setCover,
+  setSignText,
   setWordsKept,
   spelledWord,
   spellWord,
+  tidyCameraTexts,
   toggleStrong,
 } from "./edit";
 import {
@@ -19,13 +25,15 @@ import {
   cameraPlanDoc,
   cameraPlanDocSchema,
   checkCameraPlan,
+  checkCameraTexts,
   mergeCatalog,
+  signParts,
   strongWords,
   uncataloguedClips,
-  withoutBadCovers,
+  withoutBadParts,
 } from "./plan";
 import { cameraPlanJson, cameraTranscriptText } from "./prompts";
-import { cameraVideoProps } from "./props";
+import { type CameraVideoPropsInput, cameraVideoProps } from "./props";
 import {
   CAMERA_FAR,
   CAMERA_NEAR,
@@ -106,6 +114,9 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   ],
   spelling: [],
   strong: [],
+  hook: "",
+  signs: [],
+  closing: "",
   removed: [],
   doubts: [],
   ...over,
@@ -219,10 +230,10 @@ describe("the checks of an on-camera cut", () => {
     });
     const found = checkCameraPlan(plan, said, catalog);
     expect(found.map((p) => p.cover)).toEqual([0, 2, 3]);
-    const kept = withoutBadCovers(plan, found);
+    const kept = withoutBadParts(plan, found);
     expect(kept?.covers.map((c) => c.why)).toEqual(["Bien."]);
     if (kept) expect(checkCameraPlan(kept, said, catalog)).toEqual([]);
-    expect(withoutBadCovers(plan, [{ message: "x", cover: null }])).toBeNull();
+    expect(withoutBadParts(plan, [{ message: "x", cover: null }])).toBeNull();
   });
 
   it("refuses a take that is hardly seen", () => {
@@ -349,6 +360,7 @@ describe("what the on-camera composition gets", () => {
       transcript: said,
       assets: over,
       brand: { accent: null, font: null },
+      brandLogo: null,
       copies,
       base: "",
     });
@@ -367,6 +379,57 @@ describe("what the on-camera composition gets", () => {
   it("leaves out a take that is gone, and has nothing to show without the recording", () => {
     expect(build("editor", assets.slice(0, 2))?.covers).toHaveLength(1);
     expect(build("editor", assets.slice(1))).toBeNull();
+  });
+
+  it("puts the texts on the timeline: the hook first, each sign on its word, the card after the talk", () => {
+    const plan = doc({
+      hook: "Así se hace",
+      signs: [
+        { at: 4, text: "1. Se corta" },
+        { at: 14, text: "2. Se plancha" },
+      ],
+      closing: "No se tira nunca",
+    });
+    const props = (
+      brandLogo: string | null,
+      over: readonly CameraVideoPropsInput["assets"][number][] = assets,
+    ) =>
+      cameraVideoProps({
+        edit: { id: "e1", format: "9x16" },
+        plan,
+        transcript: said,
+        assets: over,
+        brand: { accent: null, font: null },
+        brandLogo,
+        copies: "render",
+        base: "",
+      });
+    const withBrand = props("brand/logo.png");
+    const pieces = cutPieces(said, plan.pieces);
+    const talkFrames = pieces.reduce((sum, p) => sum + p.frames, 0);
+    expect(withBrand?.hook).toEqual({ text: "Así se hace", frames: 72 });
+    expect(withBrand?.signs).toEqual([
+      { text: "1. Se corta", from: wordFrame(said, pieces, 4, "start"), frames: 69 },
+      { text: "2. Se plancha", from: wordFrame(said, pieces, 14, "start"), frames: 69 },
+    ]);
+    expect(withBrand?.closing).toEqual({
+      from: talkFrames,
+      frames: 81,
+      text: "No se tira nunca",
+      logo: "brand/logo.png",
+    });
+    expect(withBrand && cameraVideoFrames(withBrand)).toBe(talkFrames + 81);
+    // A logo uploaded to the edit wins over the brand's.
+    const logo = {
+      ...asset("l1", "l1", "photo"),
+      kind: "logo" as const,
+      preparedFile: "edits/e1/prepared/l1.png",
+    };
+    expect(props("brand/logo.png", [...assets, logo])?.closing?.logo).toBe("prepared/l1.png");
+    // Without texts, nothing over the video and no card.
+    const bare = build("render");
+    expect([bare?.hook, bare?.closing, bare?.signs]).toEqual([null, null, []]);
+    expect(bare && cameraVideoFrames(bare)).toBe(talkFrames);
   });
 });
 
@@ -592,5 +655,92 @@ describe("putting a take by hand", () => {
       "v2.1",
     ]);
     expect(removeCovers(base, { first: 12, last: 13 })).toBe(base);
+  });
+});
+
+describe("the texts over the video", () => {
+  const counted = () =>
+    doc({
+      hook: "Así se hace una bolsa",
+      signs: [
+        { at: 14, text: "2. Se plancha" },
+        { at: 4, text: "1. Se corta" },
+      ],
+      closing: "No se tira nunca",
+    });
+
+  it("keeps what the AI wrote, the signs in order, and an empty text as none", () => {
+    const plan = counted();
+    expect(plan.hook).toBe("Así se hace una bolsa");
+    expect(plan.signs?.map((s) => s.at)).toEqual([4, 14]);
+    expect(doc().hook).toBeNull();
+    expect(doc().closing).toBeNull();
+    expect(checkCameraTexts(plan, said)).toEqual([]);
+  });
+
+  it("splits a sign into its number and what it says", () => {
+    expect(signParts("2. Las costuras")).toEqual({ number: "2", label: "Las costuras" });
+    expect(signParts("3) Teñido")).toEqual({ number: "3", label: "Teñido" });
+    expect(signParts("Las costuras")).toEqual({ number: null, label: "Las costuras" });
+  });
+
+  it("drops a number that was not said, a sign over a word that left, or one out of order", () => {
+    const plan = doc({
+      pieces: [
+        { first: 4, last: 13, why: "" },
+        { first: 14, last: 23, why: "" },
+      ],
+      hook: "3 pasos para tu bolsa",
+      signs: [
+        { at: 5, text: "1. Se corta" },
+        { at: 30, text: "2. La usan" },
+        { at: 15, text: "2. Cuesta 500" },
+      ],
+      closing: "Nunca se tira",
+    });
+    const found = checkCameraTexts(plan, said);
+    expect(found.map((p) => p.text ?? p.sign)).toEqual(["hook", 1, 2]);
+    const kept = withoutBadParts(plan, found);
+    expect(kept?.hook).toBeNull();
+    expect(kept?.closing).toBe("Nunca se tira");
+    expect(kept?.signs?.map((s) => s.text)).toEqual(["1. Se corta"]);
+  });
+
+  it("finds a number that was said, in words or digits", () => {
+    const counting = talk("son tres cosas", "y cuesta 500 pesos");
+    const plan = {
+      pieces: [
+        { first: 0, last: 2, why: "" },
+        { first: 3, last: 6, why: "" },
+      ],
+      hook: "Las 3 cosas",
+      signs: [],
+      closing: "Cuesta 500",
+    };
+    expect(checkCameraTexts(plan, counting)).toEqual([]);
+    expect(checkCameraTexts({ ...plan, hook: "Las 4 cosas" }, counting)).toHaveLength(1);
+    // «una» in a text is an article; a «1» is found in a «una» that was said.
+    expect(checkCameraTexts({ ...plan, hook: "Una de tres" }, counting)).toEqual([]);
+  });
+
+  it("puts, changes and takes out signs and texts by hand", () => {
+    let plan = addSign(doc(), 14, "  Se   plancha  ");
+    expect(plan.signs).toEqual([{ at: 14, text: "Se plancha" }]);
+    expect(addSign(plan, 2, "Hola")).toBe(plan);
+    plan = setSignText(plan, 14, "2. Se plancha ");
+    expect(plan.signs?.[0]?.text).toBe("2. Se plancha ");
+    expect(tidyCameraTexts(plan).signs?.[0]?.text).toBe("2. Se plancha");
+    expect(setSignText(plan, 14, " ").signs).toEqual([]);
+    expect(removeSign(plan, 14).signs).toEqual([]);
+    plan = setCameraText(plan, "hook", "Mirá esto ");
+    expect(tidyCameraTexts(plan).hook).toBe("Mirá esto");
+    expect(setCameraText(plan, "hook", "  ").hook).toBeNull();
+    expect(cameraPlanDocSchema.safeParse(tidyCameraTexts(plan)).success).toBe(true);
+  });
+
+  it("takes a sign out with its word", () => {
+    const plan = addSign(doc(), 14, "Se plancha");
+    const result = setWordsKept(plan, said, { first: 14, last: 23 }, false);
+    expect(result.ok && result.plan.signs).toEqual([]);
   });
 });

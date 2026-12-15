@@ -94,7 +94,7 @@ const build = (over: { plan?: unknown; assets?: EditAsset[] } = {}) =>
       ],
     },
     assets: over.assets ?? [asset("rec", "v1", { recording: true }), asset("a2", "v2")],
-    brand: { accent: "#e8432a", font: null },
+    brand: { accent: "#e8432a", font: null, logo: "brands/radev/logo.png" },
     versions: [
       { version: 2, origin: "office", createdAt: at },
       { version: 3, origin: "operator", createdAt: at },
@@ -185,7 +185,7 @@ describe("cameraCutView", () => {
         ],
       },
       assets: [asset("rec", "v1", { recording: true }), asset("a2", "v2", { frames })],
-      brand: { accent: null, font: null },
+      brand: { accent: null, font: null, logo: null },
       versions: [],
     });
     const cut = source ? cameraCutView(source, source.plan) : null;

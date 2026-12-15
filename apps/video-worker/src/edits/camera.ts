@@ -11,6 +11,7 @@ import {
   CAMERA_CATALOG_RULES,
   type CameraCatalog,
   type CameraClip,
+  type CameraPlanDoc,
   cameraCatalogAnswerSchema,
   cameraCatalogJson,
   cameraCatalogPrompt,
@@ -25,11 +26,12 @@ import {
   cameraPlanRules,
   cameraTranscriptText,
   checkCameraPlan,
+  checkCameraTexts,
   editTranscriptDocSchema,
   mergeCatalog,
   pickPlanFrames,
   uncataloguedClips,
-  withoutBadCovers,
+  withoutBadParts,
 } from "@radev/video";
 import type { EditAi } from "../ai";
 import type { Logger } from "../logger";
@@ -154,8 +156,13 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
 
   let answer = await ask(prompt);
   if (!answer.ok) return failed(aiMessage(answer.error), true);
+  // The talk and the takes, and the texts over the video (a number nobody said is refused here).
+  const check = (cut: CameraPlanDoc) => [
+    ...checkCameraPlan(cut, transcript.data, catalog),
+    ...checkCameraTexts(cut, transcript.data),
+  ];
   let plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
-  let problems = checkCameraPlan(plan, transcript.data, catalog);
+  let problems = check(plan);
   if (problems.length > 0) {
     const messages = problems.map((p) => p.message);
     deps.log.info("camera plan corrected", { problems: messages });
@@ -163,11 +170,11 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     answer = await ask(prompt + cameraPlanCorrection(answer.data, messages));
     if (!answer.ok) return failed(aiMessage(answer.error), true);
     plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
-    problems = checkCameraPlan(plan, transcript.data, catalog);
+    problems = check(plan);
     if (problems.length > 0) {
       const left = problems.map((p) => p.message);
       await deps.ai.reject(answer.runId, left);
-      const kept = withoutBadCovers(plan, problems);
+      const kept = withoutBadParts(plan, problems);
       if (!kept) {
         const list = left.slice(0, 3).map((p) => `- ${p}`);
         return failed(
@@ -175,7 +182,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
           true,
         );
       }
-      deps.log.warn("takes left out", { problems: left });
+      deps.log.warn("parts left out", { problems: left });
       plan = kept;
     }
   }
@@ -191,6 +198,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   deps.log.info("camera edit planned", {
     pieces: plan.pieces.length,
     covers: plan.covers.length,
+    signs: plan.signs?.length ?? 0,
     doubts: plan.doubts.length,
   });
   return outcome.ok ? "planned" : "skipped";

@@ -210,7 +210,7 @@ Rama `feat/video-v1`. Detalle de cada tarea: `docs/RADEV-STUDIO-REVISION.md` §7
 - [ ] C3 Subtítulos y panel de transcripción en el editor. Programado el 2026-12-15 (sin migración); cuadros reales con Parce, falta probarlo con login
 - [ ] C4 Tomas de apoyo que tapan la imagen (y moverlas a mano), acercamientos, transiciones, carteles, gancho arriba, placa final, música, efectos y exportar (como la segunda versión de C0)
   - [ ] C4a La imagen: acercamientos en los cortes y en la palabra fuerte, la cara marcada a mano, cómo entra cada toma y poner, cambiar o sacar tomas a mano. Programado el 2026-12-15 (sin migración); cuadros reales con Parce, falta probarlo con login
-  - [ ] C4b Gancho arriba, carteles de enumeración y placa final
+  - [ ] C4b Gancho arriba, carteles de enumeración y placa final. Programado el 2026-12-15 (sin migración); cuadros reales con Parce, falta probarlo con login y una corrida de la IA
   - [ ] C4c Música de C0, efectos, sonido de las tomas, tratamiento de la voz y exportar
 - [ ] C5 Prueba completa
 - [ ] Skills por marca, como texto (ADR 0041): con C2 o después, con una skill real del amigo

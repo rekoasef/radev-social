@@ -85,6 +85,9 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   covers: [{ first: 3, last: 6, moment: "v2.1", from: 0, link: "same", why: "La tela." }],
   spelling: [],
   strong: [],
+  hook: "",
+  signs: [],
+  closing: "",
   removed: [],
   doubts: [],
   ...over,
@@ -211,6 +214,14 @@ describe("planCameraEdit", () => {
     expect(await bad.run()).toBe("failed");
     expect(bad.calls.failed[0]).toMatchObject({ stage: "planning", retryable: true });
     expect(bad.calls.completed).toEqual([]);
+  });
+
+  it("asks again for a number nobody said, and leaves that text out if it stays", async () => {
+    const invented = cut({ hook: "Tu bolsa por 500", closing: "Hecha a mano" });
+    const t = setup([seen, invented, invented]);
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[2]?.prompt).toContain("ese número no se dice en el video");
+    expect(planOf(t.calls)?.data).toMatchObject({ hook: null, closing: "Hecha a mano" });
   });
 
   it("says when the use of Claude ran out, keeping the catalog already made", async () => {

@@ -51,7 +51,8 @@ export type CameraCutSource = {
   /** Empty if the edit has no filler takes. */
   catalog: CameraCatalog;
   assets: CameraCutAsset[];
-  brand: { accent: string | null; font: EditFont };
+  /** `logo`: the brand's logo file in `media/` (`brandVideoStyle`), for the end card. */
+  brand: { accent: string | null; font: EditFont; logo: string | null };
 };
 
 export type BuildCameraCutInput = {
@@ -61,7 +62,7 @@ export type BuildCameraCutInput = {
   transcript: unknown;
   catalog: unknown;
   assets: readonly EditAsset[];
-  brand: { accent: string | null; font: EditFont };
+  brand: { accent: string | null; font: EditFont; logo: string | null };
   versions: readonly Pick<EditDocument, "version" | "origin" | "createdAt">[];
 };
 
@@ -166,6 +167,7 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
       problem: null,
     })),
     brand: source.brand,
+    brandLogo: source.brand.logo ? `/media/${source.brand.logo}` : null,
     copies: "editor",
     base: `/media/edits/${edit.id}/`,
   });

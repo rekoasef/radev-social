@@ -1,21 +1,28 @@
 "use client";
 
 import {
+  addSign,
+  CAMERA_SIGN_MAX,
+  CAMERA_TEXT_MAX,
   type CameraFace,
   type CameraPlanDoc,
   cameraCaptionsOf,
   faceInVideo,
   phraseRange,
   removeCovers,
+  removeSign,
   SPELLING_MAX,
+  setCameraText,
   setCover,
+  setSignText,
   setWordsKept,
   spellWord,
+  tidyCameraTexts,
   toggleStrong,
 } from "@radev/video";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/render/camera";
 import type { PlayerRef } from "@remotion/player";
-import { Crosshair, Redo2, Save, TriangleAlert, Undo2 } from "lucide-react";
+import { Crosshair, Redo2, Save, TriangleAlert, Undo2, X } from "lucide-react";
 import { type RefObject, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { restoreCameraPlanAction, saveCameraPlanAction } from "@/app/(panel)/edits/actions";
 import {
@@ -86,7 +93,11 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
 
   const save = () =>
     startSaving(async () => {
-      const result = await saveCameraPlanAction({ editId, baseVersion: saved.version, plan });
+      const result = await saveCameraPlanAction({
+        editId,
+        baseVersion: saved.version,
+        plan: tidyCameraTexts(plan),
+      });
       if (!result.ok) {
         setMessage({ tone: "error", text: result.message });
         return;
@@ -295,6 +306,17 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
 
       <div className="flex flex-col gap-6">
         <Doubts doubts={view.doubts} />
+        <Texts
+          view={view}
+          plan={plan}
+          hasLogo={
+            source.brand.logo !== null || source.assets.some((a) => a.kind === "logo" && a.ready)
+          }
+          playerRef={playerRef}
+          onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
+          onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
+          onRemoveSign={(at) => change((p) => removeSign(p, at))}
+        />
         <TranscriptEditor
           view={view}
           plan={plan}
@@ -317,6 +339,7 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
             history.apply(() => result.plan);
           }}
           onUncover={(r) => change((p) => removeCovers(p, r))}
+          onSign={(at, text) => change((p) => addSign(p, at, text))}
         />
         <Removed removed={view.removed} />
         <AskAi
@@ -493,6 +516,135 @@ function spokenWord(phrases: readonly CameraPhrase[], frame: number): number | n
   return spoken;
 }
 
+const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at === id);
+
+/** The texts over the video: the big one at the start, the signs and the end card (C4b). */
+function Texts({
+  view,
+  plan,
+  hasLogo,
+  playerRef,
+  onText,
+  onSign,
+  onRemoveSign,
+}: {
+  view: CameraCutView;
+  plan: CameraPlanDoc;
+  hasLogo: boolean;
+  playerRef: RefObject<PlayerRef | null>;
+  onText: (text: "hook" | "closing", value: string) => void;
+  onSign: (at: number, value: string) => void;
+  onRemoveSign: (at: number) => void;
+}) {
+  const hookId = useId();
+  const closingId = useId();
+  const words = useMemo(
+    () => new Map(view.phrases.flatMap((p) => p.words).map((w) => [w.id, w])),
+    [view.phrases],
+  );
+  const seek = (frame: number | null | undefined) => {
+    if (frame === null || frame === undefined) return;
+    playerRef.current?.pause();
+    playerRef.current?.seekTo(frame);
+  };
+  const end = view.player.closing?.from ?? null;
+  return (
+    <PanelSection title="Textos sobre el video">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={hookId} className="text-sm text-ink">
+          Texto del comienzo
+        </label>
+        <input
+          id={hookId}
+          value={plan.hook ?? ""}
+          maxLength={CAMERA_TEXT_MAX}
+          placeholder="Sin texto del comienzo"
+          lang="es"
+          onChange={(e) => onText("hook", e.currentTarget.value)}
+          onFocus={() => seek(10)}
+          className="studio-field h-9 text-sm"
+        />
+        <p className="text-xs text-ink-faint">
+          Grande, arriba, los primeros segundos. Hasta 6 palabras se lee bien.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink">Carteles</span>
+        {(plan.signs ?? []).length === 0 ? (
+          <p className="text-xs text-ink-faint">
+            Ninguno. Si el video enumera cosas, elegí en el texto la palabra donde empieza cada una
+            y tocá «Poner un cartel».
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {(plan.signs ?? []).map((sign) => {
+              const word = words.get(sign.at);
+              return (
+                <li key={sign.at} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="w-28 shrink-0 truncate text-left text-xs text-ink-dim hover:text-ink"
+                    onClick={() => seek(word?.frame)}
+                    title="Ver dónde aparece"
+                  >
+                    en «{word?.text ?? "?"}»
+                  </button>
+                  <label className="sr-only" htmlFor={`sign-${sign.at}`}>
+                    Qué dice el cartel en «{word?.text}»
+                  </label>
+                  <input
+                    id={`sign-${sign.at}`}
+                    value={sign.text}
+                    maxLength={CAMERA_SIGN_MAX}
+                    lang="es"
+                    onChange={(e) => onSign(sign.at, e.currentTarget.value)}
+                    onFocus={() => seek(word?.frame)}
+                    className="studio-field h-8 min-w-0 flex-1 text-sm"
+                  />
+                  <button
+                    type="button"
+                    className="studio-secondary h-8"
+                    onClick={() => onRemoveSign(sign.at)}
+                    title="Sacar el cartel"
+                  >
+                    <X size={14} aria-hidden />
+                    <span className="sr-only">Sacar el cartel</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-ink-faint">
+          «2. Las costuras»: el número va en el color de la marca.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={closingId} className="text-sm text-ink">
+          Placa final
+        </label>
+        <input
+          id={closingId}
+          value={plan.closing ?? ""}
+          maxLength={CAMERA_TEXT_MAX}
+          placeholder="Sin placa final"
+          lang="es"
+          onChange={(e) => onText("closing", e.currentTarget.value)}
+          onFocus={() => seek(end === null ? null : end + 40)}
+          className="studio-field h-9 text-sm"
+        />
+        <p className="text-xs text-ink-faint">
+          Después de que termina de hablar,{" "}
+          {hasLogo ? "con el logo de la marca" : "sin logo (la marca no tiene uno cargado)"}. Suma
+          unos 3 segundos al video.
+        </p>
+      </div>
+    </PanelSection>
+  );
+}
+
 function TranscriptEditor({
   view,
   plan,
@@ -505,6 +657,7 @@ function TranscriptEditor({
   wholePhrase,
   onCover,
   onUncover,
+  onSign,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -517,6 +670,7 @@ function TranscriptEditor({
   wholePhrase: (id: number) => { first: number; last: number } | null;
   onCover: (range: { first: number; last: number }, momentId: string) => void;
   onUncover: (range: { first: number; last: number }) => void;
+  onSign: (at: number, text: string) => void;
 }) {
   const { frame, playing } = usePlayerFrame(playerRef);
   const [picking, setPicking] = useState(false);
@@ -636,6 +790,24 @@ function TranscriptEditor({
                 {touched.length === 1 ? "Sacar la toma" : `Sacar las ${touched.length} tomas`}
               </button>
             )}
+            {selected[0]?.kept && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="Un cartel desde esta palabra, cuando el video enumera cosas"
+                onClick={() => {
+                  const count = (plan.signs ?? []).filter((x) => x.at < range.first).length;
+                  const said = selected
+                    .filter((w) => w.kept)
+                    .map((w) => w.text.replace(/[.,;:!?¿¡]+/g, ""))
+                    .join(" ");
+                  const label = said.charAt(0).toUpperCase() + said.slice(1);
+                  onSign(range.first, `${count + 1}. ${label}`);
+                }}
+              >
+                {signAt(plan, range.first) ? "Rehacer el cartel" : "Poner un cartel"}
+              </button>
+            )}
             <button
               type="button"
               className="ml-auto text-xs text-ink-dim hover:text-ink"
@@ -716,6 +888,14 @@ function TranscriptEditor({
                   const cover = coverOf(word.id);
                   return (
                     <span key={word.id} className="contents">
+                      {signAt(plan, word.id) && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title={`Cartel: ${signAt(plan, word.id)?.text}`}
+                        >
+                          cartel
+                        </span>
+                      )}
                       {cover?.first === word.id && (
                         <span
                           className="timecode self-center text-[10px] text-tally-green"

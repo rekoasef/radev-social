@@ -6,7 +6,14 @@ import { EDIT_FPS } from "../edits/framing";
 import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
-import { type CameraCatalog, type CameraPlanDoc, keptWord, strongWords } from "./plan";
+import {
+  CAMERA_SIGN_MAX,
+  CAMERA_TEXT_MAX,
+  type CameraCatalog,
+  type CameraPlanDoc,
+  keptWord,
+  strongWords,
+} from "./plan";
 
 type Piece = CameraPlanDoc["pieces"][number];
 
@@ -79,11 +86,68 @@ export function setWordsKept(
   if (kept.size === 0) return { ok: false, message: "El video no puede quedar sin palabras." };
   const pieces = piecesFromKept(transcript, kept, plan.pieces);
   const covers = plan.covers.filter((c) => kept.has(c.first) && kept.has(c.last));
-  const next = { ...plan, pieces, covers };
+  const signs = plan.signs?.filter((s) => kept.has(s.at));
+  const next = { ...plan, pieces, covers, ...(signs ? { signs } : {}) };
   return {
     ok: true,
     plan: { ...next, strong: [...strongWords(next, transcript)] },
     droppedCovers: plan.covers.length - covers.length,
+  };
+}
+
+/**
+ * Puts a sign on a word that stayed, saying `text` (cut to fit), instead of a sign that was there.
+ * Unchanged if the word is not in the video.
+ */
+export function addSign(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.trim().replace(/\s+/g, " ").slice(0, CAMERA_SIGN_MAX).trim();
+  if (!clean || !keptWord(plan, at)) return plan;
+  const signs = [...(plan.signs ?? []).filter((s) => s.at !== at), { at, text: clean }];
+  return { ...plan, signs: signs.sort((a, b) => a.at - b.at) };
+}
+
+/** Changes what the sign on a word says; empty takes the sign out. */
+export function setSignText(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.replace(/\s+/g, " ").slice(0, CAMERA_SIGN_MAX);
+  if (!clean.trim()) return removeSign(plan, at);
+  return {
+    ...plan,
+    signs: (plan.signs ?? []).map((s) => (s.at === at ? { ...s, text: clean } : s)),
+  };
+}
+
+export function removeSign(plan: CameraPlanDoc, at: number): CameraPlanDoc {
+  return { ...plan, signs: (plan.signs ?? []).filter((s) => s.at !== at) };
+}
+
+/** The big text at the start or the end card's phrase, as the operator writes it; empty: none. */
+export function setCameraText(
+  plan: CameraPlanDoc,
+  text: "hook" | "closing",
+  value: string,
+): CameraPlanDoc {
+  const clean = value.replace(/\s+/g, " ").slice(0, CAMERA_TEXT_MAX);
+  return { ...plan, [text]: clean.trim() ? clean : null };
+}
+
+/**
+ * The plan as it is saved: the texts the operator was typing, without spaces at the ends (the
+ * schema would refuse them otherwise).
+ */
+export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
+  const tidy = (text: string | null | undefined) =>
+    text === undefined ? undefined : text?.trim() || null;
+  return {
+    ...plan,
+    ...(plan.hook !== undefined ? { hook: tidy(plan.hook) } : {}),
+    ...(plan.closing !== undefined ? { closing: tidy(plan.closing) } : {}),
+    ...(plan.signs
+      ? {
+          signs: plan.signs
+            .map((s) => ({ ...s, text: s.text.trim() }))
+            .filter((s) => s.text.length > 0),
+        }
+      : {}),
   };
 }
 

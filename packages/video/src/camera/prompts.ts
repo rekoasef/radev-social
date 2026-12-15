@@ -61,6 +61,12 @@ ${covers}
 - El número de la palabra con más peso de cada tramo que queda: la que alguien recordaría (sustantivo o verbo, nunca un artículo, una preposición ni un «bueno»). Se ve más grande en los subtítulos.
 - Como mucho una por tramo, y no en todos: solo donde haya una que se destaque. Poco y justo: si todo se destaca, nada se destaca.
 
+## Los textos sobre el video
+- \`hook\`: el texto grande del comienzo, hasta 6 palabras, sacado de lo que dice en los primeros segundos: lo que hace que alguien se quede a mirar. Sin punto. Vacío si no hay uno que funcione.
+- \`signs\`: si enumera («primero», «segundo», «tres cosas»), un cartel corto por CADA punto, el primero incluido, en la palabra donde empieza ese punto (\`at\`, una palabra que queda): «1. Las costuras». Hasta 5 palabras después del número. Si no enumera, vacío.
+- \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
+- **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
+
 ## Lo demás
 - \`removed\`: qué sacaste y por qué, en una línea cada uno.
 - \`doubts\`: solo lo que el cliente tiene que corregir o decidir, como mucho cinco: palabras que suenan mal oídas porque no tienen sentido en la frase (decí cuál sería) y lo que falte, como si anuncia tres cosas y cuenta dos. No pongas lo que se entiende solo. Si no hay nada, vacío.
@@ -89,11 +95,21 @@ export const cameraCatalogJson = (catalog: CameraCatalog) =>
 export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): string {
   const { idea, pieces, spelling, removed, doubts } = plan;
   const strong = plan.strong ?? [];
+  const texts = { hook: plan.hook ?? "", signs: plan.signs ?? [], closing: plan.closing ?? "" };
   const covers = plan.covers
     .filter((c) => catalog.moments.some((m) => m.id === c.moment))
     .map(({ asset: _asset, focus: _focus, shows: _shows, ...cover }) => cover);
   return JSON.stringify(
-    { idea, pieces, covers, spelling, strong, removed, doubts } satisfies CameraPlanAnswer,
+    {
+      idea,
+      pieces,
+      covers,
+      spelling,
+      strong,
+      ...texts,
+      removed,
+      doubts,
+    } satisfies CameraPlanAnswer,
     null,
     1,
   );

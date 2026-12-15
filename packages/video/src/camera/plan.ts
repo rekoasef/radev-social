@@ -92,6 +92,18 @@ export const uncataloguedClips = (
 const wordRange = { first: z.number().int().min(0), last: z.number().int().min(0) };
 
 const pieceSchema = z.object({ ...wordRange, why: z.string().max(240) });
+
+/** The most a text over the video can have: the big text at the start and the end card's phrase. */
+export const CAMERA_TEXT_MAX = 80;
+/** The most a sign can have. */
+export const CAMERA_SIGN_MAX = 40;
+/** A sign over the video when the talk counts things: «2. Las costuras». */
+const signSchema = z.object({
+  /** The word where it shows up. */
+  at: z.number().int().min(0),
+  text: z.string().trim().min(1).max(CAMERA_SIGN_MAX),
+});
+export type CameraSign = z.infer<typeof signSchema>;
 const spellingSchema = z.object({ id: z.number().int().min(0), word: z.string().min(1).max(40) });
 
 /** What the AI answers. */
@@ -121,6 +133,12 @@ export const cameraPlanAnswerSchema = z.object({
   spelling: z.array(spellingSchema).max(400),
   /** The word with most weight of a phrase, at most one per phrase: bigger in the captions (C3). */
   strong: z.array(z.number().int().min(0)).max(40),
+  /** The big text at the start, from what is said (C4b); empty: none. */
+  hook: z.string().trim().max(CAMERA_TEXT_MAX),
+  /** One sign for each thing counted, if the talk counts things. */
+  signs: z.array(signSchema).max(10),
+  /** The phrase that stays with the brand's logo at the end; empty: no end card. */
+  closing: z.string().trim().max(CAMERA_TEXT_MAX),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -144,6 +162,10 @@ export const cameraPlanDocSchema = z.object({
   spelling: z.array(spellingSchema),
   /** Cuts made before C3 have none. */
   strong: z.array(z.number().int().min(0)).optional(),
+  /** The texts over the video (C4b); cuts made before have none. null: the operator took it out. */
+  hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
+  signs: z.array(signSchema).optional(),
+  closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** Where the face is in the recording (0 to 1), marked by the operator; without it, `DEFAULT_FACE`. */
   face: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   /** The captions as the operator left them; without them, the default (`cameraCaptionsOf`). */
@@ -248,6 +270,9 @@ export function cameraPlanDoc(
     }),
     spelling,
     strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
+    hook: answer.hook || null,
+    signs: [...answer.signs].sort((a, b) => a.at - b.at),
+    closing: answer.closing || null,
     removed: answer.removed,
     doubts,
     ...meta,
@@ -257,8 +282,16 @@ export function cameraPlanDoc(
 const coverName = (cover: { first: number; last: number }, index: number) =>
   `Toma ${index + 1} (palabras ${cover.first} a ${cover.last})`;
 
-/** What is wrong with a cut. `cover`: only that take is; without it the cut is still good. */
-export type CameraPlanProblem = { message: string; cover: number | null };
+/**
+ * What is wrong with a cut. `cover`, `sign` or `text`: only that part is, and without it the cut is
+ * still good; none of them: the talk itself.
+ */
+export type CameraPlanProblem = {
+  message: string;
+  cover: number | null;
+  sign?: number;
+  text?: "hook" | "closing";
+};
 
 /**
  * Whether the talk itself can be cut (empty = good): every piece exists inside one phrase, in the
@@ -334,12 +367,123 @@ export function checkCameraPlan(
   return problems;
 }
 
-/** The cut without the takes that have a problem, or null if the talk itself has one. */
-export function withoutBadCovers(
+/** The cut without the takes, signs and texts that have a problem, or null if the talk has one. */
+export function withoutBadParts(
   plan: CameraPlanDoc,
   problems: readonly CameraPlanProblem[],
 ): CameraPlanDoc | null {
-  if (problems.some((p) => p.cover === null)) return null;
-  const bad = new Set(problems.map((p) => p.cover));
-  return { ...plan, covers: plan.covers.filter((_, i) => !bad.has(i)) };
+  if (problems.some((p) => p.cover === null && p.sign === undefined && !p.text)) return null;
+  const covers = new Set(problems.map((p) => p.cover));
+  const signs = new Set(problems.map((p) => p.sign));
+  const texts = new Set(problems.map((p) => p.text));
+  return {
+    ...plan,
+    covers: plan.covers.filter((_, i) => !covers.has(i)),
+    signs: plan.signs?.filter((_, i) => !signs.has(i)),
+    hook: texts.has("hook") ? null : plan.hook,
+    closing: texts.has("closing") ? null : plan.closing,
+  };
+}
+
+/** The number of a sign and what it says: «2. Las costuras» → 2 and «Las costuras». */
+export function signParts(text: string): { number: string | null; label: string } {
+  const match = /^(\d{1,2})[.:)]?\s+(.+)$/.exec(text.trim());
+  return match?.[1] && match[2]
+    ? { number: match[1], label: match[2] }
+    : { number: null, label: text.trim() };
+}
+
+/** Number words a person says, to find in what was said a number the AI wrote with digits. */
+const NUMBER_WORDS: Record<string, number> = {
+  cero: 0,
+  uno: 1,
+  una: 1,
+  un: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+  once: 11,
+  doce: 12,
+  trece: 13,
+  catorce: 14,
+  quince: 15,
+  dieciseis: 16,
+  diecisiete: 17,
+  dieciocho: 18,
+  diecinueve: 19,
+  veinte: 20,
+  treinta: 30,
+  cuarenta: 40,
+  cincuenta: 50,
+  cien: 100,
+  ciento: 100,
+  mil: 1000,
+};
+
+/** «un», «una», «uno»: in a text they are almost always an article, not a number. */
+const ARTICLES = new Set(["un", "una", "uno"]);
+
+/**
+ * The numbers in a text, written with digits or in words («tres», «3»). `articles`: «una» counts
+ * as 1 (in what was said, so a «1» the AI wrote can be found).
+ */
+function numbersIn(text: string, articles: boolean): Set<string> {
+  const found = new Set<string>();
+  for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) found.add(match[0].replace(/[.,]/g, ""));
+  for (const word of text.split(/\s+/)) {
+    const clean = letters(word);
+    const n = NUMBER_WORDS[clean];
+    if (n !== undefined && (articles || !ARTICLES.has(clean))) found.add(String(n));
+  }
+  return found;
+}
+
+/**
+ * What is wrong with the texts the AI wrote over the video (empty = good): a sign over a word that
+ * did not stay or out of order, and a number that was not said (the AI never invents numbers). A
+ * text that fails is dropped, the rest of the cut is still good. The operator's own texts are not
+ * checked: they are theirs.
+ */
+export function checkCameraTexts(
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "closing">,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const problems: CameraPlanProblem[] = [];
+  const said = new Set<string>();
+  for (const phrase of transcript.phrases) {
+    for (const word of phrase.words) {
+      if (keptWord(plan, word.id)) for (const n of numbersIn(word.word, true)) said.add(n);
+    }
+  }
+  const invented = (text: string) => [...numbersIn(text, false)].find((n) => !said.has(n));
+  for (const text of ["hook", "closing"] as const) {
+    const value = plan[text];
+    const number = value ? invented(value) : undefined;
+    if (number !== undefined) {
+      const name = text === "hook" ? "El texto del comienzo" : "La frase de la placa final";
+      problems.push({
+        message: `${name} dice ${number}, y ese número no se dice en el video.`,
+        cover: null,
+        text,
+      });
+    }
+  }
+  let before = -1;
+  for (const [i, sign] of (plan.signs ?? []).entries()) {
+    const name = `El cartel «${sign.text}» (palabra ${sign.at})`;
+    let why: string | null = null;
+    const number = invented(signParts(sign.text).label);
+    if (!keptWord(plan, sign.at)) why = "va sobre una palabra que no quedó en el video.";
+    else if (sign.at <= before) why = "no va en orden o repite la palabra del anterior.";
+    else if (number !== undefined) why = `dice ${number}, y ese número no se dice en el video.`;
+    else before = sign.at;
+    if (why) problems.push({ message: `${name}: ${why}`, cover: null, sign: i });
+  }
+  return problems;
 }

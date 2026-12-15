@@ -5,9 +5,9 @@ import type { EditPropsAsset } from "../edits/props";
 import type { EditCaptions } from "../edits/voice";
 import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
-import { cutCovers, cutPieces } from "./cut";
+import { cutCovers, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
-import type { CameraPlanDoc } from "./plan";
+import { type CameraPlanDoc, keptWord } from "./plan";
 import {
   type CameraFace,
   type CameraShot,
@@ -43,6 +43,15 @@ export type CameraVideoProps = {
     x: number;
     enter: CoverEnter;
   }[];
+  /** The big text at the start (C4b). */
+  hook: { text: string; frames: number } | null;
+  /** The signs when the talk counts things, from the word where each point starts. */
+  signs: { text: string; from: number; frames: number }[];
+  /**
+   * The end card, after the talk: the phrase and the logo (the edit's, or else the brand's; a
+   * path inside the folder, or a URL starting with `/`).
+   */
+  closing: { from: number; frames: number; text: string; logo: string | null } | null;
   /** The words as the captions show them, in seconds of the video (C3). */
   captions: { settings: EditCaptions; words: CameraCaptionWord[] };
   /** The brand's accent (`#rrggbb`) and heading type; null: yellow and Hanken Grotesk. */
@@ -58,10 +67,21 @@ export type CameraVideoPropsInput = {
   edit: { id: string; format: EditFormat };
   plan: Pick<
     CameraPlanDoc,
-    "pieces" | "covers" | "assetId" | "spelling" | "strong" | "captions" | "face"
+    | "pieces"
+    | "covers"
+    | "assetId"
+    | "spelling"
+    | "strong"
+    | "captions"
+    | "face"
+    | "hook"
+    | "signs"
+    | "closing"
   >;
   transcript: Transcript;
   brand: { accent: string | null; font: EditFont };
+  /** The brand's logo if the edit did not upload one: URL in the panel, path in the folder in the render. */
+  brandLogo: string | null;
   assets: readonly (EditPropsAsset & { id: string })[];
   copies: "editor" | "render";
   base: string;
@@ -105,6 +125,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       },
     ];
   });
+  const logo = usable.find((a) => a.kind === "logo");
   const framing = editFraming(edit.format, person.width ?? 0, person.height ?? 0);
   const face =
     framing === "cover"
@@ -118,6 +139,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     format: edit.format,
     person: { src: src(person), framing, face },
     shots: face ? cameraShots(plan, transcript, pieces, covers) : [],
+    ...cameraTexts(plan, transcript, pieces, logo?.preparedFile ? src(logo) : input.brandLogo),
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
     covers,
     captions: {
@@ -130,3 +152,49 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   };
 }
 export type { EditFont } from "../render/edit-text";
+
+/** How long the big text at the start, a sign and the end card last, in seconds (as in C0). */
+export const CAMERA_HOOK_SECONDS = 2.4;
+export const CAMERA_SIGN_SECONDS = 2.3;
+export const CAMERA_CLOSING_SECONDS = 2.7;
+
+/** The texts over the video, on the timeline of the cut. */
+function cameraTexts(
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "closing">,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+  logo: string | null,
+): Pick<CameraVideoProps, "hook" | "signs" | "closing"> {
+  const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
+  const placed = (plan.signs ?? [])
+    .filter((sign) => keptWord(plan, sign.at))
+    .flatMap((sign) => {
+      const from = wordFrame(transcript, pieces, sign.at, "start");
+      return from === null ? [] : [{ text: sign.text, from }];
+    })
+    .sort((a, b) => a.from - b.from);
+  const signs = placed
+    .map((sign, i) => {
+      // A sign leaves before the next one comes, and before the talk ends.
+      const until = Math.min(placed[i + 1]?.from ?? talk, talk);
+      return {
+        ...sign,
+        frames: Math.min(Math.round(CAMERA_SIGN_SECONDS * EDIT_FPS), until - sign.from),
+      };
+    })
+    .filter((sign) => sign.frames >= EDIT_FPS / 2);
+  return {
+    hook: plan.hook
+      ? { text: plan.hook, frames: Math.min(talk, Math.round(CAMERA_HOOK_SECONDS * EDIT_FPS)) }
+      : null,
+    signs,
+    closing: plan.closing
+      ? {
+          from: talk,
+          frames: Math.round(CAMERA_CLOSING_SECONDS * EDIT_FPS),
+          text: plan.closing,
+          logo,
+        }
+      : null,
+  };
+}
