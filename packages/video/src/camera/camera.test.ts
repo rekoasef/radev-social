@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { captionGroups } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, wordFrame } from "./cut";
+import {
+  cameraCaptionsOf,
+  cameraCaptionWords,
+  phraseRange,
+  setWordsKept,
+  spelledWord,
+  spellWord,
+  toggleStrong,
+} from "./edit";
 import {
   type CameraCatalog,
   type CameraPlanAnswer,
@@ -8,6 +18,7 @@ import {
   cameraPlanDocSchema,
   checkCameraPlan,
   mergeCatalog,
+  strongWords,
   uncataloguedClips,
   withoutBadCovers,
 } from "./plan";
@@ -81,6 +92,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
     { first: 20, last: 23, moment: "f1.1", from: 0, link: "same", why: "La bolsa." },
   ],
   spelling: [],
+  strong: [],
   removed: [],
   doubts: [],
   ...over,
@@ -323,6 +335,7 @@ describe("what the on-camera composition gets", () => {
       plan: doc(),
       transcript: said,
       assets: over,
+      brand: { accent: null, font: null },
       copies,
       base: "",
     });
@@ -341,5 +354,118 @@ describe("what the on-camera composition gets", () => {
   it("leaves out a take that is gone, and has nothing to show without the recording", () => {
     expect(build("editor", assets.slice(0, 2))?.covers).toHaveLength(1);
     expect(build("editor", assets.slice(1))).toBeNull();
+  });
+});
+
+describe("the strong word of a phrase", () => {
+  it("keeps one per phrase, of words that stayed, in order", () => {
+    // 2 is in the chat that went out; 9 and 11 share a phrase; 30 stays.
+    const plan = doc({ strong: [30, 11, 9, 2, 9] });
+    expect(plan.strong).toEqual([9, 30]);
+    expect([...strongWords({ ...plan, strong: [40, 30] }, said)]).toEqual([30]);
+  });
+
+  it("reads a cut made before C3, without strong words", () => {
+    const { strong: _strong, ...old } = doc();
+    expect(cameraPlanDocSchema.parse(old).strong).toBeUndefined();
+    expect([...strongWords(old, said)]).toEqual([]);
+  });
+
+  it("goes back to the AI with the strong words it chose", () => {
+    expect(JSON.parse(cameraPlanJson(doc({ strong: [9] }), catalog)).strong).toEqual([9]);
+  });
+});
+
+describe("changing an on-camera cut from its text", () => {
+  const base = doc({ strong: [9, 20] });
+  const change = (first: number, last: number, keep: boolean, plan = base) => {
+    const result = setWordsKept(plan, said, { first, last }, keep);
+    if (!result.ok) throw new Error(result.message);
+    return result;
+  };
+
+  it("takes out words in the middle of a phrase and splits it in two pieces", () => {
+    const { plan } = change(8, 9, false);
+    expect(plan.pieces.map((p) => [p.first, p.last])).toEqual([
+      [4, 7],
+      [10, 13],
+      [14, 23],
+      [24, 33],
+    ]);
+    // Both halves keep the AI's reason; the strong word went out with its words.
+    expect(plan.pieces[1]?.why).toBe("El primer paso.");
+    expect(plan.strong).toEqual([20]);
+    expect(checkCameraPlan(plan, said, catalog)).toEqual([]);
+  });
+
+  it("brings back a phrase that went out, always in the order it was said", () => {
+    const range = phraseRange(said, 2);
+    expect(range).toEqual({ first: 0, last: 3 });
+    const { plan } = change(range?.first ?? 0, range?.last ?? 0, true);
+    expect(plan.pieces.map((p) => [p.first, p.last, p.why])).toEqual([
+      [0, 3, ""],
+      [4, 13, "El primer paso."],
+      [14, 23, "El segundo."],
+      [24, 33, "El cierre."],
+    ]);
+  });
+
+  it("joins again what was split, whichever way the range was selected", () => {
+    const split = change(8, 9, false).plan;
+    expect(change(9, 8, true, split).plan.pieces).toEqual(base.pieces);
+  });
+
+  it("takes out the takes over words that went out, and says how many", () => {
+    const result = change(20, 23, false);
+    expect(result.droppedCovers).toBe(1);
+    expect(result.plan.covers.map((c) => c.moment)).toEqual(["v2.1"]);
+  });
+
+  it("never leaves the video without words", () => {
+    expect(setWordsKept(base, said, { first: 0, last: 33 }, false)).toMatchObject({ ok: false });
+  });
+
+  it("writes a word another way only in the captions, and goes back to what was heard", () => {
+    const fixed = spellWord(base, said, 5, "  se   corta ");
+    expect(spelledWord(fixed, said, 5)).toBe("se corta");
+    expect(spelledWord(spellWord(fixed, said, 5, ""), said, 5)).toBe("se");
+    expect(spellWord(fixed, said, 5, "se").spelling).toEqual([]);
+    expect(spellWord(base, said, 99, "nada")).toBe(base);
+  });
+
+  it("marks one strong word per phrase, and unmarks it", () => {
+    const moved = toggleStrong(base, said, 11);
+    expect(moved.strong).toEqual([11, 20]);
+    expect(toggleStrong(moved, said, 11).strong).toEqual([20]);
+    // A word that went out cannot be strong.
+    expect(toggleStrong(base, said, 2)).toBe(base);
+  });
+});
+
+describe("the captions of an on-camera video", () => {
+  const plan = spellWord(doc({ strong: [9] }), said, 4, "Primero,");
+  const pieces = cutPieces(said, plan.pieces);
+  const words = cameraCaptionWords(plan, said, pieces);
+
+  it("shows the words that stayed, as written, at their time in the video", () => {
+    expect(words).toHaveLength(30);
+    expect(words[0]).toMatchObject({ id: 4, word: "Primero,", part: 0, strong: false });
+    // The second piece starts after the first one's 5,2 s, cut 0,08 s before its phrase.
+    const second = words.find((w) => w.id === 14);
+    expect(second?.part).toBe(1);
+    expect(second?.start).toBeCloseTo(pieces[1] ? pieces[1].from / 30 + 0.08 : 0, 1);
+  });
+
+  it("puts the strong word alone, and never joins two pieces in a group", () => {
+    const groups = captionGroups(words).map((g) => g.words.map((w) => w.id));
+    expect(groups).toContainEqual([9]);
+    expect(groups.some((g) => g.includes(13) && g.includes(14))).toBe(false);
+  });
+
+  it("are on by default: the voice is the recording", () => {
+    expect(cameraCaptionsOf({}, "9x16")).toEqual({ show: true, y: 0.72, size: "medium" });
+    expect(
+      cameraCaptionsOf({ captions: { show: false, y: 0.3, size: "large" } }, "16x9").show,
+    ).toBe(false);
   });
 });

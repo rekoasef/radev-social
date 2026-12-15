@@ -65,6 +65,9 @@ export const Root = () => (
           person: { src: "", framing: "cover" },
           pieces: [],
           covers: [],
+          captions: { settings: { show: true, y: 0.72, size: "medium" }, words: [] },
+          accent: null,
+          font: null,
           base: "",
         } satisfies CameraVideoProps
       }

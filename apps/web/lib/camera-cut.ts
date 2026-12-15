@@ -1,18 +1,100 @@
-import type { Edit, EditAsset } from "@radev/db";
+import type { Edit, EditAsset, EditDocument } from "@radev/db";
 import {
+  type CameraCatalog,
+  type CameraPlanDoc,
   type CameraVideoProps,
+  cameraCatalogSchema,
   cameraPlanDocSchema,
   cameraVideoProps,
+  checkCameraPlan,
   clock,
   cutCovers,
   cutPieces,
   cutSeconds,
   EDIT_FPS,
+  type EditFont,
+  type EditTranscriptDoc,
   editTranscriptDocSchema,
+  keptWord,
+  spelledWord,
+  strongWords,
+  wordFrame,
 } from "@radev/video";
+import type { EditPlanVersion } from "./edit-cut";
+import { formatDateTime } from "./time";
+import { STUDIO_TIME_ZONE } from "./video-time";
 
-// What the panel shows of an on-camera cut (ADR 0037, C2): the player's props, what stayed with the
-// take over it, and the whole recording with what went out. Read only: changing it by hand is C3.
+// An on-camera cut in the panel (ADR 0037, C2 and C3). The server reads the documents once
+// (`buildCameraCut`); what is shown comes out of a cut (`cameraCutView`), so the editor works it out
+// again in the browser with every change by hand.
+
+/** What the player needs of a file (no dates: it travels to the browser). */
+export type CameraCutAsset = {
+  id: string;
+  ref: string;
+  kind: EditAsset["kind"];
+  preparedFile: string | null;
+  width: number | null;
+  height: number | null;
+  seconds: number | null;
+  ready: boolean;
+};
+
+export type CameraCutSource = {
+  edit: Pick<Edit, "id" | "format">;
+  plan: CameraPlanDoc;
+  planVersion: number;
+  versions: EditPlanVersion[];
+  transcript: EditTranscriptDoc;
+  /** Empty if the edit has no filler takes. */
+  catalog: CameraCatalog;
+  assets: CameraCutAsset[];
+  brand: { accent: string | null; font: EditFont };
+};
+
+export type BuildCameraCutInput = {
+  edit: Pick<Edit, "id" | "format">;
+  /** The current `plan` document, with its version. */
+  plan: Pick<EditDocument, "data" | "version"> | null;
+  transcript: unknown;
+  catalog: unknown;
+  assets: readonly EditAsset[];
+  brand: { accent: string | null; font: EditFont };
+  versions: readonly Pick<EditDocument, "version" | "origin" | "createdAt">[];
+};
+
+/** Null if a document cannot be read, the cut is of another recording or the recording is gone. */
+export function buildCameraCut(input: BuildCameraCutInput): CameraCutSource | null {
+  const plan = cameraPlanDocSchema.safeParse(input.plan?.data);
+  const transcript = editTranscriptDocSchema.safeParse(input.transcript);
+  if (!input.plan || !plan.success || !transcript.success) return null;
+  if (plan.data.assetId !== transcript.data.assetId) return null;
+  const catalog = cameraCatalogSchema.safeParse(input.catalog);
+  const source: CameraCutSource = {
+    edit: { id: input.edit.id, format: input.edit.format },
+    plan: plan.data,
+    planVersion: input.plan.version,
+    versions: input.versions.map((v) => ({
+      version: v.version,
+      byHand: v.origin === "operator",
+      when: formatDateTime(v.createdAt, STUDIO_TIME_ZONE),
+    })),
+    transcript: transcript.data,
+    catalog: catalog.success ? catalog.data : { clips: [], moments: [] },
+    assets: input.assets.map((a) => ({
+      id: a.id,
+      ref: a.ref,
+      kind: a.kind,
+      preparedFile: a.preparedFile,
+      width: a.width,
+      height: a.height,
+      seconds: a.seconds,
+      ready: a.preparedAt !== null && !a.problem,
+    })),
+    brand: input.brand,
+  };
+  return cameraCutView(source, plan.data) ? source : null;
+}
 
 export type CameraLine = {
   /** The frame of the video where it starts. */
@@ -23,8 +105,19 @@ export type CameraLine = {
   covers: { ref: string; words: string; shows: string; related: boolean }[];
 };
 
-/** A phrase of the recording, split into what stayed and what went out. */
-export type CameraPhrase = { at: string; runs: { text: string; kept: boolean }[] };
+/** A word of the recording as the transcript panel shows it. */
+export type CameraWord = {
+  id: number;
+  /** As the captions write it. */
+  text: string;
+  heard: string;
+  kept: boolean;
+  strong: boolean;
+  /** The frame of the video where it is said; null if it went out. */
+  frame: number | null;
+};
+
+export type CameraPhrase = { at: string; first: number; last: number; words: CameraWord[] };
 
 export type CameraCutView = {
   player: CameraVideoProps;
@@ -36,64 +129,58 @@ export type CameraCutView = {
   phrases: CameraPhrase[];
   removed: string[];
   doubts: string[];
+  /** What the code finds (a video too short, a take hardly seen); it does not stop saving. */
+  problems: string[];
 };
 
-export type BuildCameraCutInput = {
-  edit: Pick<Edit, "id" | "format">;
-  /** The `plan` and `transcript` documents, as saved. */
-  plan: unknown;
-  transcript: unknown;
-  assets: readonly EditAsset[];
-};
-
-/** Null if a document cannot be read or the cut is of another recording. */
-export function buildCameraCut(input: BuildCameraCutInput): CameraCutView | null {
-  const plan = cameraPlanDocSchema.safeParse(input.plan);
-  const transcript = editTranscriptDocSchema.safeParse(input.transcript);
-  if (!plan.success || !transcript.success) return null;
-  if (plan.data.assetId !== transcript.data.assetId) return null;
-  const { pieces, covers } = plan.data;
+/** What a cut looks like, or null if its recording is gone. */
+export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): CameraCutView | null {
+  const { transcript, edit } = source;
   const player = cameraVideoProps({
-    edit: input.edit,
-    plan: plan.data,
-    transcript: transcript.data,
-    assets: input.assets,
+    edit,
+    plan,
+    transcript,
+    assets: source.assets.map((a) => ({
+      ...a,
+      preparedAt: a.ready ? new Date(0) : null,
+      problem: null,
+    })),
+    brand: source.brand,
     copies: "editor",
-    base: `/media/edits/${input.edit.id}/`,
+    base: `/media/edits/${edit.id}/`,
   });
   if (!player) return null;
 
-  const spelled = new Map(plan.data.spelling.map((s) => [s.id, s.word]));
-  const words = transcript.data.phrases.flatMap((p) => p.words);
+  const words = transcript.phrases.flatMap((p) => p.words);
   const text = (first: number, last: number) =>
     words
       .filter((w) => w.id >= first && w.id <= last)
-      .map((w) => spelled.get(w.id) ?? w.word)
+      .map((w) => spelledWord(plan, transcript, w.id))
       .join(" ");
-  const placed = cutPieces(transcript.data, pieces);
-  const clips = input.assets.map((a) => ({
+  const placed = cutPieces(transcript, plan.pieces);
+  const clips = source.assets.map((a) => ({
     ref: a.ref,
     seconds: a.kind === "video" ? a.seconds : null,
   }));
   const shown = new Set(
-    cutCovers(plan.data, transcript.data, placed, clips)
+    cutCovers(plan, transcript, placed, clips)
       .filter((c) => c.frames > 0)
       .map((c) => c.index),
   );
-  const kept = (id: number) => pieces.some((p) => id >= p.first && id <= p.last);
+  const strong = strongWords(plan, transcript);
 
   return {
     player,
     seconds: cutSeconds(placed),
-    recordingSeconds: transcript.data.seconds,
-    idea: plan.data.idea,
-    request: plan.data.request,
+    recordingSeconds: transcript.seconds,
+    idea: plan.idea,
+    request: plan.request,
     lines: placed.map((piece) => ({
       frame: piece.from,
       at: clock(piece.from / EDIT_FPS),
       text: text(piece.first, piece.last),
-      why: pieces.find((p) => p.first === piece.first)?.why ?? "",
-      covers: covers
+      why: plan.pieces.find((p) => p.first === piece.first)?.why ?? "",
+      covers: plan.covers
         .filter((c, i) => shown.has(i) && c.first >= piece.first && c.first <= piece.last)
         .map((c) => ({
           ref: c.asset,
@@ -102,20 +189,23 @@ export function buildCameraCut(input: BuildCameraCutInput): CameraCutView | null
           related: c.link === "related",
         })),
     })),
-    phrases: transcript.data.phrases
+    phrases: transcript.phrases
       .filter((p) => p.words.length > 0)
-      .map((phrase) => {
-        const runs: CameraPhrase["runs"] = [];
-        for (const word of phrase.words) {
-          const last = runs.at(-1);
-          const stays = kept(word.id);
-          const said = spelled.get(word.id) ?? word.word;
-          if (last?.kept === stays) last.text += ` ${said}`;
-          else runs.push({ text: said, kept: stays });
-        }
-        return { at: clock(phrase.start), runs };
-      }),
-    removed: plan.data.removed,
-    doubts: plan.data.doubts,
+      .map((phrase) => ({
+        at: clock(phrase.start),
+        first: phrase.words[0]?.id ?? 0,
+        last: phrase.words.at(-1)?.id ?? 0,
+        words: phrase.words.map((w) => ({
+          id: w.id,
+          text: spelledWord(plan, transcript, w.id),
+          heard: w.word,
+          kept: keptWord(plan, w.id),
+          strong: strong.has(w.id),
+          frame: wordFrame(transcript, placed, w.id, "start"),
+        })),
+      })),
+    removed: plan.removed,
+    doubts: plan.doubts,
+    problems: checkCameraPlan(plan, transcript, source.catalog).map((p) => p.message),
   };
 }

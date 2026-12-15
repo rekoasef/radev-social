@@ -17,12 +17,19 @@ import {
   transitionEdit,
 } from "@radev/db";
 import {
+  type CameraPlanDoc,
+  cameraCatalogSchema,
+  cameraPlanDocSchema,
+  checkCameraPieces,
+  checkCameraPlan,
   checkEditPlan,
   checkEditVoice,
   editPlanDocSchema,
+  editTranscriptDocSchema,
   editVoiceTake,
   normalizeEditPlan,
   proxyPath,
+  strongWords,
 } from "@radev/video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -297,7 +304,7 @@ export async function saveEditPlanAction(input: {
   const parsed = savePlanInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Esa edición no existe.", conflict: false };
   const edit = await getEdit(db, parsed.data.editId);
-  // An on-camera cut has another document: changing it by hand comes with C3.
+  // An on-camera cut has another document (`saveCameraPlanAction`).
   if (edit?.kind !== "takes") {
     return { ok: false, message: "Esa edición no existe.", conflict: false };
   }
@@ -348,5 +355,92 @@ async function savePlan(
     ok: true,
     version: outcome.doc.version,
     problems: checkEditPlan(doc, editPlanContext(edit, assets)),
+  };
+}
+
+/**
+ * «Guardar» of an on-camera cut changed from its text (ADR 0037, C3). Validated with Zod (rule 4)
+ * and against the transcript: only words that were said, in their order, of the same recording. A
+ * video too short or a take hardly seen does not stop the save: the editor shows it.
+ */
+export async function saveCameraPlanAction(input: {
+  editId: string;
+  baseVersion: number;
+  plan: unknown;
+}): Promise<SavePlanResult> {
+  await requireOperator();
+  const parsed = savePlanInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Esa edición no existe.", conflict: false };
+  const plan = cameraPlanDocSchema.safeParse(parsed.data.plan);
+  if (!plan.success) {
+    const issue = plan.error.issues[0];
+    return {
+      ok: false,
+      message: `El corte no es válido${issue ? ` (${issue.path.join(" › ")}: ${issue.message})` : ""}.`,
+      conflict: false,
+    };
+  }
+  return saveCameraPlan(parsed.data.editId, parsed.data.baseVersion, plan.data);
+}
+
+/** «Volver a esta versión» of an on-camera cut: an older one saved again as the newest. */
+export async function restoreCameraPlanAction(input: {
+  editId: string;
+  baseVersion: number;
+  version: number;
+}): Promise<SavePlanResult> {
+  await requireOperator();
+  const parsed = savePlanInput
+    .omit({ plan: true })
+    .extend({ version: z.number().int().min(1) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Esa versión no existe.", conflict: false };
+  const old = await getEditDocumentVersion(db, parsed.data.editId, "plan", parsed.data.version);
+  const plan = cameraPlanDocSchema.safeParse(old?.data);
+  if (!plan.success) return { ok: false, message: "Esa versión no existe.", conflict: false };
+  return saveCameraPlan(parsed.data.editId, parsed.data.baseVersion, plan.data);
+}
+
+async function saveCameraPlan(
+  editId: string,
+  baseVersion: number,
+  plan: CameraPlanDoc,
+): Promise<SavePlanResult> {
+  const edit = await getEdit(db, editId);
+  if (edit?.kind !== "camera")
+    return { ok: false, message: "Esa edición no existe.", conflict: false };
+  const [transcriptDoc, catalogDoc] = await Promise.all([
+    getCurrentEditDocument(db, edit.id, "transcript"),
+    getCurrentEditDocument(db, edit.id, "catalog"),
+  ]);
+  const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
+  if (!transcript.success || transcript.data.assetId !== plan.assetId) {
+    return {
+      ok: false,
+      message: "Ese corte es de otra grabación: recargá la página.",
+      conflict: true,
+    };
+  }
+  const wrong = checkCameraPieces(plan, transcript.data);
+  if (wrong.length > 0) {
+    return { ok: false, message: `El corte no es válido: ${wrong[0]?.message}`, conflict: false };
+  }
+  const doc = {
+    ...plan,
+    strong: [...strongWords(plan, transcript.data)],
+    request: null,
+  } satisfies CameraPlanDoc;
+  const outcome = await saveEditPlanByHand(db, edit.id, baseVersion, doc);
+  if (!outcome.ok) return { ok: false, message: outcome.reason, conflict: outcome.conflict };
+  revalidatePath(`/edits/${edit.id}`);
+  const catalog = cameraCatalogSchema.safeParse(catalogDoc?.data);
+  return {
+    ok: true,
+    version: outcome.doc.version,
+    problems: checkCameraPlan(
+      doc,
+      transcript.data,
+      catalog.success ? catalog.data : { clips: [], moments: [] },
+    ).map((p) => p.message),
   };
 }

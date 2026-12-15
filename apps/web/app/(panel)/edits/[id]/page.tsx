@@ -58,7 +58,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit || edit.stage === "archived") notFound();
   const onCamera = edit.kind === "camera";
-  // On camera the cut is watched here and changed by asking the AI; there is no editor yet (C3).
+  // On camera the cut is changed from its text (C3) or by asking the AI.
   const editing = edit.stage === "editing" && !onCamera;
   const watching = edit.stage === "editing" && onCamera;
   const reviewing = edit.stage === "in_review" || edit.stage === "approved";
@@ -74,20 +74,20 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     renderDoc,
     bed,
     transcriptDoc,
-    cameraDoc,
+    catalogDoc,
   ] = await Promise.all([
     listEditAssets(db, edit.id),
     editBytes(db, edit.id),
     mediaFreeBytes(),
-    editing ? listEditDocumentVersions(db, edit.id, "plan") : [],
+    editing || watching ? listEditDocumentVersions(db, edit.id, "plan") : [],
     editing ? getCurrentEditDocument(db, edit.id, "check") : null,
     editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
-    editing && edit.brandId ? getBrandById(db, edit.brandId) : null,
-    editing && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
+    (editing || watching) && edit.brandId ? getBrandById(db, edit.brandId) : null,
+    (editing || watching) && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
     reviewing ? getCurrentEditDocument(db, edit.id, "render") : null,
     editing ? statMediaFile(`edits/${edit.id}/${EDIT_MUSIC_BED}`) : undefined,
     watching ? getCurrentEditDocument(db, edit.id, "transcript") : null,
-    watching ? getCurrentEditDocument(db, edit.id, "plan") : null,
+    watching ? getCurrentEditDocument(db, edit.id, "catalog") : null,
   ]);
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
@@ -107,7 +107,15 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
       })
     : null;
   const cameraCut = watching
-    ? buildCameraCut({ edit, plan: cameraDoc?.data, transcript: transcriptDoc?.data, assets })
+    ? buildCameraCut({
+        edit,
+        plan: planDoc,
+        transcript: transcriptDoc?.data,
+        catalog: catalogDoc?.data,
+        assets,
+        brand: brandVideoStyle(brand ? { ...brand, assets: brandFiles } : null),
+        versions,
+      })
     : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
@@ -305,10 +313,10 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           {cameraCut ? (
             <>
               <p className="text-sm text-ink-dim">
-                Por ahora se ve el corte con la voz de la grabación y las tomas encima. Los
-                subtítulos, los cambios a mano, la música y la exportación todavía no están.
+                Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música, las
+                transiciones y la exportación todavía no están.
               </p>
-              <CameraCut editId={edit.id} cut={cameraCut} />
+              <CameraCut editId={edit.id} source={cameraCut} />
             </>
           ) : (
             <>

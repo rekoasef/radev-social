@@ -4,6 +4,7 @@
 import { EDIT_MAX_SECONDS, EDIT_MIN_SECONDS } from "@radev/core";
 import { z } from "zod";
 import { EDIT_FPS } from "../edits/framing";
+import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, MIN_COVER_SECONDS, phraseOfWord } from "./cut";
 
@@ -118,6 +119,8 @@ export const cameraPlanAnswerSchema = z.object({
     .max(40),
   /** Accents, capitals and punctuation of the words that need them. */
   spelling: z.array(spellingSchema).max(400),
+  /** The word with most weight of a phrase, at most one per phrase: bigger in the captions (C3). */
+  strong: z.array(z.number().int().min(0)).max(40),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -139,6 +142,10 @@ export const cameraPlanDocSchema = z.object({
   pieces: z.array(pieceSchema).min(1),
   covers: z.array(coverSchema),
   spelling: z.array(spellingSchema),
+  /** Cuts made before C3 have none. */
+  strong: z.array(z.number().int().min(0)).optional(),
+  /** The captions as the operator left them; without them, the default (`cameraCaptionsOf`). */
+  captions: editPlanSchema.shape.captions,
   removed: z.array(z.string()),
   doubts: z.array(z.string()),
   /** The recording whose words the numbers are (`edit_assets.id`): another one voids the cut. */
@@ -148,6 +155,29 @@ export const cameraPlanDocSchema = z.object({
 });
 export type CameraPlanDoc = z.infer<typeof cameraPlanDocSchema>;
 export type CameraCut = Pick<CameraPlanDoc, "pieces" | "covers">;
+
+/** The words that stay. */
+export const keptWord = (plan: Pick<CameraPlanDoc, "pieces">, id: number) =>
+  plan.pieces.some((p) => id >= p.first && id <= p.last);
+
+/**
+ * The strong words that count: of words that stayed, the first one of each phrase, in order. What
+ * the AI or an old version marked beyond that is ignored, not refused.
+ */
+export function strongWords(
+  plan: Pick<CameraPlanDoc, "pieces" | "strong">,
+  transcript: Transcript,
+): Set<number> {
+  const strong = new Set<number>();
+  const phrases = new Set<Transcript["phrases"][number]>();
+  for (const id of [...new Set(plan.strong ?? [])].sort((a, b) => a - b)) {
+    const phrase = phraseOfWord(transcript, id);
+    if (!phrase || phrases.has(phrase) || !keptWord(plan, id)) continue;
+    phrases.add(phrase);
+    strong.add(id);
+  }
+  return strong;
+}
 
 /** The letters of a word, without accents or signs: what a correction cannot change. */
 const letters = (word: string) =>
@@ -185,7 +215,7 @@ export function cameraPlanDoc(
 ): CameraPlanDoc {
   const heard = new Map(transcript.phrases.flatMap((p) => p.words).map((w) => [w.id, w.word]));
   const same = (id: number, word: string) => letters(heard.get(id) ?? "") === letters(word);
-  const kept = (id: number) => answer.pieces.some((p) => id >= p.first && id <= p.last);
+  const kept = (id: number) => keptWord(answer, id);
   const spelling: CameraPlanAnswer["spelling"] = [];
   const doubts = [...answer.doubts];
   for (const item of answer.spelling) {
@@ -199,9 +229,10 @@ export function cameraPlanDoc(
       doubts.push(`Se oyó «${word}» y podría ser «${meant}».`);
     } else if (!spelling.some((s) => s.id === id)) spelling.push({ id, word: item.word });
   }
+  const pieces = joinPieces(transcript, answer.pieces);
   return {
     idea: answer.idea,
-    pieces: joinPieces(transcript, answer.pieces),
+    pieces,
     covers: answer.covers.map((cover) => {
       const moment = catalog.moments.find((m) => m.id === cover.moment);
       const latest = moment ? Math.max(moment.from, moment.to - MIN_MOMENT_SECONDS) : 0;
@@ -214,6 +245,7 @@ export function cameraPlanDoc(
       };
     }),
     spelling,
+    strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
     removed: answer.removed,
     doubts,
     ...meta,
@@ -227,18 +259,15 @@ const coverName = (cover: { first: number; last: number }, index: number) =>
 export type CameraPlanProblem = { message: string; cover: number | null };
 
 /**
- * What the code can see of a cut (empty = good), in Spanish and with numbers the AI understands:
- * every piece exists inside one phrase, in the order it was said and without repeating a word; it
- * lasts between 10 and 90 s; every take is over words that stayed and is seen long enough.
+ * Whether the talk itself can be cut (empty = good): every piece exists inside one phrase, in the
+ * order it was said and without repeating a word. A cut saved by hand has to pass it.
  */
-export function checkCameraPlan(
-  plan: CameraCut,
+export function checkCameraPieces(
+  plan: Pick<CameraCut, "pieces">,
   transcript: Transcript,
-  catalog: CameraCatalog,
 ): CameraPlanProblem[] {
   const problems: CameraPlanProblem[] = [];
   const cut = (message: string) => problems.push({ message, cover: null });
-
   let before = -1;
   for (const [i, piece] of plan.pieces.entries()) {
     const name = `Pedazo ${i + 1} (palabras ${piece.first} a ${piece.last})`;
@@ -251,6 +280,21 @@ export function checkCameraPlan(
     }
     before = Math.max(before, piece.last);
   }
+  return problems;
+}
+
+/**
+ * What the code can see of a cut (empty = good), in Spanish and with numbers the AI understands:
+ * the pieces (`checkCameraPieces`); it lasts between 10 and 90 s; every take is over words that
+ * stayed and is seen long enough.
+ */
+export function checkCameraPlan(
+  plan: CameraCut,
+  transcript: Transcript,
+  catalog: CameraCatalog,
+): CameraPlanProblem[] {
+  const problems = checkCameraPieces(plan, transcript);
+  const cut = (message: string) => problems.push({ message, cover: null });
   // Without good pieces there is no timeline to measure the rest on.
   if (problems.length > 0) return problems;
 
@@ -262,7 +306,7 @@ export function checkCameraPlan(
     );
   }
 
-  const stays = (id: number) => plan.pieces.some((p) => id >= p.first && id <= p.last);
+  const stays = (id: number) => keptWord(plan, id);
   let covered = -1;
   for (const [i, cover] of plan.covers.entries()) {
     let why: string | null = null;

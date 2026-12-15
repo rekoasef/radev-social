@@ -2,8 +2,11 @@ import type { EditFormat } from "@radev/core";
 import { EDIT_FPS, type EditFraming, editFraming } from "../edits/framing";
 import { proxyPath } from "../edits/prepare";
 import type { EditPropsAsset } from "../edits/props";
+import type { EditCaptions } from "../edits/voice";
+import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces } from "./cut";
+import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import type { CameraPlanDoc } from "./plan";
 
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
@@ -24,6 +27,11 @@ export type CameraVideoProps = {
     /** Where it is cropped, from 0 to 1 across. */
     x: number;
   }[];
+  /** The words as the captions show them, in seconds of the video (C3). */
+  captions: { settings: EditCaptions; words: CameraCaptionWord[] };
+  /** The brand's accent (`#rrggbb`) and heading type; null: yellow and Hanken Grotesk. */
+  accent: string | null;
+  font: EditFont;
   /** Empty in the render (`staticFile`); in the panel, the URL of the edit's folder with `/`. */
   base: string;
 };
@@ -32,8 +40,9 @@ const FOCUS_X = { left: 0.15, center: 0.5, right: 0.85, sides: 0.5 } as const;
 
 export type CameraVideoPropsInput = {
   edit: { id: string; format: EditFormat };
-  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "assetId">;
+  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "assetId" | "spelling" | "strong" | "captions">;
   transcript: Transcript;
+  brand: { accent: string | null; font: EditFont };
   assets: readonly (EditPropsAsset & { id: string })[];
   copies: "editor" | "render";
   base: string;
@@ -82,6 +91,13 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     },
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
     covers,
+    captions: {
+      settings: cameraCaptionsOf(plan, edit.format),
+      words: cameraCaptionWords(plan, transcript, pieces),
+    },
+    accent: input.brand.accent,
+    font: input.brand.font,
     base: input.base,
   };
 }
+export type { EditFont } from "../render/edit-text";

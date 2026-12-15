@@ -244,31 +244,36 @@ const GROUP_WORDS = 3;
 /** Cuánto sigue a la vista un grupo después de su última palabra, si no viene otro. */
 const GROUP_LINGER = 0.5;
 
-export type EditCaptionGroup = { words: EditVoiceSpoken[]; start: number; end: number };
+export type EditCaptionGroup<W extends EditVoiceSpoken = EditVoiceSpoken> = {
+  words: W[];
+  start: number;
+  end: number;
+};
 
 /**
  * Las palabras en grupos cortos: hasta 3, cortando en la puntuación y donde cambia la parte de la
- * voz. Cada grupo se ve desde su primera palabra hasta que empieza el siguiente (o medio segundo
- * después de su última palabra).
+ * voz (o el pedazo, en un video a cámara). La palabra fuerte (`strong`) va sola. Cada grupo se ve
+ * desde su primera palabra hasta que empieza el siguiente (o medio segundo después de su última
+ * palabra).
  */
-export function captionGroups(words: readonly EditVoiceSpoken[]): EditCaptionGroup[] {
-  const groups: EditVoiceSpoken[][] = [];
-  let current: EditVoiceSpoken[] = [];
+export function captionGroups<W extends EditVoiceSpoken & { strong?: boolean }>(
+  words: readonly W[],
+): EditCaptionGroup<W>[] {
+  const groups: W[][] = [];
+  let current: W[] = [];
+  const close = () => {
+    if (current.length > 0) groups.push(current);
+    current = [];
+  };
   for (const word of words) {
-    if (current.length > 0 && current[0]?.part !== word.part) {
-      groups.push(current);
-      current = [];
-    }
+    if (current[0]?.part !== word.part || word.strong) close();
     current.push(word);
-    if (current.length >= GROUP_WORDS || /[.,:;?!…]$/.test(word.word)) {
-      groups.push(current);
-      current = [];
-    }
+    if (word.strong || current.length >= GROUP_WORDS || /[.,:;?!…]$/.test(word.word)) close();
   }
-  if (current.length > 0) groups.push(current);
+  close();
   return groups.map((group, i) => {
-    const first = group[0] as EditVoiceSpoken;
-    const last = group.at(-1) as EditVoiceSpoken;
+    const first = group[0] as W;
+    const last = group.at(-1) as W;
     const next = groups[i + 1]?.[0];
     const linger = last.end + GROUP_LINGER;
     return { words: group, start: first.start, end: Math.min(linger, next?.start ?? linger) };
@@ -276,10 +281,10 @@ export function captionGroups(words: readonly EditVoiceSpoken[]): EditCaptionGro
 }
 
 /** El grupo que se ve en `seconds` del video, o null. */
-export function captionAt(
-  groups: readonly EditCaptionGroup[],
+export function captionAt<W extends EditVoiceSpoken>(
+  groups: readonly EditCaptionGroup<W>[],
   seconds: number,
-): EditCaptionGroup | null {
+): EditCaptionGroup<W> | null {
   for (const group of groups) {
     if (seconds >= group.start && seconds < group.end) return group;
   }

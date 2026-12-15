@@ -1,11 +1,9 @@
-import "./edit-fonts";
 import type { EditFormat, EditVoiceSource } from "@radev/core";
-import { type CSSProperties, createContext, useContext, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useMemo } from "react";
 import {
   AbsoluteFill,
   Audio,
   Freeze,
-  getRemotionEnvironment,
   Img,
   interpolate,
   OffthreadVideo,
@@ -13,7 +11,6 @@ import {
   spring,
   staticFile,
   useCurrentFrame,
-  useDelayRender,
   useVideoConfig,
 } from "remotion";
 import { CENTER, editSceneFrames, motionZoom, sceneTextsFor } from "../edits/editor";
@@ -30,15 +27,24 @@ import {
 } from "../edits/look";
 import type { EditPlan, EditPlanScene, EditText } from "../edits/plan";
 import {
-  CAPTION_FONT_SIZE,
-  captionAt,
   captionGroups,
   captionsOf,
-  type EditCaptions,
   type EditVoiceTake,
   editVoiceTrack,
   voiceWindows,
 } from "../edits/voice";
+import {
+  Captions,
+  type EditFont,
+  FontGate,
+  LookContext,
+  lookOf,
+  readableOn,
+  SHADOW,
+  useLook,
+  useUnit,
+  WARM,
+} from "./edit-text";
 
 // Un video armado con el material del operador (ADR 0037). La misma composición la dibuja el
 // reproductor del panel (en el navegador, con las copias livianas) y la renderiza el worker (con las
@@ -66,7 +72,7 @@ export type EditVideoProps = {
   /** El color de acento de la marca (`#rrggbb`) para carteles y el botón final; null: amarillo. */
   accent: string | null;
   /** La tipografía de títulos de la marca (familia CSS y peso); null: Hanken Grotesk. */
-  font: { family: string; weight: number } | null;
+  font: EditFont;
   /** De dónde sale la voz (para saber si van subtítulos cuando el operador no eligió). */
   voiceSource: EditVoiceSource;
   /**
@@ -78,41 +84,6 @@ export type EditVideoProps = {
   base: string;
 };
 
-const FONT = "'Hanken Grotesk Variable', sans-serif";
-
-/** La tipografía de los textos: la de la marca (nunca más fina que 700, sobre video) o Hanken. */
-type Look = { family: string; weight: number };
-const LookContext = createContext<Look>({ family: FONT, weight: 900 });
-const useLook = () => useContext(LookContext);
-
-function lookOf(font: EditVideoProps["font"]): Look {
-  if (!font) return { family: FONT, weight: 900 };
-  return { family: `'${font.family}', ${FONT}`, weight: Math.max(700, font.weight) };
-}
-
-/**
- * En el render, espera a que la tipografía de la marca esté cargada antes de sacar cada cuadro. En
- * el reproductor no espera (carga sola; a lo sumo se ve un instante la de reemplazo).
- */
-type FontLoader = { load(font: string): Promise<unknown> };
-
-function useFontReady(look: Look) {
-  const { delayRender, continueRender } = useDelayRender();
-  const [handle] = useState(() =>
-    getRemotionEnvironment().isRendering ? delayRender("Brand font") : null,
-  );
-  useEffect(() => {
-    if (handle === null) return;
-    const done = () => continueRender(handle);
-    // The package has no DOM types: the composition only ever runs in a browser (Chrome or the panel).
-    const fonts = (globalThis as { document?: { fonts?: FontLoader } }).document?.fonts;
-    if (fonts) fonts.load(`${look.weight} 40px ${look.family}`).then(done, done);
-    else done();
-  }, [handle, look.family, look.weight, continueRender]);
-}
-
-const WARM = "#ffc857";
-const SHADOW = "0 4px 32px rgba(0,0,0,0.8), 0 2px 8px rgba(0,0,0,0.75)";
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 /** Los cuadros del video entero. */
@@ -122,58 +93,6 @@ export const editVideoFrames = (plan: Pick<EditPlan, "scenes">) =>
 /** La música entra en 0,4 s y se va en el último segundo y medio. */
 const musicFade = (frame: number, total: number) =>
   Math.max(0, Math.min(1, frame / (0.4 * EDIT_FPS), (total - frame) / (1.5 * EDIT_FPS)));
-
-/**
- * Subtítulos palabra por palabra, como en la prueba de la casa: grupos de hasta 3 palabras, blancos
- * con sombra, y la que se está diciendo en el color de la marca.
- */
-function Captions({
-  groups,
-  settings,
-  accent,
-}: {
-  groups: ReturnType<typeof captionGroups>;
-  settings: EditCaptions;
-  accent: string;
-}) {
-  const look = useLook();
-  const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-  const unit = useUnit();
-  const t = frame / fps;
-  const group = captionAt(groups, t);
-  if (!group) return null;
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: width * 0.06,
-        right: width * 0.06,
-        top: settings.y * height,
-        transform: "translateY(-50%)",
-        display: "flex",
-        justifyContent: "center",
-        flexWrap: "wrap",
-        gap: `0 ${20 * unit}px`,
-        fontFamily: look.family,
-        fontWeight: look.weight,
-        fontSize: CAPTION_FONT_SIZE[settings.size] * unit,
-        lineHeight: 1.15,
-        textAlign: "center",
-        textShadow: SHADOW,
-      }}
-    >
-      {group.words.map((w) => (
-        <span
-          key={`${w.start}-${w.word}`}
-          style={{ color: t >= w.start && t < w.end + 0.08 ? accent : "white" }}
-        >
-          {w.word}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 /** A file of the edit (relative to `base`, or `staticFile` in the render), or an absolute URL. */
 const resolve = (base: string, path: string) =>
@@ -189,23 +108,6 @@ const rise = (p: number, unit: number): CSSProperties => ({
   opacity: Math.min(1, p),
   transform: `translateY(${(1 - p) * 50 * unit}px)`,
 });
-
-/** La escala de los textos: 1 en un lado corto de 1080 px (los dos formatos). */
-function useUnit() {
-  const { width, height } = useVideoConfig();
-  return Math.min(width, height) / 1080;
-}
-
-/** Negro o blanco, lo que se lea mejor sobre un color `#rrggbb`. */
-export function readableOn(hex: string): string {
-  const n = Number.parseInt(hex.slice(1, 7), 16);
-  if (!/^#[0-9a-f]{6}$/i.test(hex) || Number.isNaN(n)) return "#1c1a16";
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
-    const v = c / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1c1a16" : "#ffffff";
-}
 
 /** Un texto en pantalla: entra subiendo en `from` y se va con un fundido en `until`. */
 function ScreenText({ text, accent, end }: { text: EditText; accent: string; end: number }) {
@@ -540,10 +442,7 @@ function SceneView({
   );
 }
 
-function FontGate({ look }: { look: Look }) {
-  useFontReady(look);
-  return null;
-}
+export { readableOn };
 
 export function EditVideo(props: EditVideoProps) {
   let at = 0;

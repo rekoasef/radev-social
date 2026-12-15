@@ -57,6 +57,10 @@ ${covers}
 ## Cómo se escribe (\`spelling\`)
 - Solo las palabras que quedan y están mal escritas: tildes y voseo («comprás», «tirás», «ponés»), mayúscula al empezar cada oración y la puntuación pegada a la palabra. Nunca otra palabra: si una suena mal oída, va en \`doubts\`.
 
+## La palabra fuerte (\`strong\`)
+- El número de la palabra con más peso de cada tramo que queda: la que alguien recordaría (sustantivo o verbo, nunca un artículo, una preposición ni un «bueno»). Se ve más grande en los subtítulos.
+- Como mucho una por tramo, y no en todos: solo donde haya una que se destaque. Poco y justo: si todo se destaca, nada se destaca.
+
 ## Lo demás
 - \`removed\`: qué sacaste y por qué, en una línea cada uno.
 - \`doubts\`: solo lo que el cliente tiene que corregir o decidir, como mucho cinco: palabras que suenan mal oídas porque no tienen sentido en la frase (decí cuál sería) y lo que falte, como si anuncia tres cosas y cuenta dos. No pongas lo que se entiende solo. Si no hay nada, vacío.
@@ -84,11 +88,12 @@ export const cameraCatalogJson = (catalog: CameraCatalog) =>
 /** `plan-actual.json`: the saved cut in the shape the AI answers with. */
 export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): string {
   const { idea, pieces, spelling, removed, doubts } = plan;
+  const strong = plan.strong ?? [];
   const covers = plan.covers
     .filter((c) => catalog.moments.some((m) => m.id === c.moment))
     .map(({ asset: _asset, focus: _focus, shows: _shows, ...cover }) => cover);
   return JSON.stringify(
-    { idea, pieces, covers, spelling, removed, doubts } satisfies CameraPlanAnswer,
+    { idea, pieces, covers, spelling, strong, removed, doubts } satisfies CameraPlanAnswer,
     null,
     1,
   );

@@ -84,6 +84,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   ],
   covers: [{ first: 3, last: 6, moment: "v2.1", from: 0, link: "same", why: "La tela." }],
   spelling: [],
+  strong: [],
   removed: [],
   doubts: [],
   ...over,

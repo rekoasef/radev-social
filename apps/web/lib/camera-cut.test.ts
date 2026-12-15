@@ -1,6 +1,7 @@
 import type { EditAsset } from "@radev/db";
+import { type CameraPlanDoc, setWordsKept, toggleStrong } from "@radev/video";
 import { describe, expect, it } from "vitest";
-import { buildCameraCut } from "./camera-cut";
+import { buildCameraCut, cameraCutView } from "./camera-cut";
 
 const at = new Date("2026-12-14T12:00:00Z");
 const asset = (id: string, ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
@@ -70,27 +71,47 @@ const plan = {
 const build = (over: { plan?: unknown; assets?: EditAsset[] } = {}) =>
   buildCameraCut({
     edit: { id: "e1", format: "9x16" },
-    plan: "plan" in over ? over.plan : plan,
+    plan:
+      "plan" in over
+        ? over.plan === null
+          ? null
+          : { data: over.plan as Record<string, unknown>, version: 3 }
+        : { data: plan, version: 3 },
     transcript,
+    catalog: {
+      clips: [{ assetId: "a2", ref: "v2", seconds: 20 }],
+      moments: [
+        {
+          id: "v2.1",
+          clip: "v2",
+          from: 0,
+          to: 5,
+          shows: "Una mesa con tela",
+          goesWith: ["tela"],
+          steady: true,
+          focus: "center",
+        },
+      ],
+    },
     assets: over.assets ?? [asset("rec", "v1", { recording: true }), asset("a2", "v2")],
+    brand: { accent: "#e8432a", font: null },
+    versions: [
+      { version: 2, origin: "office", createdAt: at },
+      { version: 3, origin: "operator", createdAt: at },
+    ],
   });
+const view = (change: (p: CameraPlanDoc) => CameraPlanDoc = (p) => p) => {
+  const source = build();
+  return source ? cameraCutView(source, change(source.plan)) : null;
+};
 
 describe("buildCameraCut", () => {
-  it("lists what stayed, well written, with the take over it", () => {
-    const cut = build();
-    expect(cut?.lines.map((l) => l.text)).toEqual(["Se corta tela", "y comprás."]);
-    expect(cut?.lines[0]?.covers).toEqual([
-      { ref: "v2", words: "corta tela", shows: "Una mesa con tela", related: true },
-    ]);
-    expect(cut?.lines[1]?.frame).toBe(cut?.player.pieces[0]?.frames);
-    expect(cut?.player.base).toBe("/media/edits/e1/");
-  });
-
-  it("marks what went out of the recording", () => {
-    expect(build()?.phrases[0]?.runs).toEqual([
-      { text: "bueno", kept: false },
-      { text: "Se corta tela", kept: true },
-    ]);
+  it("reads what the editor needs, with no dates in the files", () => {
+    const source = build();
+    expect(source?.planVersion).toBe(3);
+    expect(source?.versions.map((v) => v.byHand)).toEqual([false, true]);
+    expect(source?.assets[0]).toMatchObject({ id: "rec", ref: "v1", ready: true });
+    expect(source?.assets[0]).not.toHaveProperty("preparedAt");
   });
 
   it("has nothing to show of another recording, without its file or with another document", () => {
@@ -98,5 +119,44 @@ describe("buildCameraCut", () => {
     expect(build({ assets: [asset("a2", "v2")] })).toBeNull();
     expect(build({ plan: null })).toBeNull();
     expect(build({ plan: { scenes: [] } })).toBeNull();
+  });
+});
+
+describe("cameraCutView", () => {
+  it("lists what stayed, well written, with the take over it", () => {
+    const cut = view();
+    expect(cut?.lines.map((l) => l.text)).toEqual(["Se corta tela", "y comprás."]);
+    expect(cut?.lines[0]?.covers).toEqual([
+      { ref: "v2", words: "corta tela", shows: "Una mesa con tela", related: true },
+    ]);
+    expect(cut?.lines[1]?.frame).toBe(cut?.player.pieces[0]?.frames);
+    expect(cut?.player.base).toBe("/media/edits/e1/");
+    expect(cut?.player.accent).toBe("#e8432a");
+  });
+
+  it("shows every word of the recording: what went out, how it is written and when it is said", () => {
+    const words = view()?.phrases[0]?.words;
+    expect(words?.map((w) => [w.text, w.kept])).toEqual([
+      ["bueno", false],
+      ["Se", true],
+      ["corta", true],
+      ["tela", true],
+    ]);
+    expect(words?.[0]?.frame).toBeNull();
+    expect(words?.[1]).toMatchObject({ heard: "se", frame: 0 });
+  });
+
+  it("works out again a cut changed by hand: captions, strong word and what the code finds", () => {
+    const cut = view((p) => {
+      const out = setWordsKept(p, transcript, { first: 1, last: 3 }, false);
+      return out.ok ? toggleStrong(out.plan, transcript, 5) : p;
+    });
+    expect(cut?.lines.map((l) => l.text)).toEqual(["y comprás."]);
+    expect(cut?.player.covers).toEqual([]);
+    expect(cut?.player.captions.words.map((w) => [w.word, w.strong])).toEqual([
+      ["y", false],
+      ["comprás.", true],
+    ]);
+    expect(cut?.problems.some((p) => p.includes("tiene que durar"))).toBe(true);
   });
 });
