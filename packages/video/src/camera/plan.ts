@@ -144,6 +144,8 @@ export const cameraPlanDocSchema = z.object({
   spelling: z.array(spellingSchema),
   /** Cuts made before C3 have none. */
   strong: z.array(z.number().int().min(0)).optional(),
+  /** Where the face is in the recording (0 to 1), marked by the operator; without it, `DEFAULT_FACE`. */
+  face: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   /** The captions as the operator left them; without them, the default (`cameraCaptionsOf`). */
   captions: editPlanSchema.shape.captions,
   removed: z.array(z.string()),

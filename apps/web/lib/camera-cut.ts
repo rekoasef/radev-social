@@ -38,6 +38,8 @@ export type CameraCutAsset = {
   height: number | null;
   seconds: number | null;
   ready: boolean;
+  /** The frames kept when preparing, as URLs (the takes' thumbnails). */
+  frames: { at: number; url: string }[];
 };
 
 export type CameraCutSource = {
@@ -90,6 +92,7 @@ export function buildCameraCut(input: BuildCameraCutInput): CameraCutSource | nu
       height: a.height,
       seconds: a.seconds,
       ready: a.preparedAt !== null && !a.problem,
+      frames: (a.frames ?? []).map((f) => ({ at: f.at, url: `/media/${f.file}` })),
     })),
     brand: input.brand,
   };
@@ -119,6 +122,19 @@ export type CameraWord = {
 
 export type CameraPhrase = { at: string; first: number; last: number; words: CameraWord[] };
 
+/** A filler take over some words, as the transcript shows it. */
+export type CameraCoverView = {
+  index: number;
+  first: number;
+  last: number;
+  ref: string;
+  shows: string;
+  related: boolean;
+};
+
+/** A moment of the catalog that can be put over some words, with a frame of it. */
+export type CameraMoment = { id: string; ref: string; shows: string; thumb: string | null };
+
 export type CameraCutView = {
   player: CameraVideoProps;
   seconds: number;
@@ -131,6 +147,10 @@ export type CameraCutView = {
   doubts: string[];
   /** What the code finds (a video too short, a take hardly seen); it does not stop saving. */
   problems: string[];
+  covers: CameraCoverView[];
+  moments: CameraMoment[];
+  /** The recording's size, to turn a point marked on the player into the face (C4a). */
+  recording: { width: number; height: number };
 };
 
 /** What a cut looks like, or null if its recording is gone. */
@@ -168,6 +188,7 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
       .map((c) => c.index),
   );
   const strong = strongWords(plan, transcript);
+  const recording = source.assets.find((a) => a.id === plan.assetId);
 
   return {
     player,
@@ -207,5 +228,38 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
     removed: plan.removed,
     doubts: plan.doubts,
     problems: checkCameraPlan(plan, transcript, source.catalog).map((p) => p.message),
+    covers: plan.covers.map((c, index) => ({
+      index,
+      first: c.first,
+      last: c.last,
+      ref: c.asset,
+      shows: c.shows,
+      related: c.link === "related",
+    })),
+    moments: source.catalog.moments.map((m) => ({
+      id: m.id,
+      ref: m.clip,
+      shows: m.shows,
+      thumb: nearestFrame(
+        source.assets.find((a) => a.ref === m.clip)?.frames ?? [],
+        (m.from + m.to) / 2,
+      ),
+    })),
+    recording: {
+      width: recording?.width ?? 0,
+      height: recording?.height ?? 0,
+    },
   };
+}
+
+/** The kept frame closest to a second, or null. */
+function nearestFrame(
+  frames: readonly { at: number; url: string }[],
+  second: number,
+): string | null {
+  let best: { at: number; url: string } | null = null;
+  for (const frame of frames) {
+    if (!best || Math.abs(frame.at - second) < Math.abs(best.at - second)) best = frame;
+  }
+  return best?.url ?? null;
 }

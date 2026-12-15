@@ -1,17 +1,21 @@
 "use client";
 
 import {
+  type CameraFace,
   type CameraPlanDoc,
   cameraCaptionsOf,
+  faceInVideo,
   phraseRange,
+  removeCovers,
   SPELLING_MAX,
+  setCover,
   setWordsKept,
   spellWord,
   toggleStrong,
 } from "@radev/video";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/render/camera";
 import type { PlayerRef } from "@remotion/player";
-import { Redo2, Save, TriangleAlert, Undo2 } from "lucide-react";
+import { Crosshair, Redo2, Save, TriangleAlert, Undo2 } from "lucide-react";
 import { type RefObject, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { restoreCameraPlanAction, saveCameraPlanAction } from "@/app/(panel)/edits/actions";
 import {
@@ -54,6 +58,7 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
   const playerRef = useRef<PlayerRef>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [message, setMessage] = useState<EditorMessage>(null);
+  const [marking, setMarking] = useState(false);
   const [saving, startSaving] = useTransition();
 
   const change = (next: (p: CameraPlanDoc) => CameraPlanDoc, merge?: string) => {
@@ -167,7 +172,22 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
-        <CameraPlayer view={view} playerRef={playerRef} />
+        <CameraPlayer
+          view={view}
+          playerRef={playerRef}
+          marking={
+            marking
+              ? (point) =>
+                  change(
+                    (p) => ({
+                      ...p,
+                      face: faceInVideo(point, view.recording, cameraVideoSize(source.edit.format)),
+                    }),
+                    "face",
+                  )
+              : null
+          }
+        />
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -235,6 +255,36 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
             />
           )}
         </PanelSection>
+        <PanelSection title="Encuadre">
+          {view.player.person.face ? (
+            <>
+              <p className="text-sm text-ink-dim">
+                En cada corte la cámara se acerca o se aleja, y se acerca un poco más en la palabra
+                fuerte, apuntando a la cara.
+                {plan.face ? "" : " Todavía no marcaste dónde está: se toma arriba y al centro."}
+              </p>
+              <button
+                type="button"
+                className={marking ? "studio-primary h-8" : "studio-secondary h-8"}
+                aria-pressed={marking}
+                onClick={() => setMarking((m) => !m)}
+              >
+                <Crosshair size={15} aria-hidden />
+                {marking ? "Listo" : "Marcar dónde está la cara"}
+              </button>
+              {marking && (
+                <p className="text-xs text-ink-dim">
+                  Tocá la cara en el video. Mientras marcás, se ve la grabación sin acercar, sin
+                  tomas ni subtítulos.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-ink-dim">
+              La grabación no llena el cuadro, así que la cámara no se mueve.
+            </p>
+          )}
+        </PanelSection>
         <CameraVersions
           versions={source.versions}
           current={saved.version}
@@ -257,6 +307,16 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
             change((p) => spellWord(p, source.transcript, id, text), `spell-${id}`)
           }
           wholePhrase={(id) => phraseRange(source.transcript, id)}
+          onCover={(r, momentId) => {
+            const result = setCover(plan, source.catalog, r, momentId);
+            if (!result.ok) {
+              setMessage({ tone: "error", text: result.message });
+              return;
+            }
+            setMessage(null);
+            history.apply(() => result.plan);
+          }}
+          onUncover={(r) => change((p) => removeCovers(p, r))}
         />
         <Removed removed={view.removed} />
         <AskAi
@@ -272,18 +332,58 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
 function CameraPlayer({
   view,
   playerRef,
+  marking = null,
 }: {
   view: CameraCutView;
   playerRef: RefObject<PlayerRef | null>;
+  /** While the face is being marked: the recording as it is, and a point of the frame to mark. */
+  marking?: ((point: CameraFace) => void) | null;
 }) {
+  const face = view.player.person.face;
+  const props = useMemo(
+    () =>
+      marking
+        ? {
+            ...view.player,
+            shots: [],
+            covers: [],
+            captions: {
+              ...view.player.captions,
+              settings: { ...view.player.captions.settings, show: false },
+            },
+          }
+        : view.player,
+    [view.player, marking],
+  );
   return (
     <div className="flex flex-col gap-2">
       <StudioPlayer
         component={CameraVideo}
-        props={view.player}
+        props={props}
         frames={cameraVideoFrames(view.player)}
         size={cameraVideoSize(view.player.format)}
         playerRef={playerRef}
+        overlay={
+          marking && face ? (
+            <button
+              type="button"
+              aria-label="Marcar la cara en este punto"
+              className="pointer-events-auto absolute inset-0 cursor-crosshair"
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                marking({
+                  x: (e.clientX - box.left) / box.width,
+                  y: (e.clientY - box.top) / box.height,
+                });
+              }}
+            >
+              <span
+                className="absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-tally-amber shadow-[0_0_0_2px_rgba(0,0,0,0.5)]"
+                style={{ left: `${face.x * 100}%`, top: `${face.y * 100}%` }}
+              />
+            </button>
+          ) : null
+        }
       />
       <p className="text-sm text-ink-dim">
         Quedan {seconds(view.seconds)} s de los {seconds(view.recordingSeconds)} que grabaste.
@@ -403,6 +503,8 @@ function TranscriptEditor({
   onStrong,
   onSpell,
   wholePhrase,
+  onCover,
+  onUncover,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -413,14 +515,22 @@ function TranscriptEditor({
   onStrong: (id: number) => void;
   onSpell: (id: number, text: string) => void;
   wholePhrase: (id: number) => { first: number; last: number } | null;
+  onCover: (range: { first: number; last: number }, momentId: string) => void;
+  onUncover: (range: { first: number; last: number }) => void;
 }) {
   const { frame, playing } = usePlayerFrame(playerRef);
+  const [picking, setPicking] = useState(false);
   const spoken = playing ? spokenWord(view.phrases, frame) : null;
   const words = useMemo(() => view.phrases.flatMap((p) => p.words), [view.phrases]);
   const selected = range ? words.filter((w) => w.id >= range.first && w.id <= range.last) : [];
   const single = selected.length === 1 ? selected[0] : undefined;
   const spellId = useId();
   const anchor = useRef<number | null>(null);
+  const coverOf = (id: number) => view.covers.find((c) => id >= c.first && id <= c.last);
+  const touched = range
+    ? view.covers.filter((c) => c.first <= range.last && c.last >= range.first)
+    : [];
+  const allKept = selected.length > 0 && selected.every((w) => w.kept);
 
   const pick = (word: CameraWord, extend: boolean) => {
     if (extend && anchor.current !== null) {
@@ -428,6 +538,7 @@ function TranscriptEditor({
       return;
     }
     anchor.current = word.id;
+    setPicking(false);
     onSelect({ anchor: word.id, focus: word.id });
     if (word.frame !== null) {
       playerRef.current?.pause();
@@ -506,18 +617,80 @@ function TranscriptEditor({
                 )}
               </>
             )}
+            {allKept && view.moments.length > 0 && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                aria-expanded={picking}
+                onClick={() => setPicking((p) => !p)}
+              >
+                {touched.length > 0 ? "Cambiar la toma" : "Poner una toma"}
+              </button>
+            )}
+            {touched.length > 0 && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                onClick={() => onUncover(range)}
+              >
+                {touched.length === 1 ? "Sacar la toma" : `Sacar las ${touched.length} tomas`}
+              </button>
+            )}
             <button
               type="button"
               className="ml-auto text-xs text-ink-dim hover:text-ink"
-              onClick={() => onSelect(null)}
+              onClick={() => {
+                setPicking(false);
+                onSelect(null);
+              }}
             >
               Soltar
             </button>
+            {touched.map((c) => (
+              <span key={c.index} className="basis-full text-xs text-ink-dim">
+                <span className="timecode text-tally-green">{c.ref}</span> encima: {c.shows}
+                {c.related && " (algo relacionado, no lo mismo)"}
+              </span>
+            ))}
           </>
         ) : (
           <span className="text-ink-faint">Nada elegido.</span>
         )}
       </div>
+
+      {picking && range && allKept && (
+        <section aria-label="Tomas de apoyo" className="flex flex-col gap-2">
+          <p className="text-xs text-ink-dim">
+            Elegí qué se ve sobre esas palabras (la voz sigue). Arranca donde empieza ese momento.
+          </p>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
+            {view.moments.map((moment) => (
+              <li key={moment.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCover(range, moment.id);
+                    setPicking(false);
+                  }}
+                  className="flex w-full flex-col gap-1 rounded-sm border border-bezel p-1.5 text-left text-xs hover:bg-panel-raised"
+                >
+                  {moment.thumb ? (
+                    // biome-ignore lint/performance/noImgElement: a kept frame of the edit, served by the panel
+                    <img
+                      src={moment.thumb}
+                      alt=""
+                      loading="lazy"
+                      className="aspect-video w-full rounded-sm bg-panel object-cover"
+                    />
+                  ) : null}
+                  <span className="timecode text-tally-green">{moment.ref}</span>
+                  <span className="line-clamp-3 text-ink">{moment.shows}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <ol className="divide-y divide-bezel rounded-md border border-bezel bg-panel">
         {view.phrases.map((phrase) => {
@@ -540,26 +713,40 @@ function TranscriptEditor({
               <span className="flex flex-wrap gap-x-1 leading-6">
                 {phrase.words.map((word) => {
                   const chosen = range !== null && word.id >= range.first && word.id <= range.last;
+                  const cover = coverOf(word.id);
                   return (
-                    <button
-                      key={word.id}
-                      type="button"
-                      aria-pressed={chosen}
-                      onClick={(e) => pick(word, e.shiftKey)}
-                      title={word.text !== word.heard ? `Se oyó «${word.heard}»` : undefined}
-                      className={[
-                        "rounded-sm px-0.5",
-                        word.kept ? "text-ink" : "text-ink-faint line-through",
-                        word.strong
-                          ? "font-semibold underline decoration-2 underline-offset-4"
-                          : "",
-                        word.text !== word.heard ? "decoration-dotted" : "",
-                        chosen ? "bg-tally-amber/25" : "hover:bg-panel-raised",
-                        word.id === spoken ? "outline outline-1 outline-tally-amber" : "",
-                      ].join(" ")}
-                    >
-                      {word.text}
-                    </button>
+                    <span key={word.id} className="contents">
+                      {cover?.first === word.id && (
+                        <span
+                          className="timecode self-center text-[10px] text-tally-green"
+                          title={`Toma ${cover.ref}: ${cover.shows}`}
+                        >
+                          {cover.ref}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={(e) => pick(word, e.shiftKey)}
+                        title={word.text !== word.heard ? `Se oyó «${word.heard}»` : undefined}
+                        className={[
+                          "rounded-sm px-0.5",
+                          word.kept ? "text-ink" : "text-ink-faint line-through",
+                          word.strong
+                            ? "font-semibold underline decoration-2 underline-offset-4"
+                            : "",
+                          word.text !== word.heard ? "decoration-dotted" : "",
+                          chosen
+                            ? "bg-tally-amber/25"
+                            : cover
+                              ? "bg-tally-green/10 hover:bg-panel-raised"
+                              : "hover:bg-panel-raised",
+                          word.id === spoken ? "outline outline-1 outline-tally-amber" : "",
+                        ].join(" ")}
+                      >
+                        {word.text}
+                      </button>
+                    </span>
                   );
                 })}
               </span>

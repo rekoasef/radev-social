@@ -159,4 +159,50 @@ describe("cameraCutView", () => {
     ]);
     expect(cut?.problems.some((p) => p.includes("tiene que durar"))).toBe(true);
   });
+
+  it("says which take is over which words, and offers the catalog with a frame of each moment", () => {
+    const frames = [
+      { at: 1, file: "edits/e1/frames/v2/1.jpg" },
+      { at: 4, file: "edits/e1/frames/v2/4.jpg" },
+    ];
+    const source = buildCameraCut({
+      edit: { id: "e1", format: "9x16" },
+      plan: { data: plan, version: 1 },
+      transcript,
+      catalog: {
+        clips: [{ assetId: "a2", ref: "v2", seconds: 20 }],
+        moments: [
+          {
+            id: "v2.1",
+            clip: "v2",
+            from: 2,
+            to: 5,
+            shows: "Una mesa con tela",
+            goesWith: [],
+            steady: true,
+            focus: "center",
+          },
+        ],
+      },
+      assets: [asset("rec", "v1", { recording: true }), asset("a2", "v2", { frames })],
+      brand: { accent: null, font: null },
+      versions: [],
+    });
+    const cut = source ? cameraCutView(source, source.plan) : null;
+    expect(cut?.covers).toEqual([
+      { index: 0, first: 2, last: 3, ref: "v2", shows: "Una mesa con tela", related: true },
+    ]);
+    expect(cut?.moments).toEqual([
+      {
+        id: "v2.1",
+        ref: "v2",
+        shows: "Una mesa con tela",
+        thumb: "/media/edits/e1/frames/v2/4.jpg",
+      },
+    ]);
+    expect(cut?.recording).toEqual({ width: 1080, height: 1920 });
+    // A vertical recording fills a vertical video: the camera moves, aiming at the default face.
+    expect(cut?.player.person.face).toMatchObject({ x: 0.5 });
+    expect(cut?.player.shots.length).toBeGreaterThan(0);
+  });
 });

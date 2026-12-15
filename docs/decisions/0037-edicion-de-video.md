@@ -96,7 +96,7 @@ Etapas:
 - **C1** Elegir «A cámara» al crear, y la transcripción. *(Programada el 2026-12-14. El tipo no cambia después de crear; la grabación va en su propia zona, una sola, y el resto son tomas de apoyo.)*
 - **C2** El corte por frases con la IA y sus controles.
 - **C3** Subtítulos y panel de transcripción en el editor. *(Programada el 2026-12-15. Decidido por el operador: sin segunda escucha del corte por ahora, las palabras mal oídas se corrigen a mano desde el panel; el gancho arriba y la placa final pasan a C4.)*
-- **C4** Tomas de apoyo y acercamientos, y lo que va encima del video: carteles, gancho arriba, placa final, música, efectos y exportar.
+- **C4** Tomas de apoyo y acercamientos, y lo que va encima del video: carteles, gancho arriba, placa final, música, efectos y exportar. *(Decidido por el operador el 2026-12-15: en tres partes, C4a la imagen, C4b gancho, carteles y placa final, C4c música, efectos, sonido y exportar; los gráficos animados quedan para después de C4; la cara se marca a mano; la música de los videos a cámara es la de C0, salvo que el operador suba una. C4a programada el 2026-12-15.)*
 - **C5** Prueba completa.
 
 ## Consecuencias

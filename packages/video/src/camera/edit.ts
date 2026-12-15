@@ -6,7 +6,7 @@ import { EDIT_FPS } from "../edits/framing";
 import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
-import { type CameraPlanDoc, keptWord, strongWords } from "./plan";
+import { type CameraCatalog, type CameraPlanDoc, keptWord, strongWords } from "./plan";
 
 type Piece = CameraPlanDoc["pieces"][number];
 
@@ -85,6 +85,56 @@ export function setWordsKept(
     plan: { ...next, strong: [...strongWords(next, transcript)] },
     droppedCovers: plan.covers.length - covers.length,
   };
+}
+
+/** Whether a take covers any of the words from `first` to `last`. */
+const overlaps = (cover: { first: number; last: number }, range: { first: number; last: number }) =>
+  cover.first <= range.last && cover.last >= range.first;
+
+/**
+ * Puts a moment of the catalog over the words from `first` to `last` (both have to be in the
+ * video), instead of any take that was over them.
+ */
+export function setCover(
+  plan: CameraPlanDoc,
+  catalog: CameraCatalog,
+  range: { first: number; last: number },
+  momentId: string,
+): CameraHandResult {
+  const first = Math.min(range.first, range.last);
+  const last = Math.max(range.first, range.last);
+  const moment = catalog.moments.find((m) => m.id === momentId);
+  if (!moment) return { ok: false, message: "Esa toma ya no está." };
+  if (!keptWord(plan, first) || !keptWord(plan, last)) {
+    return { ok: false, message: "Elegí palabras que estén en el video." };
+  }
+  const kept = plan.covers.filter((c) => !overlaps(c, { first, last }));
+  const cover = {
+    first,
+    last,
+    moment: moment.id,
+    from: moment.from,
+    link: "same" as const,
+    why: "Elegida a mano.",
+    asset: moment.clip,
+    focus: moment.focus,
+    shows: moment.shows,
+  };
+  const covers = [...kept, cover].sort((a, b) => a.first - b.first);
+  return { ok: true, plan: { ...plan, covers }, droppedCovers: plan.covers.length - kept.length };
+}
+
+/** Takes out the takes over any of those words: the person is seen there. */
+export function removeCovers(
+  plan: CameraPlanDoc,
+  range: { first: number; last: number },
+): CameraPlanDoc {
+  const span = {
+    first: Math.min(range.first, range.last),
+    last: Math.max(range.first, range.last),
+  };
+  const covers = plan.covers.filter((c) => !overlaps(c, span));
+  return covers.length === plan.covers.length ? plan : { ...plan, covers };
 }
 
 /** How a word is written in the captions: corrected by hand or by the AI, or as it was heard. */

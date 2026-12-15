@@ -62,7 +62,8 @@ export const Root = () => (
       defaultProps={
         {
           format: "9x16",
-          person: { src: "", framing: "cover" },
+          person: { src: "", framing: "cover", face: null },
+          shots: [],
           pieces: [],
           covers: [],
           captions: { settings: { show: true, y: 0.72, size: "medium" }, words: [] },

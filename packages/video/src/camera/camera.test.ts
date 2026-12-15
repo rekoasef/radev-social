@@ -6,6 +6,8 @@ import {
   cameraCaptionsOf,
   cameraCaptionWords,
   phraseRange,
+  removeCovers,
+  setCover,
   setWordsKept,
   spelledWord,
   spellWord,
@@ -24,6 +26,17 @@ import {
 } from "./plan";
 import { cameraPlanJson, cameraTranscriptText } from "./prompts";
 import { cameraVideoProps } from "./props";
+import {
+  CAMERA_FAR,
+  CAMERA_NEAR,
+  cameraShots,
+  coverEntrances,
+  DEFAULT_FACE,
+  faceInFrame,
+  faceInVideo,
+  personMove,
+  zoomAt,
+} from "./shots";
 
 /** Phrases of one word per half second, with a second of pause between them. */
 function talk(...phrases: string[]): Transcript {
@@ -467,5 +480,117 @@ describe("the captions of an on-camera video", () => {
     expect(
       cameraCaptionsOf({ captions: { show: false, y: 0.3, size: "large" } }, "16x9").show,
     ).toBe(false);
+  });
+});
+
+describe("the camera on the person", () => {
+  const plan = doc({ strong: [9, 30] });
+  const pieces = cutPieces(said, plan.pieces);
+
+  it("goes closer and farther on every cut, and in on a strong word", () => {
+    const shots = cameraShots(plan, said, pieces, []);
+    expect(shots.filter((s) => !s.soft).map((s) => [s.at, s.zoom])).toEqual(
+      pieces.map((p, i) => [p.from, i % 2 ? CAMERA_NEAR : CAMERA_FAR]),
+    );
+    const moves = shots.filter((s) => s.soft);
+    expect(moves.map((s) => s.at)).toEqual([
+      wordFrame(said, pieces, 9, "start"),
+      wordFrame(said, pieces, 30, "start"),
+    ]);
+    expect(moves[0]?.zoom).toBeCloseTo(CAMERA_FAR + 0.22);
+  });
+
+  it("does not move in on a strong word under a take, or right at the start of a piece", () => {
+    const at = wordFrame(said, pieces, 9, "start") ?? 0;
+    expect(
+      cameraShots(plan, said, pieces, [{ from: at - 2, frames: 10 }]).some((s) => s.at === at),
+    ).toBe(false);
+    const early = doc({ strong: [24] });
+    expect(cameraShots(early, said, cutPieces(said, early.pieces), []).some((s) => s.soft)).toBe(
+      false,
+    );
+  });
+
+  it("gets there on a cut, moves there on a strong word, and drifts slowly", () => {
+    const shots = [
+      { at: 0, zoom: 1.35, soft: false },
+      { at: 30, zoom: 1.57, soft: true },
+    ];
+    expect(zoomAt(shots, 0, 0)).toBeCloseTo(1.35);
+    expect(zoomAt(shots, 30, 0)).toBeCloseTo(1.35);
+    expect(zoomAt(shots, 30, 1)).toBeCloseTo(1.57);
+    expect(zoomAt(shots, 60, 1)).toBeGreaterThan(1.57);
+    expect(zoomAt([], 10, 1)).toBe(1);
+  });
+
+  it("finds the face in the frame and back, for a recording cropped in the middle", () => {
+    const frame = { width: 1080, height: 1920 };
+    const same = faceInFrame(DEFAULT_FACE, { width: 720, height: 1280 }, frame);
+    expect(same?.x).toBeCloseTo(DEFAULT_FACE.x);
+    expect(same?.y).toBeCloseTo(DEFAULT_FACE.y);
+    // A horizontal recording in a vertical video: only its middle is seen.
+    const wide = { width: 1920, height: 1080 };
+    const inFrame = faceInFrame({ x: 0.5, y: 0.4 }, wide, frame);
+    expect(inFrame?.x).toBeCloseTo(0.5);
+    expect(faceInVideo(inFrame ?? DEFAULT_FACE, wide, frame).y).toBeCloseTo(0.4);
+    expect(faceInFrame(DEFAULT_FACE, { width: 0, height: 0 }, frame)).toBeNull();
+  });
+
+  it("keeps the face on its line and never shows an edge", () => {
+    const frame = { width: 1080, height: 1920 };
+    const move = personMove({ x: 0.5, y: 0.38 }, 1.5, frame);
+    expect(move.x).toBeCloseTo(540 - 0.5 * 1080 * 1.5);
+    // A face at the very top cannot be brought down past the edge.
+    expect(personMove({ x: 0.5, y: 0.02 }, 1.5, frame).y).toBe(0);
+    expect(personMove({ x: 0.99, y: 0.5 }, 1.5, frame).x).toBeCloseTo(1080 * (1 - 1.5));
+  });
+});
+
+describe("how the takes come in", () => {
+  it("from the side after the person, a zoom after another take, a flash on a jump in the same one", () => {
+    expect(
+      coverEntrances([
+        { from: 0, frames: 30, asset: "v2", clipFrom: 0 },
+        { from: 30, frames: 30, asset: "v3", clipFrom: 4 },
+        { from: 70, frames: 30, asset: "v3", clipFrom: 12 },
+        { from: 200, frames: 30, asset: "v3", clipFrom: 0 },
+      ]),
+    ).toEqual(["whip", "zoom", "flash", "whip"]);
+  });
+
+  it("goes on without anything when the next moment is where the take was", () => {
+    expect(
+      coverEntrances([
+        { from: 0, frames: 45, asset: "v2", clipFrom: 2 },
+        { from: 45, frames: 30, asset: "v2", clipFrom: 3.6 },
+      ]),
+    ).toEqual(["whip", "none"]);
+  });
+});
+
+describe("putting a take by hand", () => {
+  const base = doc();
+
+  it("puts a moment over the words chosen, instead of the take that was there", () => {
+    const result = setCover(base, catalog, { first: 9, last: 7 }, "f1.1");
+    if (!result.ok) throw new Error(result.message);
+    expect(result.droppedCovers).toBe(1);
+    expect(result.plan.covers.map((c) => [c.first, c.last, c.asset, c.why])).toEqual([
+      [7, 9, "f1", "Elegida a mano."],
+      [20, 23, "f1", "La bolsa."],
+    ]);
+    expect(checkCameraPlan(result.plan, said, catalog)).toEqual([]);
+  });
+
+  it("refuses words that are not in the video, or a moment that is gone", () => {
+    expect(setCover(base, catalog, { first: 1, last: 5 }, "v2.1")).toMatchObject({ ok: false });
+    expect(setCover(base, catalog, { first: 5, last: 6 }, "v9.1")).toMatchObject({ ok: false });
+  });
+
+  it("takes out the takes over the words chosen", () => {
+    expect(removeCovers(base, { first: 22, last: 21 }).covers.map((c) => c.moment)).toEqual([
+      "v2.1",
+    ]);
+    expect(removeCovers(base, { first: 12, last: 13 })).toBe(base);
   });
 });
