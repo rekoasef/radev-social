@@ -28,7 +28,16 @@ export type CameraVideoProps = {
    * `face`: where the face is in the frame (0 to 1), for the camera to move in on it; null when the
    * recording does not fill the frame (then it does not move).
    */
-  person: { src: string; framing: EditFraming; face: CameraFace | null };
+  person: {
+    src: string;
+    framing: EditFraming;
+    face: CameraFace | null;
+    /**
+     * The voice cleaned for the export (`CAMERA_VOICE_FILE`), on the recording's timeline, instead
+     * of the recording's own sound; null in the panel.
+     */
+    voice: string | null;
+  };
   /** How close the camera is on the person, from each frame on (C4a). */
   shots: CameraShot[];
   pieces: { from: number; frames: number; source: number }[];
@@ -170,7 +179,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   });
   return {
     format: edit.format,
-    person: { src: src(person), framing, face },
+    person: { src: src(person), framing, face, voice: null },
     shots: face ? cameraShots(plan, transcript, pieces, covers) : [],
     ...texts,
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
@@ -244,14 +253,19 @@ function cameraTexts(
   };
 }
 
-/** The props with the files of the sound the code made (the panel's or the worker's). */
+/** How long the video is: the talk and, after it, the end card. */
+export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "closing">) =>
+  props.pieces.reduce((sum, piece) => sum + piece.frames, 0) + (props.closing?.frames ?? 0);
+
+/** The props with the files of the sound: the code's (the panel's or the worker's) and the clean voice. */
 export function withCameraSound(
   props: CameraVideoProps,
-  files: { music: string | null; effects: string | null },
+  files: { music: string | null; effects: string | null; voice?: string | null },
 ): CameraVideoProps {
   const { music } = props.sound;
   return {
     ...props,
+    person: { ...props.person, voice: files.voice ?? props.person.voice },
     sound: {
       ...props.sound,
       music: music && !music.uploaded ? { ...music, src: files.music } : music,

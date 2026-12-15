@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { captionGroups } from "../edits/voice";
-import { cameraVideoFrames } from "../render/CameraVideo";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, wordFrame } from "./cut";
 import {
@@ -36,7 +35,12 @@ import {
   withoutBadParts,
 } from "./plan";
 import { cameraPlanJson, cameraTranscriptText } from "./prompts";
-import { type CameraVideoPropsInput, cameraVideoProps, withCameraSound } from "./props";
+import {
+  type CameraVideoPropsInput,
+  cameraVideoFrames,
+  cameraVideoProps,
+  withCameraSound,
+} from "./props";
 import {
   CAMERA_FAR,
   CAMERA_NEAR,

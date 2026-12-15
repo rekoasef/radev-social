@@ -414,6 +414,20 @@ export function checkCameraPlan(
   return problems;
 }
 
+/**
+ * What stops a cut from being exported (empty = it can be): the talk itself (its pieces, how long
+ * it lasts). A take hardly seen does not: it is the operator's choice.
+ */
+export function cameraExportProblems(
+  plan: CameraCut,
+  transcript: Transcript,
+  catalog: CameraCatalog,
+): string[] {
+  return checkCameraPlan(plan, transcript, catalog)
+    .filter((p) => p.cover === null)
+    .map((p) => p.message);
+}
+
 /** The cut without the takes, signs and texts that have a problem, or null if the talk has one. */
 export function withoutBadParts(
   plan: CameraPlanDoc,

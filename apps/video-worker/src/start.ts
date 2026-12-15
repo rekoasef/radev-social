@@ -98,6 +98,7 @@ import { type JobWithMetadata, PgBoss } from "pg-boss";
 import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
 import { planCameraEdit } from "./edits/camera";
+import { renderCameraEdit } from "./edits/camera-render";
 import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
@@ -660,46 +661,70 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       if (!job) return;
       const jobLog = log.child({ job: EDIT_JOBS.render, id: job.id, editId: job.data.editId });
       try {
-        const outcome = await renderEdit(
-          {
-            getEdit: (id) => getEdit(db, id),
-            currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
-            currentVoice: (id) => getCurrentEditDocument(db, id, "voice"),
-            listAssets: (id) => listEditAssets(db, id),
-            brand: async (brandId) => {
-              const brand = await getBrandById(db, brandId);
-              if (!brand) return null;
-              return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
-            },
-            exists: async (path) => (await statMediaFile(path)) !== undefined,
-            copy: async (from, to) => {
-              const bytes = await readMediaFile(from);
-              if (!bytes) throw new Error(`No está el archivo ${from}.`);
-              await writeMediaFile(to, bytes);
-            },
-            remove: (path) => removeMediaFile(path),
-            writeBed,
-            absolute: mediaPath,
-            render: (props, publicDir, outFile) =>
-              renderLock.run(() => renderEditVideo({ props, publicDir, outFile })),
-            ffmpeg: (args) => runTool("ffmpeg", args),
-            probe: probeVideo,
-            complete: (id, documents) => completeEditJob(db, id, documents),
-            recordRender: async (editId, seconds) => {
-              await recordUsageEvent(db, {
-                videoId: null,
-                editId,
-                kind: "render",
-                quantity: seconds,
-                unit: "seconds",
-              });
-            },
-            fail: (id, failure) => recordEditFailure(db, id, failure),
-            now: () => new Date(),
-            log: jobLog,
+        const common = {
+          getEdit: (id: string) => getEdit(db, id),
+          listAssets: (id: string) => listEditAssets(db, id),
+          brand: async (brandId: string) => {
+            const brand = await getBrandById(db, brandId);
+            if (!brand) return null;
+            return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
           },
-          job.data,
-        );
+          exists: async (path: string) => (await statMediaFile(path)) !== undefined,
+          copy: async (from: string, to: string) => {
+            const bytes = await readMediaFile(from);
+            if (!bytes) throw new Error(`No está el archivo ${from}.`);
+            await writeMediaFile(to, bytes);
+          },
+          remove: (path: string) => removeMediaFile(path),
+          absolute: mediaPath,
+          ffmpeg: (args: readonly string[]) => runTool("ffmpeg", args),
+          probe: probeVideo,
+          complete: (id: string, documents: EditDocumentOut[]) =>
+            completeEditJob(db, id, documents),
+          recordRender: async (editId: string, seconds: number) => {
+            await recordUsageEvent(db, {
+              videoId: null,
+              editId,
+              kind: "render",
+              quantity: seconds,
+              unit: "seconds",
+            });
+          },
+          fail: (id: string, failure: EditFailure) => recordEditFailure(db, id, failure),
+          now: () => new Date(),
+          log: jobLog,
+        };
+        // An on-camera video has its own composition and its own sound (C4c).
+        const onCamera = (await getEdit(db, job.data.editId))?.kind === "camera";
+        const outcome = onCamera
+          ? await renderCameraEdit(
+              {
+                ...common,
+                currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
+                write: (path, bytes) => writeMediaFile(path, bytes),
+                makeDir: async (path) => {
+                  await mkdir(mediaPath(path), { recursive: true });
+                },
+                render: (props, publicDir, outFile) =>
+                  renderLock.run(() =>
+                    renderEditVideo({ composition: "camera", props, publicDir, outFile }),
+                  ),
+              },
+              job.data,
+            )
+          : await renderEdit(
+              {
+                ...common,
+                currentPlan: (id) => getCurrentEditDocument(db, id, "plan"),
+                currentVoice: (id) => getCurrentEditDocument(db, id, "voice"),
+                writeBed,
+                render: (props, publicDir, outFile) =>
+                  renderLock.run(() =>
+                    renderEditVideo({ composition: "edit", props, publicDir, outFile }),
+                  ),
+              },
+              job.data,
+            );
         jobLog.info("edit render finished", { outcome });
       } catch (error) {
         if (job.retryCount >= renderOptions.retryLimit) {

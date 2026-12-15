@@ -19,6 +19,7 @@ import {
 import {
   type CameraPlanDoc,
   cameraCatalogSchema,
+  cameraExportProblems,
   cameraPlanDocSchema,
   checkCameraPieces,
   checkCameraPlan,
@@ -190,6 +191,11 @@ export async function exportEditAction(
   const id = editId.safeParse(form.get("editId"));
   const edit = id.success ? await getEdit(db, id.data) : null;
   if (!edit) return error("Esa edición no existe.");
+  if (edit.kind === "camera") {
+    const problem = await cameraExportProblem(edit.id);
+    if (problem) return error(problem);
+    return queueExport(edit.id);
+  }
   const [planDoc, voiceDoc, assets] = await Promise.all([
     getCurrentEditDocument(db, edit.id, "plan"),
     getCurrentEditDocument(db, edit.id, "voice"),
@@ -203,14 +209,38 @@ export async function exportEditAction(
     ...checkEditVoice(plan, editVoiceTake(voiceDoc?.data), edit.voiceSource),
   ];
   if (problems.length > 0) return error(`Antes de exportar: ${problems[0]}`);
-  const outcome = await transitionEdit(db, edit.id, "export");
+  return queueExport(edit.id);
+}
+
+async function queueExport(id: string): Promise<EditActionState> {
+  const outcome = await transitionEdit(db, id, "export");
   if (!outcome.ok) return error(outcome.reason);
   // If the queue is down the edit stays at «rendering» and the worker's sweep picks it up.
-  await queueEditJob(edit.id, "rendering").catch((cause) =>
-    console.error("edit: not queued", cause),
-  );
-  revalidatePath(`/edits/${edit.id}`);
+  await queueEditJob(id, "rendering").catch((cause) => console.error("edit: not queued", cause));
+  revalidatePath(`/edits/${id}`);
   return { status: "idle" };
+}
+
+/** What stops an on-camera cut from being exported: the talk itself, as the worker checks it. */
+async function cameraExportProblem(id: string): Promise<string | null> {
+  const [planDoc, transcriptDoc, catalogDoc] = await Promise.all([
+    getCurrentEditDocument(db, id, "plan"),
+    getCurrentEditDocument(db, id, "transcript"),
+    getCurrentEditDocument(db, id, "catalog"),
+  ]);
+  const plan = cameraPlanDocSchema.safeParse(planDoc?.data);
+  if (!plan.success) return "No se pudo leer el corte guardado.";
+  const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
+  if (!transcript.success || transcript.data.assetId !== plan.data.assetId) {
+    return "El corte es de otra grabación: pedile a la IA que lo arme de nuevo.";
+  }
+  const catalog = cameraCatalogSchema.safeParse(catalogDoc?.data);
+  const [problem] = cameraExportProblems(
+    plan.data,
+    transcript.data,
+    catalog.success ? catalog.data : { clips: [], moments: [] },
+  );
+  return problem ? `Antes de exportar: ${problem}` : null;
 }
 
 /** The exported video is good: ready to download (the originals go 7 days later). */

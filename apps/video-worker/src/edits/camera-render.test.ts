@@ -1,0 +1,243 @@
+import type { EditFailure } from "@radev/core";
+import type { Edit, EditAsset, EditDocumentOut } from "@radev/db";
+import {
+  type CameraPlanDoc,
+  type CameraVideoProps,
+  cameraVideoFrames,
+  DEFAULT_CAMERA_SOUND,
+  type EditRenderDoc,
+} from "@radev/video";
+import { describe, expect, it } from "vitest";
+import { createLogger } from "../logger";
+import { type RenderCameraDeps, renderCameraEdit } from "./camera-render";
+
+const at = new Date("2026-12-15T12:00:00Z");
+
+const edit = (over: Partial<Edit> = {}): Edit => ({
+  id: "e1",
+  kind: "camera",
+  brandId: "b1",
+  name: "Parce",
+  brief: "Cómo hacemos las bolsas.",
+  facts: "",
+  format: "9x16",
+  voiceSource: "none",
+  voiceId: null,
+  stage: "rendering",
+  pausedAt: null,
+  pauseReason: null,
+  resumeAt: null,
+  failure: null,
+  note: null,
+  approvedAt: null,
+  originalsDeletedAt: null,
+  createdAt: at,
+  updatedAt: at,
+  ...over,
+});
+
+const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
+  id: `id-${ref}`,
+  editId: "e1",
+  ref,
+  kind: "video",
+  recording: false,
+  originalName: `${ref}.mov`,
+  file: `edits/e1/original/${ref}.mov`,
+  mime: "video/quicktime",
+  bytes: 1000,
+  seconds: 30,
+  width: 1080,
+  height: 1920,
+  preparedFile: `edits/e1/prepared/${ref}.mp4`,
+  frames: [],
+  preparedAt: at,
+  problem: null,
+  createdAt: at,
+  ...over,
+});
+
+/** Twenty words, one every half second, in two phrases with a second of pause. */
+const transcript = {
+  assetId: "id-v1",
+  ref: "v1",
+  seconds: 13,
+  phrases: [0, 1].map((p) => {
+    const start = 1 + p * 6;
+    const words = Array.from({ length: 10 }, (_, i) => ({
+      id: p * 10 + i,
+      word: `palabra${p * 10 + i}`,
+      start: start + i * 0.5,
+      end: start + (i + 1) * 0.5,
+    }));
+    return { start, end: start + 5, words };
+  }),
+};
+
+const plan = (over: Partial<CameraPlanDoc> = {}): CameraPlanDoc => ({
+  idea: "Las bolsas.",
+  pieces: [
+    { first: 0, last: 9, why: "" },
+    { first: 10, last: 19, why: "" },
+  ],
+  covers: [
+    {
+      first: 3,
+      last: 6,
+      moment: "v2.1",
+      from: 0,
+      link: "same",
+      why: "",
+      asset: "v2",
+      focus: "center",
+      shows: "Tela",
+    },
+  ],
+  spelling: [],
+  strong: [12],
+  closing: "Hecha a mano",
+  sound: DEFAULT_CAMERA_SOUND,
+  captions: undefined,
+  removed: [],
+  doubts: [],
+  assetId: "id-v1",
+  request: null,
+  ...over,
+});
+
+function setup(
+  over: { edit?: Edit; plan?: CameraPlanDoc; assets?: EditAsset[]; files?: string[] } = {},
+) {
+  const files = new Set(over.files ?? ["edits/e1/prepared/v1.mp4", "edits/e1/prepared/v2.mp4"]);
+  const calls = {
+    rendered: [] as { props: CameraVideoProps; publicDir: string; outFile: string }[],
+    completed: [] as EditDocumentOut[][],
+    failed: [] as EditFailure[],
+    copied: [] as [string, string][],
+    written: [] as string[],
+    dirs: [] as string[],
+    ffmpeg: [] as (readonly string[])[],
+  };
+  const deps: RenderCameraDeps = {
+    getEdit: async () => over.edit ?? edit(),
+    currentDocument: async (_id, kind) =>
+      kind === "plan"
+        ? { version: 3, data: over.plan ?? plan() }
+        : kind === "transcript"
+          ? { version: 1, data: transcript }
+          : null,
+    listAssets: async () =>
+      over.assets ?? [asset("v1", { recording: true, seconds: 13 }), asset("v2")],
+    brand: async () => ({ accent: "#e8432a", font: null, logo: "parce/brand/logo.png" }),
+    exists: async (path) => files.has(path),
+    copy: async (from, to) => {
+      calls.copied.push([from, to]);
+    },
+    write: async (path) => {
+      calls.written.push(path);
+    },
+    makeDir: async (path) => {
+      calls.dirs.push(path);
+    },
+    remove: async () => {},
+    absolute: (path) => `/media/${path}`,
+    render: async (props, publicDir, outFile) => {
+      calls.rendered.push({ props, publicDir, outFile });
+      return 120_000;
+    },
+    ffmpeg: async (args) => {
+      calls.ffmpeg.push(args);
+    },
+    probe: async () => {
+      const props = calls.rendered[0]?.props;
+      return {
+        seconds: props ? cameraVideoFrames(props) / 30 : 0,
+        width: 1080,
+        height: 1920,
+        bytes: 9_000_000,
+      };
+    },
+    complete: async (_id, documents) => {
+      calls.completed.push(documents);
+      return { ok: true, from: "rendering", to: "in_review" };
+    },
+    recordRender: async () => {},
+    fail: async (_id, failure) => {
+      calls.failed.push(failure);
+    },
+    now: () => at,
+    log: createLogger({ service: "test" }, "error"),
+  };
+  return { deps, calls };
+}
+
+describe("renderCameraEdit", () => {
+  it("cleans the voice, makes the music and effects, copies the logo and renders", async () => {
+    const { deps, calls } = setup();
+    expect(await renderCameraEdit(deps, { editId: "e1" })).toBe("rendered");
+    expect(calls.dirs).toEqual(["edits/e1/sound"]);
+    const [voice, loudness] = calls.ffmpeg;
+    expect(voice).toContain("/media/edits/e1/prepared/v1.mp4");
+    expect(voice?.at(-1)).toBe("/media/edits/e1/sound/voice.wav");
+    expect(voice?.join(" ")).toContain("deesser");
+    expect(loudness?.join(" ")).toContain("loudnorm=I=-14");
+    expect(calls.written).toEqual(["edits/e1/sound/music.wav", "edits/e1/sound/effects.wav"]);
+    expect(calls.copied).toEqual([["parce/brand/logo.png", "edits/e1/brand/logo.png"]]);
+    const job = calls.rendered[0];
+    expect(job?.publicDir).toBe("/media/edits/e1");
+    expect(job?.props.person).toMatchObject({ src: "prepared/v1.mp4", voice: "sound/voice.wav" });
+    expect(job?.props.sound).toMatchObject({
+      music: { src: "sound/music.wav", uploaded: false },
+      effects: "sound/effects.wav",
+    });
+    expect(job?.props.closing).toMatchObject({ text: "Hecha a mano", logo: "brand/logo.png" });
+    const doc = calls.completed[0]?.[0]?.data as EditRenderDoc;
+    expect(doc).toMatchObject({ file: "render/video.mp4", planVersion: 3, voiceVersion: null });
+  });
+
+  it("plays the uploaded music and makes none, and nothing of the code's with the sound off", async () => {
+    const uploaded = setup({
+      assets: [
+        asset("v1", { recording: true, seconds: 13 }),
+        asset("v2"),
+        asset("m1", { kind: "music", preparedFile: "edits/e1/prepared/m1.m4a" }),
+      ],
+    });
+    await renderCameraEdit(uploaded.deps, { editId: "e1" });
+    expect(uploaded.calls.written).toEqual(["edits/e1/sound/effects.wav"]);
+    expect(uploaded.calls.rendered[0]?.props.sound.music).toMatchObject({
+      src: "prepared/m1.m4a",
+      uploaded: true,
+    });
+
+    const quiet = setup({
+      plan: plan({ sound: { ...DEFAULT_CAMERA_SOUND, music: false, effects: false } }),
+    });
+    await renderCameraEdit(quiet.deps, { editId: "e1" });
+    expect(quiet.calls.written).toEqual([]);
+    expect(quiet.calls.rendered[0]?.props.sound).toMatchObject({ music: null, effects: null });
+  });
+
+  it("does not render without the copies, a cut of another recording, or a talk too short", async () => {
+    const gone = setup({ files: ["edits/e1/prepared/v1.mp4"] });
+    expect(await renderCameraEdit(gone.deps, { editId: "e1" })).toBe("failed");
+    expect(gone.calls.failed[0]?.message).toContain("«v2»");
+
+    const other = setup({ plan: plan({ assetId: "id-v9" }) });
+    expect(await renderCameraEdit(other.deps, { editId: "e1" })).toBe("failed");
+
+    const short = setup({ plan: plan({ pieces: [{ first: 0, last: 3, why: "" }], covers: [] }) });
+    expect(await renderCameraEdit(short.deps, { editId: "e1" })).toBe("failed");
+    expect(short.calls.failed[0]).toMatchObject({ stage: "rendering", retryable: false });
+    expect(short.calls.rendered).toEqual([]);
+  });
+
+  it("leaves alone an edit made from takes or at another stage", async () => {
+    expect(
+      await renderCameraEdit(setup({ edit: edit({ kind: "takes" }) }).deps, { editId: "e1" }),
+    ).toBe("skipped");
+    expect(
+      await renderCameraEdit(setup({ edit: edit({ stage: "editing" }) }).deps, { editId: "e1" }),
+    ).toBe("skipped");
+  });
+});

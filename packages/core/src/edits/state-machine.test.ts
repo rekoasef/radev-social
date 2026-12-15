@@ -155,16 +155,19 @@ describe("edit state machine", () => {
     });
   });
 
-  it("an on-camera video has no other voice and cannot be exported yet; the AI can change it", () => {
+  it("an on-camera video has no other voice; it is exported, and the AI can change it", () => {
     const stages = reachable(EDIT_INITIAL_STAGE, [], "camera");
-    for (const stage of ["voicing", "rendering", "approved"] as const) {
-      expect(stages.has(stage)).toBe(false);
+    expect(stages.has("voicing")).toBe(false);
+    for (const stage of ["rendering", "in_review", "approved"] as const) {
+      expect(stages.has(stage)).toBe(true);
     }
-    expect(nextEditStage("editing", "export", "camera")).toMatchObject({ ok: false });
+    expect(nextEditStage("editing", "makeVoice", "camera")).toMatchObject({ ok: false });
+    expect(nextEditStage("editing", "export", "camera")).toEqual({ ok: true, to: "rendering" });
     expect(nextEditStage("editing", "askAi", "camera")).toEqual({ ok: true, to: "planning" });
     expect(availableEditEvents("editing", "camera")).toEqual([
       "askAi",
       "saveEdit",
+      "export",
       "addMaterial",
       "archive",
     ]);

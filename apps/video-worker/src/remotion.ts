@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FrameProps, VideoProbe } from "@radev/video";
+import type { CameraVideoProps, FrameProps, VideoProbe } from "@radev/video";
 import type { EditVideoProps, PhotoVideoProps, ThumbProps } from "@radev/video/render";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
@@ -130,8 +130,11 @@ export const remotionRenderer: VideoRenderer = {
 };
 
 /** Duration, size and bytes of a rendered video (ffprobe). */
-export type EditRenderJob = {
-  props: EditVideoProps;
+export type EditRenderJob = (
+  | { composition: "edit"; props: EditVideoProps }
+  /** An on-camera video (ADR 0037, C4c). */
+  | { composition: "camera"; props: CameraVideoProps }
+) & {
   /** The edit's folder: its copies, voice and music are read from it (`staticFile`). */
   publicDir: string;
   /** Absolute path of the MP4. */
@@ -150,7 +153,7 @@ export async function renderEdit(
     const inputProps = job.props as unknown as Record<string, unknown>;
     const composition = await selectComposition({
       serveUrl,
-      id: "edit",
+      id: job.composition,
       inputProps,
       puppeteerInstance: browser,
     });

@@ -42,8 +42,8 @@ export const EDIT_JOB_NEXT = {
   },
 } as const satisfies Record<EditKind, Record<EditWorkingStage, EditStage>>;
 
-/** What an on-camera video cannot do: its voice is the recording's, and exporting comes with C4. */
-const NOT_ON_CAMERA: readonly EditEvent[] = ["makeVoice", "export"];
+/** What an on-camera video cannot do: its voice is the recording's. */
+const NOT_ON_CAMERA: readonly EditEvent[] = ["makeVoice"];
 
 export const EDIT_TRANSITIONS = {
   /** The operator finished uploading: the worker prepares the material, then the AI cuts. */
@@ -134,13 +134,7 @@ export function nextEditStage(
     };
   }
   if (kind === "camera" && NOT_ON_CAMERA.includes(event)) {
-    return {
-      ok: false,
-      reason:
-        event === "makeVoice"
-          ? "Un video a cámara no lleva otra voz: es la de la grabación."
-          : "Todavía no se puede exportar un video a cámara: por ahora llega hasta el corte.",
-    };
+    return { ok: false, reason: "Un video a cámara no lleva otra voz: es la de la grabación." };
   }
   if (transition.to !== null) return { ok: true, to: transition.to };
   return { ok: true, to: EDIT_JOB_NEXT[kind][from as EditWorkingStage] };

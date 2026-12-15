@@ -40,7 +40,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
-import { AskAi, PanelSection, Slider, Toggle } from "./edit-panels";
+import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
 import type { EditorMessage } from "./editor-model";
 import { useCameraSound } from "./use-camera-sound";
@@ -250,6 +250,9 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           <span className="text-xs text-ink-dim">
             {dirty ? "Cambios sin guardar" : `Versión ${saved.version}`}
           </span>
+          <div className="ml-auto">
+            <ExportButton editId={editId} dirty={dirty} problems={0} />
+          </div>
         </div>
         {message && (
           <p

@@ -27,7 +27,7 @@ const VOICE_SOURCES = [
 const KIND_HINTS = {
   takes: "Varios videos y fotos: la IA elige las tomas y arma el corte.",
   camera:
-    "Una persona habla a cámara y el video sale de lo que dijo. Por ahora llega hasta el corte con subtítulos, que se cambia desde el texto; la exportación todavía no está.",
+    "Una persona habla a cámara y el video sale de lo que dijo: la IA elige las frases y las tomas, y vos lo cambiás desde el texto.",
 } as const satisfies Record<EditKind, string>;
 
 const BRIEF_EXAMPLES = {
@@ -49,6 +49,8 @@ const STEPS = {
     "Subís la grabación y, si tenés, tomas de apoyo",
     "Se prepara el material",
     "Se escribe lo que dijiste, frase por frase",
+    "La IA arma el corte y lo cambiás desde el texto",
+    "Exportás, lo mirás y lo descargás",
   ],
 } as const satisfies Record<EditKind, readonly string[]>;
 

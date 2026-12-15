@@ -15,7 +15,7 @@ import {
 } from "remotion";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
-import type { CameraVideoProps } from "../camera/props";
+import { type CameraVideoProps, cameraVideoFrames } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
@@ -35,9 +35,7 @@ import {
 // on, the captions word by word (C3), and the texts over it: the big one at the start, the signs and
 // the end card with the logo (C4b). Music and sound come with C4c.
 
-/** The talk and, after it, the end card. */
-export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "closing">) =>
-  props.pieces.reduce((sum, piece) => sum + piece.frames, 0) + (props.closing?.frames ?? 0);
+export { cameraVideoFrames };
 
 export const cameraVideoSize = (format: EditFormat) => EDIT_SIZE[format];
 
@@ -386,6 +384,8 @@ function Music({
 
 export function CameraVideo(props: CameraVideoProps) {
   const person = resolve(props.base, props.person.src);
+  // In the export, the voice cleaned by the worker instead of the recording's own sound.
+  const voice = props.person.voice ? resolve(props.base, props.person.voice) : null;
   const look = lookOf(props.font);
   const groups = useMemo(() => captionGroups(props.captions.words), [props.captions.words]);
   const frames = cameraVideoFrames(props);
@@ -409,11 +409,12 @@ export function CameraVideo(props: CameraVideoProps) {
                   <OffthreadVideo
                     src={person}
                     trimBefore={piece.source}
-                    muted={copy}
+                    muted={copy || voice !== null}
                     style={style}
                   />
                 )}
               />
+              {voice ? <Audio src={voice} trimBefore={piece.source} /> : null}
             </Sequence>
           ))}
         </Camera>
