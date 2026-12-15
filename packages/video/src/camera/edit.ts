@@ -6,11 +6,13 @@ import { EDIT_FPS } from "../edits/framing";
 import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
+import { cameraSoundOf } from "./mix";
 import {
   CAMERA_SIGN_MAX,
   CAMERA_TEXT_MAX,
   type CameraCatalog,
   type CameraPlanDoc,
+  keptSilence,
   keptWord,
   strongWords,
 } from "./plan";
@@ -149,6 +151,30 @@ export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
         }
       : {}),
   };
+}
+
+/** Changes the sound (C4c): the beat, the silence or a setting. */
+export function setCameraSound(
+  plan: CameraPlanDoc,
+  change: Partial<NonNullable<CameraPlanDoc["sound"]>>,
+): CameraPlanDoc {
+  return { ...plan, sound: { ...cameraSoundOf(plan), ...change } };
+}
+
+/** The rhythm comes in on that word (it has to be in the video). */
+export const setBeat = (plan: CameraPlanDoc, id: number): CameraPlanDoc =>
+  keptWord(plan, id) ? setCameraSound(plan, { beatAt: id }) : plan;
+
+/** No music over those words (both in the video): the rhythm comes back with the next piece. */
+export function setSilence(
+  plan: CameraPlanDoc,
+  range: { first: number; last: number },
+): CameraPlanDoc {
+  const silence = keptSilence(plan, {
+    first: Math.min(range.first, range.last),
+    last: Math.max(range.first, range.last),
+  });
+  return silence ? setCameraSound(plan, { silence }) : plan;
 }
 
 /** Whether a take covers any of the words from `first` to `last`. */

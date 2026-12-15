@@ -1,4 +1,5 @@
 import type { Transcript } from "../transcript";
+import { cameraBeatWord } from "./mix";
 import type { CameraCatalog, CameraClip, CameraPlanAnswer, CameraPlanDoc } from "./plan";
 
 // What `claude -p` is told to cut an on-camera video (ADR 0037, C2). Two requests, as the test with a
@@ -67,6 +68,10 @@ ${covers}
 - \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
 
+## La música (\`music\`)
+- Arranca suave, solo acordes, y el ritmo entra en una palabra: \`beatAt\`, una que queda, después del texto del comienzo y al empezar una idea nueva (entre el segundo 2 y el 8, más o menos).
+- \`silence\`: las palabras de una pregunta o un remate corto que pega más sin música (\`first\` y \`last\`, que quedan); el ritmo vuelve con el pedazo siguiente. null si no hay: no lo fuerces.
+
 ## Lo demás
 - \`removed\`: qué sacaste y por qué, en una línea cada uno.
 - \`doubts\`: solo lo que el cliente tiene que corregir o decidir, como mucho cinco: palabras que suenan mal oídas porque no tienen sentido en la frase (decí cuál sería) y lo que falte, como si anuncia tres cosas y cuenta dos. No pongas lo que se entiende solo. Si no hay nada, vacío.
@@ -96,6 +101,10 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
   const { idea, pieces, spelling, removed, doubts } = plan;
   const strong = plan.strong ?? [];
   const texts = { hook: plan.hook ?? "", signs: plan.signs ?? [], closing: plan.closing ?? "" };
+  const music = {
+    beatAt: plan.sound?.beatAt ?? cameraBeatWord(plan),
+    silence: plan.sound?.silence ?? null,
+  };
   const covers = plan.covers
     .filter((c) => catalog.moments.some((m) => m.id === c.moment))
     .map(({ asset: _asset, focus: _focus, shows: _shows, ...cover }) => cover);
@@ -107,6 +116,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
       spelling,
       strong,
       ...texts,
+      music,
       removed,
       doubts,
     } satisfies CameraPlanAnswer,

@@ -7,6 +7,7 @@ import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
+import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
 import { type CameraPlanDoc, keptWord } from "./plan";
 import {
   type CameraFace,
@@ -52,6 +53,17 @@ export type CameraVideoProps = {
    * path inside the folder, or a URL starting with `/`).
    */
   closing: { from: number; frames: number; text: string; logo: string | null } | null;
+  /**
+   * The sound besides the voice (C4c). `make`: what the code makes, for the panel (in the browser)
+   * and the worker (a file) to make it the same. `music`: null without music; `src` null while the
+   * code's is not made yet. `effects`: the file once made. `takes`: the takes' own sound (0: none).
+   */
+  sound: {
+    make: CameraSoundMake;
+    music: { src: string | null; volume: number; uploaded: boolean } | null;
+    effects: string | null;
+    takes: number;
+  };
   /** The words as the captions show them, in seconds of the video (C3). */
   captions: { settings: EditCaptions; words: CameraCaptionWord[] };
   /** The brand's accent (`#rrggbb`) and heading type; null: yellow and Hanken Grotesk. */
@@ -77,6 +89,7 @@ export type CameraVideoPropsInput = {
     | "hook"
     | "signs"
     | "closing"
+    | "sound"
   >;
   transcript: Transcript;
   brand: { accent: string | null; font: EditFont };
@@ -135,16 +148,48 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           EDIT_SIZE[edit.format],
         )
       : null;
+  const texts = cameraTexts(
+    plan,
+    transcript,
+    pieces,
+    logo?.preparedFile ? src(logo) : input.brandLogo,
+  );
+  const words = cameraCaptionWords(plan, transcript, pieces);
+  const sound = cameraSoundOf(plan);
+  const uploaded = usable.find((a) => a.kind === "music");
+  const make = cameraSoundMake({
+    plan,
+    transcript,
+    pieces,
+    covers,
+    signs: texts.signs,
+    closing: texts.closing,
+    strong: words.filter((w) => w.strong).map((w) => w.start),
+    frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
+    uploaded: uploaded !== undefined,
+  });
   return {
     format: edit.format,
     person: { src: src(person), framing, face },
     shots: face ? cameraShots(plan, transcript, pieces, covers) : [],
-    ...cameraTexts(plan, transcript, pieces, logo?.preparedFile ? src(logo) : input.brandLogo),
+    ...texts,
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
     covers,
+    sound: {
+      make,
+      music: sound.music
+        ? {
+            src: uploaded ? src(uploaded) : null,
+            volume: sound.volume,
+            uploaded: uploaded !== undefined,
+          }
+        : null,
+      effects: null,
+      takes: sound.takes ? CAMERA_TAKES_VOLUME : 0,
+    },
     captions: {
       settings: cameraCaptionsOf(plan, edit.format),
-      words: cameraCaptionWords(plan, transcript, pieces),
+      words,
     },
     accent: input.brand.accent,
     font: input.brand.font,
@@ -196,5 +241,21 @@ function cameraTexts(
           logo,
         }
       : null,
+  };
+}
+
+/** The props with the files of the sound the code made (the panel's or the worker's). */
+export function withCameraSound(
+  props: CameraVideoProps,
+  files: { music: string | null; effects: string | null },
+): CameraVideoProps {
+  const { music } = props.sound;
+  return {
+    ...props,
+    sound: {
+      ...props.sound,
+      music: music && !music.uploaded ? { ...music, src: files.music } : music,
+      effects: props.sound.make.effects ? files.effects : null,
+    },
   };
 }

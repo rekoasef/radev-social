@@ -2,23 +2,31 @@
 
 import {
   addSign,
+  beatWord,
   CAMERA_SIGN_MAX,
   CAMERA_TEXT_MAX,
   type CameraFace,
   type CameraPlanDoc,
+  type CameraSoundMake,
   cameraCaptionsOf,
+  cameraSoundOf,
   faceInVideo,
+  keptSilence,
   phraseRange,
   removeCovers,
   removeSign,
   SPELLING_MAX,
+  setBeat,
+  setCameraSound,
   setCameraText,
   setCover,
   setSignText,
+  setSilence,
   setWordsKept,
   spellWord,
   tidyCameraTexts,
   toggleStrong,
+  withCameraSound,
 } from "@radev/video";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/render/camera";
 import type { PlayerRef } from "@remotion/player";
@@ -35,6 +43,7 @@ import {
 import { AskAi, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
 import type { EditorMessage } from "./editor-model";
+import { useCameraSound } from "./use-camera-sound";
 import { usePlayerFrame, useWide } from "./use-editor-hooks";
 import { useHistory } from "./use-history";
 
@@ -60,7 +69,13 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
     history.reset(source.plan);
   }
 
-  const view = useMemo(() => cameraCutView(source, plan), [source, plan]);
+  const bare = useMemo(() => cameraCutView(source, plan), [source, plan]);
+  // The music and the effects, made in the browser from the cut (C4c).
+  const sound = useCameraSound(bare?.player.sound.make ?? SILENT);
+  const view = useMemo(
+    () => bare && { ...bare, player: withCameraSound(bare.player, sound) },
+    [bare, sound],
+  );
   const wide = useWide();
   const playerRef = useRef<PlayerRef>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -68,6 +83,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
   const [marking, setMarking] = useState(false);
   const [saving, startSaving] = useTransition();
 
+  const changeSound = (change: Partial<NonNullable<CameraPlanDoc["sound"]>>, merge?: string) =>
+    history.apply((p) => setCameraSound(p, change), merge);
   const change = (next: (p: CameraPlanDoc) => CameraPlanDoc, merge?: string) => {
     setMessage(null);
     history.apply(next, merge);
@@ -317,6 +334,12 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
           onRemoveSign={(at) => change((p) => removeSign(p, at))}
         />
+        <SoundPanel
+          view={view}
+          plan={plan}
+          playerRef={playerRef}
+          onChange={(change, merge) => changeSound(change, merge)}
+        />
         <TranscriptEditor
           view={view}
           plan={plan}
@@ -340,6 +363,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           }}
           onUncover={(r) => change((p) => removeCovers(p, r))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
+          onBeat={(id) => change((p) => setBeat(p, id))}
+          onSilence={(r) => change((p) => setSilence(p, r))}
         />
         <Removed removed={view.removed} />
         <AskAi
@@ -516,6 +541,99 @@ function spokenWord(phrases: readonly CameraPhrase[], frame: number): number | n
   return spoken;
 }
 
+const SILENT: CameraSoundMake = { seconds: 0, music: null, effects: null };
+
+/** The music, the effects and the takes' own sound (C4c). */
+function SoundPanel({
+  view,
+  plan,
+  playerRef,
+  onChange,
+}: {
+  view: CameraCutView;
+  plan: CameraPlanDoc;
+  playerRef: RefObject<PlayerRef | null>;
+  onChange: (change: Partial<NonNullable<CameraPlanDoc["sound"]>>, merge?: string) => void;
+}) {
+  const sound = cameraSoundOf(plan);
+  const uploaded = view.player.sound.music?.uploaded ?? false;
+  const words = new Map(view.phrases.flatMap((p) => p.words).map((w) => [w.id, w]));
+  const beat = words.get(beatWord(plan));
+  const silence = keptSilence(plan, sound.silence);
+  const quiet = silence
+    ? view.phrases
+        .flatMap((p) => p.words)
+        .filter((w) => w.kept && w.id >= silence.first && w.id <= silence.last)
+        .map((w) => w.text)
+        .join(" ")
+    : null;
+  const seek = (frame: number | null | undefined) => {
+    if (frame === null || frame === undefined) return;
+    playerRef.current?.seekTo(Math.max(0, frame - 45));
+    playerRef.current?.play();
+  };
+  return (
+    <PanelSection title="Sonido">
+      <Toggle checked={sound.music} onChange={(music) => onChange({ music })}>
+        {uploaded
+          ? "La música que subiste, que baja cuando se habla"
+          : "Música: un hip hop tranquilo hecho para el video, que baja cuando se habla"}
+      </Toggle>
+      {sound.music && (
+        <>
+          <Slider
+            label="Volumen de la música"
+            value={Math.round(sound.volume * 100)}
+            onChange={(v) => onChange({ volume: v / 100 }, "sound-volume")}
+          />
+          {!uploaded && (
+            <div className="flex flex-col gap-1 text-sm text-ink-dim">
+              <p>
+                El ritmo entra en{" "}
+                <button
+                  type="button"
+                  className="text-ink underline decoration-dotted underline-offset-4"
+                  onClick={() => seek(beat?.frame)}
+                  title="Escuchar desde un poco antes"
+                >
+                  «{beat?.text ?? "?"}»
+                </button>
+                ; antes, solo acordes. Para cambiarlo, elegí otra palabra en el texto.
+              </p>
+              {quiet ? (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span>Sin música en «{quiet}».</span>
+                  <button
+                    type="button"
+                    className="studio-secondary h-7 text-xs"
+                    onClick={() => onChange({ silence: null })}
+                  >
+                    Sacar el silencio
+                  </button>
+                </p>
+              ) : (
+                <p className="text-xs text-ink-faint">
+                  Sin silencios. Una pregunta o un remate pega más sin música: elegilo en el texto y
+                  tocá «Silencio acá».
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <Toggle checked={sound.effects} onChange={(effects) => onChange({ effects })}>
+        Efectos: un golpe cuando entra el ritmo, un barrido en cada toma y cartel, y el cierre
+      </Toggle>
+      <Toggle checked={sound.takes} onChange={(takes) => onChange({ takes })}>
+        El sonido de las tomas de apoyo, bajito
+      </Toggle>
+      <p className="text-xs text-ink-faint">
+        Acá escuchás la voz como la grabaste; en el video exportado se limpia y se empareja.
+      </p>
+    </PanelSection>
+  );
+}
+
 const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at === id);
 
 /** The texts over the video: the big one at the start, the signs and the end card (C4b). */
@@ -658,6 +776,8 @@ function TranscriptEditor({
   onCover,
   onUncover,
   onSign,
+  onBeat,
+  onSilence,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -671,6 +791,8 @@ function TranscriptEditor({
   onCover: (range: { first: number; last: number }, momentId: string) => void;
   onUncover: (range: { first: number; last: number }) => void;
   onSign: (at: number, text: string) => void;
+  onBeat: (id: number) => void;
+  onSilence: (range: { first: number; last: number }) => void;
 }) {
   const { frame, playing } = usePlayerFrame(playerRef);
   const [picking, setPicking] = useState(false);
@@ -681,6 +803,9 @@ function TranscriptEditor({
   const spellId = useId();
   const anchor = useRef<number | null>(null);
   const coverOf = (id: number) => view.covers.find((c) => id >= c.first && id <= c.last);
+  const music = cameraSoundOf(plan).music;
+  const beat = music ? beatWord(plan) : null;
+  const silence = music ? keptSilence(plan, cameraSoundOf(plan).silence) : null;
   const touched = range
     ? view.covers.filter((c) => c.first <= range.last && c.last >= range.first)
     : [];
@@ -790,6 +915,26 @@ function TranscriptEditor({
                 {touched.length === 1 ? "Sacar la toma" : `Sacar las ${touched.length} tomas`}
               </button>
             )}
+            {selected[0]?.kept && selected[0].id !== beat && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="El ritmo de la música entra en esta palabra"
+                onClick={() => onBeat(range.first)}
+              >
+                Que entre el ritmo acá
+              </button>
+            )}
+            {allKept && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="Sin música mientras dice esto: pega más. El ritmo vuelve con el pedazo siguiente"
+                onClick={() => onSilence(range)}
+              >
+                Silencio acá
+              </button>
+            )}
             {selected[0]?.kept && (
               <button
                 type="button"
@@ -888,6 +1033,22 @@ function TranscriptEditor({
                   const cover = coverOf(word.id);
                   return (
                     <span key={word.id} className="contents">
+                      {word.id === beat && (
+                        <span
+                          className="self-center rounded-sm bg-panel-raised px-1 text-[10px] text-ink-dim"
+                          title="Acá entra el ritmo de la música"
+                        >
+                          ritmo
+                        </span>
+                      )}
+                      {word.id === silence?.first && (
+                        <span
+                          className="self-center rounded-sm bg-panel-raised px-1 text-[10px] text-ink-dim"
+                          title="Desde acá, sin música hasta el pedazo siguiente"
+                        >
+                          silencio
+                        </span>
+                      )}
                       {signAt(plan, word.id) && (
                         <span
                           className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"

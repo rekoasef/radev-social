@@ -88,6 +88,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   hook: "",
   signs: [],
   closing: "",
+  music: { beatAt: 14, silence: null },
   removed: [],
   doubts: [],
   ...over,

@@ -2,6 +2,7 @@ import type { EditFormat } from "@radev/core";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
 import {
   AbsoluteFill,
+  Audio,
   Easing,
   Img,
   interpolate,
@@ -12,6 +13,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
 import type { CameraVideoProps } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
@@ -39,8 +41,9 @@ export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "clos
 
 export const cameraVideoSize = (format: EditFormat) => EDIT_SIZE[format];
 
+/** A file of the edit's folder; a URL (`/media/...`, or `blob:` made in the panel) as it is. */
 const resolve = (base: string, path: string) =>
-  path.startsWith("/") ? path : base ? `${base}${path}` : staticFile(path);
+  /^(\/|blob:|data:)/.test(path) ? path : base ? `${base}${path}` : staticFile(path);
 
 /** Fills the frame, or whole over a blurred copy of itself. */
 function Framed({
@@ -357,10 +360,36 @@ function ClosingCard({
 /** Frames the end card comes in over the last words. */
 const CLOSING_LEAD = 10;
 
+/** The music: the code's or the uploaded one, making room for the voice, and fading at the end. */
+function Music({
+  music,
+  words,
+  frames,
+  base,
+}: {
+  music: { src: string; volume: number; uploaded: boolean };
+  words: CameraVideoProps["captions"]["words"];
+  frames: number;
+  base: string;
+}) {
+  const duck = useMemo(() => musicDuck(words, frames), [words, frames]);
+  // The code's ends on its own chord; an uploaded one fades in the last half second.
+  const fade = (f: number) => (music.uploaded ? Math.min(1, (frames - f) / (EDIT_FPS / 2)) : 1);
+  return (
+    <Audio
+      src={resolve(base, music.src)}
+      volume={(f) => music.volume * (duck[f] ?? 1) * Math.max(0, fade(f))}
+      loop={music.uploaded}
+    />
+  );
+}
+
 export function CameraVideo(props: CameraVideoProps) {
   const person = resolve(props.base, props.person.src);
   const look = lookOf(props.font);
   const groups = useMemo(() => captionGroups(props.captions.words), [props.captions.words]);
+  const frames = cameraVideoFrames(props);
+  const { music, effects, takes } = props.sound;
   return (
     <LookContext.Provider value={look}>
       <AbsoluteFill style={{ backgroundColor: "black" }}>
@@ -399,14 +428,16 @@ export function CameraVideo(props: CameraVideoProps) {
               <Framed
                 framing={cover.framing}
                 x={cover.x}
-                media={(style) =>
+                media={(style, copy) =>
                   cover.kind === "photo" ? (
                     <Img src={resolve(props.base, cover.src)} style={style} />
                   ) : (
                     <OffthreadVideo
                       src={resolve(props.base, cover.src)}
                       trimBefore={cover.source}
-                      muted
+                      muted={takes === 0 || copy}
+                      // Low, coming in and leaving softly: the voice goes on over it.
+                      volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
                       style={style}
                     />
                   )
@@ -437,6 +468,17 @@ export function CameraVideo(props: CameraVideoProps) {
             settings={props.captions.settings}
             accent={props.accent ?? WARM}
           />
+        ) : null}
+        {music?.src ? (
+          <Music
+            music={{ ...music, src: music.src }}
+            words={props.captions.words}
+            frames={frames}
+            base={props.base}
+          />
+        ) : null}
+        {effects ? (
+          <Audio src={resolve(props.base, effects)} volume={CAMERA_EFFECTS_VOLUME} />
         ) : null}
         {props.closing ? (
           <Sequence from={Math.max(0, props.closing.from - CLOSING_LEAD)}>

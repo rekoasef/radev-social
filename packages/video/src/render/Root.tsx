@@ -68,6 +68,12 @@ export const Root = () => (
           hook: null,
           signs: [],
           closing: null,
+          sound: {
+            make: { seconds: 0, music: null, effects: null },
+            music: null,
+            effects: null,
+            takes: 0,
+          },
           covers: [],
           captions: { settings: { show: true, y: 0.72, size: "medium" }, words: [] },
           accent: null,

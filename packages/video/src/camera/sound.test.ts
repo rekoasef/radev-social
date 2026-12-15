@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { cutPieces, wordFrame } from "./cut";
+import { beatWord, cameraBeatWord, cameraSoundMake, musicDuck } from "./mix";
+import type { CameraPlanDoc } from "./plan";
+import { makeEffects, makeMusic, SOUND_RATE, wavBytes } from "./sound";
+
+/** Phrases of one word per half second, with a second of pause between them. */
+function talk(...phrases: string[]) {
+  let id = 0;
+  let at = 1;
+  const placed = phrases.map((text) => {
+    const start = at;
+    const words = text.split(" ").map((word) => {
+      const from = at;
+      at += 0.5;
+      return { id: id++, word, start: from, end: at };
+    });
+    const end = at;
+    at += 1;
+    return { start, end, words };
+  });
+  return { seconds: at, phrases: placed };
+}
+
+// Words 0-3, 4-7, 8-11.
+const said = talk("hola esto es asi", "y esto otro es", "pero que pasa ahora");
+const plan = (sound?: CameraPlanDoc["sound"]) => ({
+  pieces: [
+    { first: 0, last: 3, why: "" },
+    { first: 4, last: 7, why: "" },
+    { first: 8, last: 11, why: "" },
+  ],
+  sound,
+});
+const settings = {
+  beatAt: null,
+  silence: null,
+  music: true,
+  volume: 0.5,
+  effects: true,
+  takes: true,
+};
+const pieces = cutPieces(said, plan().pieces);
+const talkFrames = pieces.reduce((sum, p) => sum + p.frames, 0);
+const make = (over: Partial<Parameters<typeof cameraSoundMake>[0]> = {}) =>
+  cameraSoundMake({
+    plan: plan(settings),
+    transcript: said,
+    pieces,
+    covers: [],
+    signs: [],
+    closing: null,
+    strong: [],
+    frames: talkFrames,
+    uploaded: false,
+    ...over,
+  });
+const second = (id: number, edge: "start" | "end" = "start") =>
+  (wordFrame(said, pieces, id, edge) ?? 0) / 30;
+
+describe("the music of an on-camera video", () => {
+  it("brings the rhythm in on the second piece unless a kept word was chosen", () => {
+    expect(cameraBeatWord(plan())).toBe(4);
+    expect(beatWord(plan({ ...settings, beatAt: 9 }))).toBe(9);
+    expect(beatWord(plan({ ...settings, beatAt: 40 }))).toBe(4);
+    expect(make().music?.beatAt).toBeCloseTo(second(4));
+  });
+
+  it("leaves a silence until the next piece, and stops on the end card with one chord", () => {
+    const quiet = make({
+      plan: plan({ ...settings, silence: { first: 8, last: 9 } }),
+      closing: { from: talkFrames, frames: 81 },
+      frames: talkFrames + 81,
+    });
+    expect(quiet.music?.silence?.from).toBeCloseTo(second(8));
+    // Nothing comes after the last piece: the music stays out until the talk ends.
+    expect(quiet.music?.silence?.to).toBeCloseTo(talkFrames / 30);
+    expect(quiet.music?.stopAt).toBeCloseTo((talkFrames + 7) / 30);
+    expect(quiet.effects?.map((c) => c.kind)).toEqual([
+      "hit",
+      "hit",
+      "riser",
+      "hit",
+      "whoosh",
+      "hit",
+      "ending",
+    ]);
+  });
+
+  it("makes no music of its own with uploaded music or with it off, and no effects when off", () => {
+    expect(make({ uploaded: true }).music).toBeNull();
+    expect(make({ uploaded: true }).effects?.some((c) => c.kind === "ending")).toBe(false);
+    expect(make({ plan: plan({ ...settings, music: false }) }).music).toBeNull();
+    expect(make({ plan: plan({ ...settings, effects: false }) }).effects).toBeNull();
+  });
+
+  it("puts a whoosh on each take that comes in, a hit on a flash, and a pop on strong words", () => {
+    const cues = make({
+      covers: [
+        { from: 60, frames: 30, enter: "whip" },
+        { from: 90, frames: 30, enter: "flash" },
+        { from: 120, frames: 30, enter: "none" },
+      ],
+      signs: [{ from: 200, frames: 60 }],
+      strong: [3.2],
+    }).effects;
+    const kinds = cues?.map((c) => `${c.kind}@${c.at.toFixed(2)}`);
+    expect(kinds).toEqual([
+      "hit@0.00",
+      `hit@${second(4).toFixed(2)}`,
+      "whoosh@1.80",
+      "whoosh@2.80",
+      "hit@3.00",
+      "whoosh@4.80",
+      "whoosh@6.57",
+      "pop@3.20",
+    ]);
+  });
+
+  it("lowers the music while somebody talks and brings it back in the pauses, smoothly", () => {
+    const level = musicDuck([{ start: 1, end: 2 }], 120);
+    expect(level[0]).toBe(1);
+    expect(level[45]).toBeCloseTo(0.3);
+    expect(level[110]).toBe(1);
+    for (let f = 1; f < level.length; f++) {
+      expect(Math.abs((level[f] ?? 0) - (level[f - 1] ?? 0))).toBeLessThan(0.2);
+    }
+  });
+
+  it("sounds the same every time, and is a WAV that lasts what the video", () => {
+    const music = { seconds: 6, beatAt: 2, silence: null, stopAt: null };
+    const a = makeMusic(music);
+    const b = makeMusic(music);
+    expect(a.left.length).toBe(6 * SOUND_RATE);
+    expect(a.left).toEqual(b.left);
+    // Nothing but chords before the rhythm, drums after it: more energy.
+    const energy = (from: number, to: number) => {
+      let sum = 0;
+      for (let i = from * SOUND_RATE; i < to * SOUND_RATE; i++) sum += (a.left[i] ?? 0) ** 2;
+      return sum;
+    };
+    expect(energy(2, 4)).toBeGreaterThan(energy(0, 2));
+    const wav = wavBytes(makeEffects([{ kind: "hit", at: 0.5, gain: 0.5, pan: 0 }], 2), 0.8);
+    const view = new DataView(wav.buffer);
+    expect(String.fromCharCode(...wav.slice(0, 4))).toBe("RIFF");
+    expect(view.getUint32(24, true)).toBe(SOUND_RATE);
+    expect(wav.length).toBe(44 + 2 * SOUND_RATE * 4);
+  });
+});

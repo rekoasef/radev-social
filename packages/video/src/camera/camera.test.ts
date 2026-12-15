@@ -10,9 +10,12 @@ import {
   phraseRange,
   removeCovers,
   removeSign,
+  setBeat,
+  setCameraSound,
   setCameraText,
   setCover,
   setSignText,
+  setSilence,
   setWordsKept,
   spelledWord,
   spellWord,
@@ -33,7 +36,7 @@ import {
   withoutBadParts,
 } from "./plan";
 import { cameraPlanJson, cameraTranscriptText } from "./prompts";
-import { type CameraVideoPropsInput, cameraVideoProps } from "./props";
+import { type CameraVideoPropsInput, cameraVideoProps, withCameraSound } from "./props";
 import {
   CAMERA_FAR,
   CAMERA_NEAR,
@@ -117,6 +120,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   hook: "",
   signs: [],
   closing: "",
+  music: { beatAt: 14, silence: null },
   removed: [],
   doubts: [],
   ...over,
@@ -742,5 +746,87 @@ describe("the texts over the video", () => {
     const plan = addSign(doc(), 14, "Se plancha");
     const result = setWordsKept(plan, said, { first: 14, last: 23 }, false);
     expect(result.ok && result.plan.signs).toEqual([]);
+  });
+});
+
+describe("the sound of the cut", () => {
+  it("keeps where the AI brings the rhythm in and the silence, if their words stayed", () => {
+    expect(doc({ music: { beatAt: 14, silence: { first: 30, last: 33 } } }).sound).toMatchObject({
+      beatAt: 14,
+      silence: { first: 30, last: 33 },
+      music: true,
+      effects: true,
+      takes: true,
+    });
+    expect(doc({ music: { beatAt: 2, silence: { first: 2, last: 5 } } }).sound).toMatchObject({
+      beatAt: null,
+      silence: null,
+    });
+    expect(JSON.parse(cameraPlanJson(doc(), catalog)).music).toEqual({
+      beatAt: 14,
+      silence: null,
+    });
+  });
+
+  it("changes the beat, the silence and the settings by hand, only over words that stayed", () => {
+    const plan = doc();
+    expect(setBeat(plan, 20).sound?.beatAt).toBe(20);
+    expect(setBeat(plan, 1)).toBe(plan);
+    expect(setSilence(plan, { first: 33, last: 30 }).sound?.silence).toEqual({
+      first: 30,
+      last: 33,
+    });
+    expect(setSilence(plan, { first: 2, last: 5 })).toBe(plan);
+    expect(setCameraSound(plan, { volume: 0.2 }).sound).toMatchObject({ volume: 0.2, music: true });
+  });
+
+  it("plays the uploaded music instead of the code's, and the files the code made", () => {
+    const asset = (id: string, ref: string, kind: "video" | "music") => ({
+      id,
+      ref,
+      kind,
+      preparedFile: `edits/e1/prepared/${ref}.${kind === "video" ? "mp4" : "m4a"}`,
+      width: kind === "video" ? 1080 : null,
+      height: kind === "video" ? 1920 : null,
+      seconds: 30,
+      preparedAt: new Date(),
+      problem: null,
+    });
+    const props = (assets: CameraVideoPropsInput["assets"], plan = doc()) =>
+      cameraVideoProps({
+        edit: { id: "e1", format: "9x16" },
+        plan,
+        transcript: said,
+        assets,
+        brand: { accent: null, font: null },
+        brandLogo: null,
+        copies: "render",
+        base: "",
+      });
+    const own = props([asset("rec", "v1", "video")]);
+    expect(own?.sound.music).toEqual({ src: null, volume: 0.5, uploaded: false });
+    expect(own?.sound.make.music).not.toBeNull();
+    expect(own?.sound.takes).toBeGreaterThan(0);
+    const made = own && withCameraSound(own, { music: "sound/music.wav", effects: "sound/fx.wav" });
+    expect([made?.sound.music?.src, made?.sound.effects]).toEqual([
+      "sound/music.wav",
+      "sound/fx.wav",
+    ]);
+
+    const theirs = props([asset("rec", "v1", "video"), asset("m1", "m1", "music")]);
+    expect(theirs?.sound.music).toEqual({ src: "prepared/m1.m4a", volume: 0.5, uploaded: true });
+    expect(theirs?.sound.make.music).toBeNull();
+    const kept = theirs && withCameraSound(theirs, { music: "sound/music.wav", effects: null });
+    expect(kept?.sound.music?.src).toBe("prepared/m1.m4a");
+
+    const quiet = props(
+      [asset("rec", "v1", "video")],
+      setCameraSound(doc(), { music: false, effects: false, takes: false }),
+    );
+    expect([quiet?.sound.music, quiet?.sound.make.effects, quiet?.sound.takes]).toEqual([
+      null,
+      null,
+      0,
+    ]);
   });
 });

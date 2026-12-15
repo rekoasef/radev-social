@@ -139,6 +139,14 @@ export const cameraPlanAnswerSchema = z.object({
   signs: z.array(signSchema).max(10),
   /** The phrase that stays with the brand's logo at the end; empty: no end card. */
   closing: z.string().trim().max(CAMERA_TEXT_MAX),
+  /**
+   * The music (C4c): the word where the rhythm comes in, and the words that hit harder without
+   * music (null: none).
+   */
+  music: z.object({
+    beatAt: z.number().int().min(0),
+    silence: z.object(wordRange).nullable(),
+  }),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -166,6 +174,21 @@ export const cameraPlanDocSchema = z.object({
   hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   signs: z.array(signSchema).optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
+  /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
+  sound: z
+    .object({
+      /** The word where the rhythm comes in; null: the default (`cameraBeatWord`). */
+      beatAt: z.number().int().min(0).nullable(),
+      silence: z.object(wordRange).nullable(),
+      /** The music made by code, or the uploaded one; off: none. */
+      music: z.boolean(),
+      /** How loud the music is when nobody talks, from 0 to 1. */
+      volume: z.number().min(0).max(1),
+      effects: z.boolean(),
+      /** The takes' own sound, low, under the voice. */
+      takes: z.boolean(),
+    })
+    .optional(),
   /** Where the face is in the recording (0 to 1), marked by the operator; without it, `DEFAULT_FACE`. */
   face: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   /** The captions as the operator left them; without them, the default (`cameraCaptionsOf`). */
@@ -179,6 +202,25 @@ export const cameraPlanDocSchema = z.object({
 });
 export type CameraPlanDoc = z.infer<typeof cameraPlanDocSchema>;
 export type CameraCut = Pick<CameraPlanDoc, "pieces" | "covers">;
+
+/** The sound of a cut nobody touched: music, effects and the takes' own sound. */
+export const DEFAULT_CAMERA_SOUND = {
+  beatAt: null,
+  silence: null,
+  music: true,
+  volume: 0.5,
+  effects: true,
+  takes: true,
+} as const satisfies NonNullable<CameraPlanDoc["sound"]>;
+
+/** A silence over words that stayed, in order; else none. */
+export function keptSilence(
+  plan: Pick<CameraPlanDoc, "pieces">,
+  silence: { first: number; last: number } | null,
+): { first: number; last: number } | null {
+  if (!silence || silence.last < silence.first) return null;
+  return keptWord(plan, silence.first) && keptWord(plan, silence.last) ? silence : null;
+}
 
 /** The words that stay. */
 export const keptWord = (plan: Pick<CameraPlanDoc, "pieces">, id: number) =>
@@ -273,6 +315,11 @@ export function cameraPlanDoc(
     hook: answer.hook || null,
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     closing: answer.closing || null,
+    sound: {
+      ...DEFAULT_CAMERA_SOUND,
+      beatAt: keptWord({ pieces }, answer.music.beatAt) ? answer.music.beatAt : null,
+      silence: keptSilence({ pieces }, answer.music.silence),
+    },
     removed: answer.removed,
     doubts,
     ...meta,
