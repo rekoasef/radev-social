@@ -2,6 +2,7 @@
 
 import {
   EDIT_FPS,
+  type EditPlan,
   type EditPlanScene,
   editVoiceTrack,
   MAX_SCENES,
@@ -36,6 +37,13 @@ const TAIL = 48;
 /** Ruler steps, in seconds: the smallest one with at least 64 px between marks. */
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60];
 
+/** A ruler mark: 0:07, and 0:07,5 for the half-second marks of the closest zoom. */
+function rulerLabel(seconds: number) {
+  const whole = Math.floor(seconds);
+  const half = seconds - whole >= 0.25 ? ",5" : "";
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}${half}`;
+}
+
 type Trim = { index: number; edge: "start" | "end"; x: number; key: string };
 
 const url = (base: string, path: string) => (path.startsWith("/") ? path : `${base}${path}`);
@@ -52,6 +60,7 @@ export function EditTimeline({ editor }: { editor: Editor }) {
   const pps = fit * zoom;
   const inner = total * pps + TAIL;
   const now = frame / EDIT_FPS;
+  const texts = useMemo(() => layoutTexts(plan, starts), [plan, starts]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -204,7 +213,7 @@ export function EditTimeline({ editor }: { editor: Editor }) {
       <div className="flex min-h-0 flex-1">
         <div className={`${LABELS} shrink-0 border-r border-bezel text-[11px] text-ink-faint`}>
           <div style={{ height: RULER }} />
-          <TrackLabel height={ROWS.texts}>Textos</TrackLabel>
+          <TrackLabel height={textsHeight(texts.lanes)}>Textos</TrackLabel>
           <TrackLabel height={ROWS.video}>Video</TrackLabel>
           {cut.context.voice !== "none" && <TrackLabel height={ROWS.voice}>Voz</TrackLabel>}
           <TrackLabel height={ROWS.music}>Música</TrackLabel>
@@ -233,14 +242,12 @@ export function EditTimeline({ editor }: { editor: Editor }) {
                   className="timecode absolute top-0 h-full border-l border-bezel-strong pl-1 text-[10px] leading-[22px] text-ink-faint"
                   style={{ left: m * pps }}
                 >
-                  {m % 60 === 0 && m > 0
-                    ? `${m / 60}:00`
-                    : `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`}
+                  {rulerLabel(m)}
                 </span>
               ))}
             </div>
 
-            <TextsTrack editor={editor} pps={pps} />
+            <TextsTrack editor={editor} pps={pps} layout={texts} />
             <VideoTrack editor={editor} pps={pps} />
             {cut.context.voice !== "none" && <VoiceTrack editor={editor} pps={pps} />}
             <MusicTrack editor={editor} pps={pps} />
@@ -266,38 +273,83 @@ function TrackLabel({ height, children }: { height: number; children: string }) 
   );
 }
 
-function TextsTrack({ editor, pps }: { editor: Editor; pps: number }) {
-  const { plan, starts } = editor;
+type TextBox = {
+  key: string;
+  sceneKey: string;
+  id: string;
+  text: string;
+  /** Seconds in the video. */
+  from: number;
+  until: number;
+  lane: number;
+};
+
+const TEXT_LANE = 22;
+const textsHeight = (lanes: number) => Math.max(ROWS.texts, 4 + lanes * TEXT_LANE);
+
+/**
+ * The texts of every scene placed in the video, each in the first row free at its start: two
+ * texts on screen at the same time go one above the other instead of on top of each other.
+ */
+function layoutTexts(plan: EditPlan, starts: number[]): { boxes: TextBox[]; lanes: number } {
+  const boxes: TextBox[] = plan.scenes.flatMap((scene, index) =>
+    (scene.texts ?? []).map((text) => {
+      const start = (starts[index] ?? 0) / EDIT_FPS;
+      const id = text.id ?? text.text;
+      return {
+        key: `${scene.id}-${id}`,
+        sceneKey: scene.id ?? String(index),
+        id,
+        text: text.text,
+        from: start + Math.min(text.from, scene.seconds),
+        until: start + Math.min(scene.seconds, text.until ?? scene.seconds),
+        lane: 0,
+      };
+    }),
+  );
+  const ends: number[] = [];
+  for (const box of [...boxes].sort((a, b) => a.from - b.from)) {
+    const free = ends.findIndex((end) => end <= box.from + 0.01);
+    box.lane = free === -1 ? ends.length : free;
+    ends[box.lane] = box.until;
+  }
+  return { boxes, lanes: Math.max(1, ends.length) };
+}
+
+function TextsTrack({
+  editor,
+  pps,
+  layout,
+}: {
+  editor: Editor;
+  pps: number;
+  layout: { boxes: TextBox[]; lanes: number };
+}) {
   return (
-    <div className="relative border-b border-bezel" style={{ height: ROWS.texts }}>
-      {plan.scenes.flatMap((scene, index) =>
-        (scene.texts ?? []).map((text) => {
-          const start = (starts[index] ?? 0) / EDIT_FPS;
-          const end = Math.min(scene.seconds, text.until ?? scene.seconds);
-          const from = Math.min(text.from, scene.seconds);
-          const id = text.id ?? text.text;
-          const selected = id === editor.selectedTextId;
-          return (
-            <button
-              key={`${scene.id}-${id}`}
-              type="button"
-              onClick={() =>
-                editor.selectText(
-                  scene.id ?? String(index),
-                  id,
-                  Math.round((start + from) * EDIT_FPS) + 6,
-                )
-              }
-              aria-pressed={selected}
-              className={`absolute top-1 bottom-1 truncate rounded-sm px-1.5 text-left text-[11px] ${selected ? "bg-ink text-console" : "bg-tally-blue/25 text-ink hover:bg-tally-blue/40"}`}
-              style={{ left: (start + from) * pps + 1, width: Math.max(8, (end - from) * pps - 2) }}
-              title={text.text}
-            >
-              {text.text}
-            </button>
-          );
-        }),
-      )}
+    <div className="relative border-b border-bezel" style={{ height: textsHeight(layout.lanes) }}>
+      {layout.boxes.map((box) => {
+        const selected = box.id === editor.selectedTextId;
+        return (
+          <button
+            key={box.key}
+            type="button"
+            onClick={() =>
+              editor.selectText(box.sceneKey, box.id, Math.round(box.from * EDIT_FPS) + 6)
+            }
+            aria-pressed={selected}
+            className={`absolute truncate rounded-sm px-1.5 text-left text-[11px] ${selected ? "bg-ink text-console" : "bg-tally-blue/25 text-ink hover:bg-tally-blue/40"}`}
+            style={{
+              top: 3 + box.lane * TEXT_LANE,
+              height: TEXT_LANE - 2,
+              left: box.from * pps + 1,
+              width: Math.max(8, (box.until - box.from) * pps - 2),
+            }}
+            title={box.text}
+          >
+            {box.text}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -519,11 +571,11 @@ function VoiceTrack({ editor, pps }: { editor: Editor; pps: number }) {
                 pps={pps}
                 color="#3dd68c"
               />
-              {pps >= 60 ? (
+              {wordsFit(words, clip.at / EDIT_FPS + seconds, pps) ? (
                 words.map((w) => (
                   <span
                     key={`${w.start}-${w.word}`}
-                    className="absolute bottom-0 text-[10px] leading-3 text-ink"
+                    className="absolute bottom-0 whitespace-nowrap text-[10px] leading-3 text-ink"
                     style={{ left: (w.start - clip.at / EDIT_FPS) * pps + 2 }}
                   >
                     {w.word}
@@ -542,6 +594,20 @@ function VoiceTrack({ editor, pps }: { editor: Editor; pps: number }) {
       )}
     </div>
   );
+}
+
+/** About how wide a word is at 10 px, in px. */
+const WORD_PX = 5.6;
+
+/**
+ * Whether every word fits in the room up to the next one (or the end of its part): then each goes
+ * under its moment; if not, the part shows its sentence, so words never overlap or get cut.
+ */
+function wordsFit(words: readonly { word: string; start: number }[], end: number, pps: number) {
+  return words.every((w, i) => {
+    const next = words[i + 1]?.start ?? end;
+    return (next - w.start) * pps - 3 >= (w.word.length + 1) * WORD_PX;
+  });
 }
 
 function ClipWave({
