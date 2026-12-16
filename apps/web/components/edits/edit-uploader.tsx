@@ -9,7 +9,7 @@ import {
 import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
-import { type EditActionState, finishUploadingAction } from "@/app/(panel)/edits/actions";
+import { type EditActionState, finishUploadingAction } from "@/app/(panel)/(studio)/edits/actions";
 
 // The upload of an edit's material, in parts of 8 MB (ADR 0037). Files go one at a time; a part
 // that fails is sent again (up to five times, waiting longer each time), and the server always

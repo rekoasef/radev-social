@@ -5,7 +5,7 @@ import { ConsoleClock } from "@/components/console/console-clock";
 import { Tally } from "@/components/console/tally";
 import appMark from "@/components/panel/app-mark.png";
 import { BrandSwitcher } from "@/components/panel/brand-switcher";
-import { PanelDock, PanelNav } from "@/components/panel/panel-nav";
+import { PanelDock, PanelNav, SharedLinks, SpaceSwitcher } from "@/components/panel/panel-nav";
 import { UserMenu } from "@/components/panel/user-menu";
 import { getBrandContext } from "@/lib/active-brand";
 import { db } from "@/lib/db";
@@ -20,6 +20,8 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
     countVideosWaiting(db),
   ]);
   const badges = { "/review": inReview, "/videos": videosWaiting };
+  // Two spaces, Carruseles and Estudio (ADR 0042): their pages live in the route groups
+  // (carousels) and (studio); this layout is what they share.
   const switchable = brands
     .filter((brand) => brand.archivedAt === null)
     .map(({ slug, name, codePrefix }) => ({ slug, name, codePrefix }));
@@ -46,6 +48,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
                 </Tally>
               </span>
             </Link>
+            <SpaceSwitcher badges={badges} className="hidden md:block" />
             {activeBrand ? (
               <BrandSwitcher brands={switchable} activeSlug={activeBrand.slug} />
             ) : (
@@ -53,11 +56,15 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
             )}
           </div>
           <div className="flex items-center gap-5 sm:gap-6">
-            <div className="hidden sm:block">
+            <div className="hidden lg:block">
               <ConsoleClock />
             </div>
+            <SharedLinks />
             <UserMenu name={user.name} email={user.email} image={user.image} />
           </div>
+        </div>
+        <div className="mx-auto max-w-[1400px] px-4 pb-3 sm:px-8 md:hidden">
+          <SpaceSwitcher badges={badges} />
         </div>
         <div className="mx-auto hidden max-w-[1400px] px-4 sm:px-8 md:block">
           <PanelNav badges={badges} />

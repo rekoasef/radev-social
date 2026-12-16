@@ -2,9 +2,11 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { LogOut } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { sharedSections } from "./sections";
 
 function initials(name: string) {
   return name
@@ -45,6 +47,23 @@ export function UserMenu({
               <span className="plate-text text-ink-faint">Operador</span>
               <span className="mt-1 text-sm text-ink">{name}</span>
               <span className="truncate text-xs text-ink-dim">{email}</span>
+            </div>
+            {/* Phone: Marcas and Ajustes have no room in the top bar (desktop: SharedLinks). */}
+            <div className="border-b border-bezel p-1 md:hidden">
+              {sharedSections.map((section) => {
+                const Icon = section.icon;
+                return (
+                  <Menu.LinkItem
+                    key={section.href}
+                    className="console-item"
+                    closeOnClick
+                    render={<Link href={section.href} />}
+                  >
+                    <Icon className="size-4 text-ink-dim" aria-hidden="true" />
+                    <span className="text-sm">{section.label}</span>
+                  </Menu.LinkItem>
+                );
+              })}
             </div>
             <div className="p-1">
               <Menu.Item

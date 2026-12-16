@@ -284,6 +284,62 @@
       0 18px 40px -18px rgb(0 0 0 / 0.8);
   }
 
+  /* Space switcher (Carruseles · Estudio, ADR 0042): two keys on one bezel, the lit one is where
+     you are. On the phone it takes the full width under the top bar. */
+  .space-switch {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--color-bezel-strong);
+    border-radius: 7px;
+    background: var(--color-console);
+  }
+  .space-key {
+    @apply plate-text;
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 4px;
+    color: var(--color-ink-dim);
+    white-space: nowrap;
+    transition:
+      color 160ms ease-out,
+      background-color 160ms ease-out;
+  }
+  .space-key:hover {
+    color: var(--color-ink);
+  }
+  .space-key[aria-current="page"] {
+    color: var(--color-ink);
+    background: var(--color-panel-raised);
+    box-shadow: inset 0 0 0 1px var(--color-bezel-strong);
+  }
+  /* Marcas and Ajustes in the top bar: shared by both spaces. */
+  .shared-key {
+    @apply plate-text;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 4px;
+    color: var(--color-ink-dim);
+    transition:
+      color 160ms ease-out,
+      background-color 160ms ease-out;
+  }
+  .shared-key:hover {
+    color: var(--color-ink);
+  }
+  .shared-key[aria-current="page"] {
+    color: var(--color-ink);
+    background: var(--color-panel);
+  }
+
   /* Panel navigation: console keys on desktop, a dock on the phone. */
   .nav-key {
     @apply plate-text;
@@ -309,20 +365,6 @@
     height: 2px;
     background: var(--color-ink);
   }
-  .nav-key[aria-disabled="true"] {
-    color: var(--color-ink-faint);
-    cursor: default;
-  }
-  .nav-phase {
-    @apply timecode;
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    padding: 2px 4px;
-    border: 1px solid var(--color-bezel-strong);
-    border-radius: 2px;
-    color: var(--color-ink-faint);
-  }
-
   .dock {
     position: fixed;
     inset: auto 0 0;
@@ -352,10 +394,6 @@
     height: 2px;
     background: var(--color-ink);
   }
-  .dock-key[aria-disabled="true"] {
-    color: var(--color-ink-faint);
-    opacity: 0.7;
-  }
   .dock-label {
     font-size: 10.5px;
     line-height: 1;
@@ -373,7 +411,7 @@
     background: var(--color-tally-amber);
     border-radius: 999px;
   }
-  /* Nine sections: on narrow phones the labels give up size and tracking so they don't touch. */
+  /* Six sections: on narrow phones the labels give up size and tracking so they don't touch. */
   @media (max-width: 26rem) {
     .dock-label {
       font-size: 9.5px;
@@ -385,16 +423,6 @@
     top: 5px;
     left: calc(50% + 6px);
   }
-  .dock-phase {
-    @apply timecode;
-    position: absolute;
-    top: 5px;
-    right: calc(50% - 22px);
-    font-size: 9px;
-    line-height: 1;
-    color: var(--color-ink-faint);
-  }
-
   /* Brand switcher and operator badge in the top bar. */
   .switcher {
     display: inline-flex;

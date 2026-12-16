@@ -23,7 +23,7 @@ import {
 } from "@radev/video";
 import type { PlayerRef } from "@remotion/player";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { restoreEditPlanAction, saveEditPlanAction } from "@/app/(panel)/edits/actions";
+import { restoreEditPlanAction, saveEditPlanAction } from "@/app/(panel)/(studio)/edits/actions";
 import type { EditCutView } from "@/lib/edit-cut";
 import { AiPanel, ExportButton, VersionsPanel, VoicePanel } from "./edit-panels";
 import { EditPlayer } from "./edit-player";

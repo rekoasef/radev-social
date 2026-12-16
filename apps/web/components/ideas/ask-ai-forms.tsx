@@ -8,7 +8,7 @@ import {
   RESEARCH_FOCUS_MAX,
 } from "@radev/core";
 import { useActionState, useId } from "react";
-import { type IdeaFormState, requestIdeasAction } from "@/app/(panel)/ideas/actions";
+import { type IdeaFormState, requestIdeasAction } from "@/app/(panel)/(carousels)/ideas/actions";
 
 const idle: IdeaFormState = { status: "idle" };
 const COUNTS = Array.from(

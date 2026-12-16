@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { recreationStatusAction } from "@/app/(panel)/videos/desk-actions";
+import { recreationStatusAction } from "@/app/(panel)/(studio)/videos/desk-actions";
 import { CopyButton } from "@/components/posts/copy-button";
 
 /** After this long without an answer, the video-worker is probably not running. */

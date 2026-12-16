@@ -11,7 +11,7 @@ import {
 } from "@radev/slides";
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import { applyLookAction } from "@/app/(panel)/posts/actions";
+import { applyLookAction } from "@/app/(panel)/(carousels)/posts/actions";
 import { SlidePreview } from "@/components/brands/slide-preview";
 import { PostStrip } from "./post-strip";
 

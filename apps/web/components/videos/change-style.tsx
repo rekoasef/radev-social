@@ -2,7 +2,7 @@
 
 import { STYLE_LABELS, STYLE_USES, VIDEO_STYLES, type VideoStyle } from "@radev/core";
 import { useActionState, useId, useState } from "react";
-import { changeStyleAction, type DeskState } from "@/app/(panel)/videos/desk-actions";
+import { changeStyleAction, type DeskState } from "@/app/(panel)/(studio)/videos/desk-actions";
 import { DeskErrors } from "./desk-errors";
 
 const idle: DeskState = { status: "idle" };

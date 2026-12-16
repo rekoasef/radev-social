@@ -57,7 +57,7 @@ El 2026-12-09 el operador pidió además **un editor como CapCut, con lo esencia
 - Se sube: videos, fotos, logo, música y un audio de voz. La voz es una de tres: de ElevenLabs, el audio subido o ninguna. Sin música subida, una generada por código.
 - Fotos JPG, PNG o WebP. Una HEIC se rechaza con el aviso de exportarla como JPG (Safari ya la convierte al subir desde el iPhone).
 - Marca opcional: colores, tipografía y logo salen de la marca (regla 6); sin marca, un estilo neutro.
-- En el panel: botón «Editar mi material» dentro de Videos, sin sección nueva en el menú.
+- En el panel: botón «Editar mi material» dentro de Videos, sin sección nueva en el menú. **Reemplazado por el ADR 0042 (2026-12-16):** «Editar mi material» es una pestaña del espacio Estudio.
 
 ### Dónde vive
 - **Tablas aparte** de las de creación: `edits` (pedido, marca, formato, etapa), `edit_assets` (archivo, tipo, duración, medidas, cuadros) y `edit_documents` (plan, control, voz, render, versionados). La tabla `videos` tiene etapas propias de los documentales y mezclarlas complicaría las dos.

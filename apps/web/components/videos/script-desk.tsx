@@ -7,7 +7,7 @@ import {
   type DeskState,
   drawFramesAction,
   rejectScriptAction,
-} from "@/app/(panel)/videos/desk-actions";
+} from "@/app/(panel)/(studio)/videos/desk-actions";
 import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
 import type { RecordingPart, RecordingState } from "@/lib/video-recording";

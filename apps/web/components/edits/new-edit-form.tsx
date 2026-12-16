@@ -13,7 +13,7 @@ import {
 } from "@radev/core";
 import { Play, Square } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
-import { createEditAction, type EditActionState } from "@/app/(panel)/edits/actions";
+import { createEditAction, type EditActionState } from "@/app/(panel)/(studio)/edits/actions";
 import { Plate } from "@/components/console/plate";
 
 const idle: EditActionState = { status: "idle" };

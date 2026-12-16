@@ -29,7 +29,10 @@ import {
 } from "@radev/slides";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useActionState, useEffect, useMemo, useState } from "react";
-import { type SaveCarouselState, saveCarouselAction } from "@/app/(panel)/posts/actions";
+import {
+  type SaveCarouselState,
+  saveCarouselAction,
+} from "@/app/(panel)/(carousels)/posts/actions";
 import { SlidePreview } from "@/components/brands/slide-preview";
 import { HOOK_LABELS } from "@/lib/hooks";
 import { LayerEditor, LayerToolbar, useLayerSelection } from "./layer-editor";

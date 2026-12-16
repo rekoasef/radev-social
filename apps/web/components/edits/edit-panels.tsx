@@ -8,7 +8,7 @@ import {
   type EditActionState,
   exportEditAction,
   makeVoiceAction,
-} from "@/app/(panel)/edits/actions";
+} from "@/app/(panel)/(studio)/edits/actions";
 import type { EditCutView } from "@/lib/edit-cut";
 import { BackToUploadButton } from "./edit-controls";
 import { clock, discardedReasons, type Editor, type Plan, type VoiceState } from "./editor-model";

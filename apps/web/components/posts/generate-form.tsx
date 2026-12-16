@@ -2,7 +2,10 @@
 
 import { HOOK_TYPES } from "@radev/slides";
 import { useActionState, useId, useState } from "react";
-import { type GenerateState, generateCarouselAction } from "@/app/(panel)/posts/actions";
+import {
+  type GenerateState,
+  generateCarouselAction,
+} from "@/app/(panel)/(carousels)/posts/actions";
 import { HOOK_LABELS } from "@/lib/hooks";
 import { type PickedScreenshot, ScreenshotPicker } from "./screenshot-picker";
 

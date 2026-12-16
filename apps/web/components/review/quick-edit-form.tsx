@@ -3,7 +3,7 @@
 import type { SlideTexts, TextField } from "@radev/slides";
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { type QuickEditState, quickEditAction } from "@/app/(panel)/review/actions";
+import { type QuickEditState, quickEditAction } from "@/app/(panel)/(carousels)/review/actions";
 
 const idle: QuickEditState = { status: "idle" };
 

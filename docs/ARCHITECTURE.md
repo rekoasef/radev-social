@@ -70,11 +70,12 @@ Los registros DNS se crean donde estén los nameservers del dominio (Hostinger o
 ```
 apps/
   web/
-    app/(panel)/brands/     CRUD de marcas: identidad, assets, documentos, pilares, slots, IA
-    app/(panel)/posts/      listado, editor, versiones
-    app/(panel)/calendar/   calendario (F4)
-    app/(panel)/ideas/      banco de ideas
-    app/(panel)/settings/   ruteo de IA, límites, integraciones
+    app/(panel)/            lo compartido (ADR 0042): login obligatorio y barra de arriba (espacios, marca, Marcas, Ajustes)
+      brands/               CRUD de marcas: identidad, assets, documentos, pilares, slots, IA
+      settings/             ruteo de IA, límites, integraciones
+      (carousels)/          espacio Carruseles: Inicio (/), review, posts (listado, editor, versiones), ideas, calendar, metrics
+      (studio)/             espacio Estudio: videos (§14) y edits (§15)
+    components/panel/sections.ts  los dos espacios y sus secciones (`panelSpaces`, `sharedSections`, `spaceOf`)
     app/render/             páginas de render (solo red interna)
   worker/
     src/jobs/               un archivo por job

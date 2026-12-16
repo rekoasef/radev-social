@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useId } from "react";
-import { markPublishedAction, type PublishState } from "@/app/(panel)/posts/actions";
+import { markPublishedAction, type PublishState } from "@/app/(panel)/(carousels)/posts/actions";
 
 const idle: PublishState = { status: "idle" };
 

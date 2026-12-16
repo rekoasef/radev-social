@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { type DiscardState, discardPostAction } from "@/app/(panel)/posts/actions";
+import { type DiscardState, discardPostAction } from "@/app/(panel)/(carousels)/posts/actions";
 
 const idle: DiscardState = { status: "idle" };
 

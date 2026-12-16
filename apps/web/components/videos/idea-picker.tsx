@@ -7,7 +7,7 @@ import {
   removeDoneTopicAction,
   requestIdeasAction,
   type VideoActionState,
-} from "@/app/(panel)/videos/actions";
+} from "@/app/(panel)/(studio)/videos/actions";
 import { Tally } from "@/components/console/tally";
 import { IDEA_MODE_LABELS, type IdeaBoard } from "@/lib/video-ideas";
 

@@ -1,7 +1,10 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
-import { type ScheduleState, schedulePostAction } from "@/app/(panel)/posts/schedule-actions";
+import {
+  type ScheduleState,
+  schedulePostAction,
+} from "@/app/(panel)/(carousels)/posts/schedule-actions";
 
 const idle: ScheduleState = { status: "idle" };
 

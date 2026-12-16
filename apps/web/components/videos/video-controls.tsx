@@ -5,7 +5,7 @@ import {
   discardVideoAction,
   retryVideoAction,
   type VideoActionState,
-} from "@/app/(panel)/videos/actions";
+} from "@/app/(panel)/(studio)/videos/actions";
 
 const idle: VideoActionState = { status: "idle" };
 

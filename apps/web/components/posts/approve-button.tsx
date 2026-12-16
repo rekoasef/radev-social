@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { type ApproveState, approvePostAction } from "@/app/(panel)/posts/actions";
+import { type ApproveState, approvePostAction } from "@/app/(panel)/(carousels)/posts/actions";
 
 const idle: ApproveState = { status: "idle" };
 

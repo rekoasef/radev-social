@@ -2,7 +2,7 @@
 
 import { REJECTION_FEEDBACK_MAX, REJECTION_FEEDBACK_MIN } from "@radev/core";
 import { useActionState, useId, useState } from "react";
-import { type RejectState, rejectPostAction } from "@/app/(panel)/posts/actions";
+import { type RejectState, rejectPostAction } from "@/app/(panel)/(carousels)/posts/actions";
 
 const idle: RejectState = { status: "idle" };
 

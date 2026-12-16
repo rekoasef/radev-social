@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import {
   getSlideRewriteAction,
   requestSlideRewriteAction,
-} from "@/app/(panel)/posts/rewrite-actions";
+} from "@/app/(panel)/(carousels)/posts/rewrite-actions";
 import { SlidePreview } from "@/components/brands/slide-preview";
 
 // "Rehacer con IA": asks the worker to rewrite the selected slide with an instruction and shows

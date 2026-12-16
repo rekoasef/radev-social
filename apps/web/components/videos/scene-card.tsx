@@ -2,7 +2,7 @@
 
 import { Replace } from "lucide-react";
 import { useActionState, useEffect, useId, useState } from "react";
-import { type DeskState, editSceneAction } from "@/app/(panel)/videos/desk-actions";
+import { type DeskState, editSceneAction } from "@/app/(panel)/(studio)/videos/desk-actions";
 import { Tally, type TallyState } from "@/components/console/tally";
 import type { FactView, Piece, SceneView } from "@/lib/video-script";
 import { DeskErrors } from "./desk-errors";

@@ -19,7 +19,7 @@ import {
 } from "@radev/core";
 import { Play, Square } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
-import { createVideoAction, type VideoActionState } from "@/app/(panel)/videos/actions";
+import { createVideoAction, type VideoActionState } from "@/app/(panel)/(studio)/videos/actions";
 import { IdeaPicker } from "@/components/videos/idea-picker";
 import { TOPIC_MAX, TOPIC_MIN } from "@/lib/video-form";
 import type { IdeaBoard } from "@/lib/video-ideas";

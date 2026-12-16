@@ -10,7 +10,7 @@ import {
   type EditActionState,
   reopenEditAction,
   retryEditAction,
-} from "@/app/(panel)/edits/actions";
+} from "@/app/(panel)/(studio)/edits/actions";
 
 const idle: EditActionState = { status: "idle" };
 

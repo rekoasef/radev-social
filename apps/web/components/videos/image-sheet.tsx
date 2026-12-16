@@ -8,7 +8,7 @@ import {
   editSceneAction,
   pinImageAction,
   pinStatusAction,
-} from "@/app/(panel)/videos/desk-actions";
+} from "@/app/(panel)/(studio)/videos/desk-actions";
 import type { ImageView } from "@/lib/video-script";
 import { DeskErrors } from "./desk-errors";
 import { RecreateScene } from "./recreate-scene";

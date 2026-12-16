@@ -2,7 +2,7 @@
 
 import { IDEA_ANGLE_MAX, IDEA_TITLE_MAX, IDEA_TITLE_MIN } from "@radev/core";
 import { useActionState, useId } from "react";
-import { createIdeaAction, type IdeaFormState } from "@/app/(panel)/ideas/actions";
+import { createIdeaAction, type IdeaFormState } from "@/app/(panel)/(carousels)/ideas/actions";
 
 const idle: IdeaFormState = { status: "idle" };
 

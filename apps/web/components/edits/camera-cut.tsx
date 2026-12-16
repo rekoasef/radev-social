@@ -32,7 +32,10 @@ import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/re
 import type { PlayerRef } from "@remotion/player";
 import { Crosshair, Redo2, Save, TriangleAlert, Undo2, X } from "lucide-react";
 import { type RefObject, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
-import { restoreCameraPlanAction, saveCameraPlanAction } from "@/app/(panel)/edits/actions";
+import {
+  restoreCameraPlanAction,
+  saveCameraPlanAction,
+} from "@/app/(panel)/(studio)/edits/actions";
 import {
   type CameraCutSource,
   type CameraCutView,

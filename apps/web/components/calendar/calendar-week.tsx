@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { movePostAction } from "@/app/(panel)/calendar/actions";
+import { movePostAction } from "@/app/(panel)/(carousels)/calendar/actions";
 import { Tally, type TallyState } from "@/components/console/tally";
 import { cn } from "@/lib/utils";
 

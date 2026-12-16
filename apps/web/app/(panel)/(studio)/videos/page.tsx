@@ -12,7 +12,7 @@ import { describeVideo, folders } from "@/lib/video-display";
 import { studioFloor } from "@/lib/video-floor";
 import { STUDIO_TIME_ZONE, startOfDay, startOfMonth } from "@/lib/video-time";
 
-export const metadata: Metadata = { title: "Estudio · RAdev Social" };
+export const metadata: Metadata = { title: "Videos · RAdev Social" };
 
 const number = new Intl.NumberFormat("es-AR");
 
@@ -60,16 +60,13 @@ export default async function VideosPage() {
             <span className="hidden sm:inline">
               {videos.length} videos · {working} trabajando
             </span>
-            <Link href="/edits" className="console-button">
-              Editar mi material
-            </Link>
             <Link href="/videos/new" className="console-button">
               Nuevo video
             </Link>
           </span>
         }
       >
-        Estudio
+        Videos
       </Plate>
 
       {first && (

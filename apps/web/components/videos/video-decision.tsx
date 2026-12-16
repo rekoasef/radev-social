@@ -7,7 +7,7 @@ import {
   rejectVideoAction,
   reopenVideoAction,
   returnToScriptAction,
-} from "@/app/(panel)/videos/desk-actions";
+} from "@/app/(panel)/(studio)/videos/desk-actions";
 import { DeskErrors } from "./desk-errors";
 
 const idle: DeskState = { status: "idle" };

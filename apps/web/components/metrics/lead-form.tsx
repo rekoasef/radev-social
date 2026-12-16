@@ -9,7 +9,10 @@ import {
   type LeadStatus,
 } from "@radev/core";
 import { useActionState, useEffect, useId, useRef } from "react";
-import { type LeadFormState, saveLeadAction } from "@/app/(panel)/metrics/leads/actions";
+import {
+  type LeadFormState,
+  saveLeadAction,
+} from "@/app/(panel)/(carousels)/metrics/leads/actions";
 
 const idle: LeadFormState = { status: "idle" };
 

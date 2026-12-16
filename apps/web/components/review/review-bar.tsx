@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { SlideTexts, TextField } from "@radev/slides";
 import { useActionState, useState } from "react";
-import { type ApproveState, approvePostAction } from "@/app/(panel)/posts/actions";
+import { type ApproveState, approvePostAction } from "@/app/(panel)/(carousels)/posts/actions";
 import { DiscardForm } from "@/components/posts/discard-form";
 import { RejectForm } from "@/components/posts/reject-form";
 import { QuickEditForm } from "./quick-edit-form";
