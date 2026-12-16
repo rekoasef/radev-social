@@ -8,9 +8,16 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-15)
+> ### ▶ Retomar acá (última sesión: 2026-12-16)
 >
-> **▶▶ PRÓXIMO PASO: que el operador pruebe el video a cámara entero con login** en «Parce, las bolsas (prueba C2)» (base de la fábrica): sacar y recuperar frases, corregir palabras, palabras fuertes, la cara, las tomas, los textos y los carteles, el sonido (ritmo, silencio, volumen), guardar, deshacer, versiones, «Exportar», mirar, aprobar y descargar. Para «Pedirle a la IA» con las reglas nuevas (textos y música), reconstruir antes la imagen del worker (`docker compose --profile video build video-worker`). Después: C5 (ADR 0037) y los gráficos animados que quedaron para después de C4. **C1 a C4 programados**, sin deploy. El video exportado de la prueba está en `/tmp/claude-1000/s/193426481681/scratchpad/parce-export.mp4` (fábrica; se borra al reiniciar).
+> **En `main` y en producción desde el 2026-12-16** (`c8d2c56`; deploy desde la fábrica): toda la cadena de video que faltaba (`feat/video-format` ⊂ `feat/video-styles` ⊂ `feat/video-camera`, más los arreglos de la línea de tiempo de `feat/editor-capcut`), pasada a `main` como fast-forward. Entraron: elegir el formato (ADR 0039), los estilos que rotan (ADR 0040, S1 y S2), el editor a pantalla completa y los videos a cámara (C1 a C4c, con exportar).
+> - Antes: tipos, 1.794 tests y el build de la web en verde; en el servidor, 74 GB libres y ningún trabajo activo (producción no tenía ediciones; 9 videos aprobados).
+> - Después: `deploy.sh` salió bien y el login responde; migraciones `0044`–`0047` aplicadas (solo agregan columnas y vuelven a crear controles más amplios; nada se borró); el `video-worker` tiene el Whisper `large-v3-turbo` (547 MB) y las colas `edit.*` (con `edit.transcribe`); sin errores en los logs. El seed no creó rutas de IA: el corte a cámara usa `edit.plan`, que ya estaba.
+> - **No probado en el servidor:** exportar un video a cámara (ARM, renderiza más lento). Conviene la primera prueba con una edición corta.
+> - Ramas que ya están enteras en `main` y se pueden borrar: `feat/video-variety`, `feat/video-format`, `feat/video-styles`, `feat/video-camera`, `feat/editor-capcut` (su `9443630`, el mapa de ramas, quedó viejo con este deploy) y `feat/video-edit`.
+> - Pendiente chico: `pnpm build` en la raíz falla porque `spikes/video-camera` tiene un script `build` que arma un video (pide argumentos). El build de Docker no se ve afectado (solo compila la web); para la app, `pnpm turbo run build --filter='./apps/*' --filter='./packages/*'`. Arreglo propuesto: renombrar ese script.
+>
+> **▶▶ PRÓXIMO PASO: que el operador pruebe el video a cámara entero con login** en «Parce, las bolsas (prueba C2)» (base de la fábrica; o con una grabación nueva en producción): sacar y recuperar frases, corregir palabras, palabras fuertes, la cara, las tomas, los textos y los carteles, el sonido (ritmo, silencio, volumen), guardar, deshacer, versiones, «Exportar», mirar, aprobar y descargar. Para «Pedirle a la IA» con las reglas nuevas (textos y música), reconstruir antes la imagen del worker (`docker compose --profile video build video-worker`). Después: C5 (ADR 0037) y los gráficos animados que quedaron para después de C4. **C1 a C4 programados**, en producción desde el 2026-12-16. El video exportado de la prueba está en `/tmp/claude-1000/s/193426481681/scratchpad/parce-export.mp4` (fábrica; se borra al reiniciar).
 >
 > **C4c-2 hecho (2026-12-15): exportar.** Sin migración.
 > - «Exportar» en el editor a cámara (junto a «Guardar»; espera a que se guarde). La web controla la charla (pedazos, duración) y encola el render; el worker usa uno propio para el video a cámara.
@@ -71,7 +78,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >    - Por eso los plazos subieron: `edit.voice` a 45 min y `video.recording` a 60. El panel avisa que tarda unas cinco veces lo que dura.
 >    - Sin medir: con un render a la vez (estimado, cerca del doble).
 >
-> Las referencias para C2 a C4 son `spikes/video-camera` (README y código) y el video `corte-prueba-3.mp4`. **Skills por marca: decidido, ADR 0041**, se programa con C2 o después. Los estilos *Policial* y *Crónica* (ADR 0040, S3) quedaron en pausa a pedido del operador. Nada de esto está en `main` ni en producción.
+> Las referencias para C2 a C4 son `spikes/video-camera` (README y código) y el video `corte-prueba-3.mp4`. **Skills por marca: decidido, ADR 0041**, se programa con C2 o después. Los estilos *Policial* y *Crónica* (ADR 0040, S3) quedaron en pausa a pedido del operador. En `main` y en producción desde el 2026-12-16 (`c8d2c56`).
 >
 > **▶ EN CURSO: videos a cámara (ADR 0037, «Segunda versión»; rama `feat/video-camera`, sale de `feat/editor-capcut`; aprobado el 2026-12-14).** Una persona habla a cámara y se corta eligiendo frases de la transcripción. Etapas C0 a C5 en el ROADMAP.
 > - **C0 hecho (2026-12-14).** `spikes/video-camera` (resultados en su README) con una grabación real de Parce (143 s y 5 tomas de apoyo): quedó en 36 s con el guion completo, y una segunda escucha confirmó que ningún corte se comió una palabra. Video en `Descargas\camara-prueba\corte-prueba.mp4` (fábrica). A mano: 5 palabras de los subtítulos y la posición de la cara.
