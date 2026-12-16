@@ -84,6 +84,15 @@ YouTube no monetiza los canales donde los videos parecen hechos con molde (ADR 0
 | 2 | 6 de 8 títulos con la forma «Nombre: frase» | Publicación | Nada lo miraba | Aviso del patrón del canal y los últimos títulos en el pedido |
 | 3 | Dos arranques «El 7 de noviembre de…» / «El 19 de mayo de…» | Guion | La cronología arranca con fecha y lugar, y nada comparaba con los videos anteriores | Aviso (las fechas cuentan como la misma forma) y las primeras frases de los últimos videos en el pedido de Guion |
 
+## La miniatura dice el título (2026-12-16)
+
+Pedido del operador: la miniatura casi nunca tenía que ver con el título. En la base local: «D.B. Cooper: el secuestro de 1971 que el FBI nunca resolvió» tenía «EL SALTO / SIN RASTRO»; «1922: lo que Carter vio primero en la tumba de Tutankamón», «DIJO ALGO / DISTINTO».
+
+| # | Problema | Oficina | Causa | Arreglo |
+|---|---|---|---|---|
+| 1 | El texto de la miniatura no era el título | Publicación, render | La IA escribía un texto aparte (etiqueta, 2 o 3 líneas) y nada lo comparaba con el título | **El texto es el título y lo pone el código** (`thumbTitleLayout`): lo de antes de los dos puntos, gigante; el resto, debajo; sin dos puntos, entero. Sin etiqueta roja. La IA solo elige la imagen, el encuadre y hasta 2 palabras **del título** para resaltar (control de código). `PROMPT_VERSION` 7. Al rehacer la miniatura de un video viejo, también sale con su título |
+| 2 | La imagen no mostraba lo que nombra el título | Publicación | La regla pedía «una cara que mira» antes que el tema | La regla pide primero que muestre el tema del título (si nombra un hecho, ese hecho). No tiene control de código |
+
 ## Lo que todavía no se controla
 
 - **Parecido de ideas:** el control de parecido compara palabras. Dos títulos o ganchos que dicen lo mismo con otras palabras no se marcan.

@@ -34,8 +34,8 @@ export type ThumbnailProps = {
   /** alto / ancho de la imagen */
   aspect: number;
   view: { cx: number; cy: number; vw: number };
-  kicker: string;
-  lines: string[];
+  /** El título del video: la miniatura dice eso y nada más. */
+  title: string;
   accent: string;
 };
 
@@ -59,8 +59,7 @@ export function thumbnailProps(
     image: image.file,
     aspect,
     view,
-    kicker: t.kicker,
-    lines: t.lines,
+    title: publication.title,
     accent: t.accent,
   };
 }

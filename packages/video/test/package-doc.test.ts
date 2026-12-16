@@ -22,14 +22,25 @@ describe("thumbnailProps", () => {
     expect(v.cx).toBeLessThan(pub.thumbnail.cx);
   });
 
-  it("carries the text and the image file", () => {
+  it("says the video's title, with the accent and the image file", () => {
     const p = thumbnailProps(pub, image(1.5), "9x16");
     expect(p).toMatchObject({
-      kicker: pub.thumbnail.kicker,
-      lines: pub.thumbnail.lines,
+      title: pub.title,
       accent: pub.thumbnail.accent,
       image: image(1.5).file,
     });
+  });
+
+  it("an old package with the AI's texts still reads, and its thumbnail says the title", () => {
+    const old = {
+      ...pub,
+      thumbnail: { ...pub.thumbnail, kicker: "CASO REAL", lines: ["EL ROBO", "SIN RASTRO"] },
+    };
+    const doc = { publication: old, credits: "c", descriptionNormal: "a" };
+    const parsed = packageDocSchema.safeParse({ ...doc, thumbnails: { "16x9": "package/y.png" } });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(thumbnailProps(parsed.data.publication, image(0.7), "16x9").title).toBe(pub.title);
   });
 });
 

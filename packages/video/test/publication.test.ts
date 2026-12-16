@@ -42,13 +42,22 @@ describe("publicación de la Mona Lisa", () => {
     expect(checkPublication(m, script, starts).join("\n")).toMatch(/no se usa en el video/);
   });
 
-  it("rechaza más de 6 palabras y un acento que no está en las líneas", () => {
+  it("rechaza un resaltado que no está en el título o de más de 2 palabras", () => {
     const m = structuredClone(publication);
-    m.thumbnail.lines = ["UNO DOS TRES", "CUATRO CINCO", "SEIS SIETE"];
-    m.thumbnail.accent = "OTRA";
-    const e = checkPublication(m, script, starts).join("\n");
-    expect(e).toMatch(/7 palabras; máximo 6/);
-    expect(e).toMatch(/accent/);
+    m.thumbnail.accent = "SIN RASTRO";
+    expect(checkPublication(m, script, starts).join("\n")).toMatch(
+      /"SIN RASTRO" tiene que estar escrito igual en el título/,
+    );
+    m.thumbnail.accent = "robo Mona Lisa";
+    expect(checkPublication(m, script, starts).join("\n")).toMatch(/3 palabras; máximo 2/);
+    // Las mayúsculas no importan: está en el título.
+    m.thumbnail.accent = "LOUVRE";
+    expect(checkPublication(m, script, starts)).toEqual([]);
+  });
+
+  it("no acepta que la IA escriba otro texto para la miniatura", () => {
+    const m = { ...publication, thumbnail: { ...publication.thumbnail, lines: ["OTRA", "COSA"] } };
+    expect(publicationSchema.safeParse(m).success).toBe(false);
   });
 
   it("rechaza capítulos que no empiezan en la escena 1 o a menos de 10 s", () => {

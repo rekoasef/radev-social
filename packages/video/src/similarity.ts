@@ -40,7 +40,7 @@ export type VideoFingerprint = {
   opening?: string;
   /** The last scene's narration (the question to the viewer). */
   closing?: string;
-  /** The thumbnail's texts: kicker, lines and accent. */
+  /** The thumbnail's texts, in videos from before 2026-12-16 (the newer ones say their title). */
   thumbnail?: string;
   /** The thumbnail's small label («CASO REAL»), apart: alike across the channel, not in pairs. */
   kicker?: string;
@@ -81,7 +81,8 @@ const publicationView = z.object({
   title: z.string().optional(),
   hook: z.string().optional(),
   thumbnail: z
-    .object({ kicker: z.string(), lines: z.array(z.string()), accent: z.string() })
+    // Before 2026-12-16 the AI wrote these texts; now the thumbnail says the title (no texts).
+    .object({ kicker: z.string().optional(), lines: z.array(z.string()).optional() })
     .optional(),
 });
 
@@ -108,7 +109,7 @@ export function videoFingerprint(source: FingerprintSource): VideoFingerprint {
     opening: s?.scenes[0]?.narration,
     closing: s && s.scenes.length > 1 ? s.scenes[s.scenes.length - 1]?.narration : undefined,
     // The kicker repeats by design more often (a year, a label): it is compared on its own.
-    thumbnail: thumb ? thumb.lines.join(" ") : undefined,
+    thumbnail: thumb?.lines ? thumb.lines.join(" ") : undefined,
     kicker: thumb?.kicker,
     hook: p?.hook,
     images: [...images],

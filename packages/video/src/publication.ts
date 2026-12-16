@@ -10,6 +10,21 @@ const chapterSchema = z
   .object({ scene: z.number().int().min(1), title: z.string().min(3).max(40) })
   .strict();
 
+/**
+ * La miniatura: la IA elige la imagen, el encuadre y qué palabras del título se resaltan. El texto es
+ * el título del video y lo pone el código (pedido del operador, 2026-12-16): antes la IA escribía
+ * otro y casi nunca tenía que ver con el título.
+ */
+const thumbnailSchema = z
+  .object({
+    image: z.string().regex(/^i\d{2,3}$/),
+    cx: z.number().min(0).max(1),
+    cy: z.number().min(0).max(1),
+    vw: z.number().min(0.25).max(1),
+    accent: z.string().min(2).max(24),
+  })
+  .strict();
+
 export const publicationSchema = z
   .object({
     title: z.string().min(10).max(70),
@@ -19,17 +34,7 @@ export const publicationSchema = z
       .min(3)
       .max(5),
     chapters: z.array(chapterSchema).min(4).max(8),
-    thumbnail: z
-      .object({
-        image: z.string().regex(/^i\d{2,3}$/),
-        cx: z.number().min(0).max(1),
-        cy: z.number().min(0).max(1),
-        vw: z.number().min(0.25).max(1),
-        kicker: z.string().min(2).max(18),
-        lines: z.array(z.string().min(2).max(14)).min(2).max(3),
-        accent: z.string().min(2).max(14),
-      })
-      .strict(),
+    thumbnail: thumbnailSchema,
   })
   .strict();
 export type Publication = z.infer<typeof publicationSchema>;
@@ -40,6 +45,11 @@ export type Publication = z.infer<typeof publicationSchema>;
  */
 export const packagePublicationSchema = publicationSchema.extend({
   chapters: z.array(chapterSchema).max(8),
+  // The packages from before 2026-12-16 keep the texts the AI wrote; they are no longer drawn.
+  thumbnail: thumbnailSchema.extend({
+    kicker: z.string().optional(),
+    lines: z.array(z.string()).optional(),
+  }),
 });
 
 /**
@@ -83,13 +93,14 @@ export function checkPublication(m: Publication, script: Script, starts: number[
       );
     }
   }
-  const words = m.thumbnail.lines.join(" ").split(/\s+/).filter(Boolean);
-  if (words.length > 6) errs.push(`thumbnail.lines › ${words.length} palabras; máximo 6`);
+  // The thumbnail says the title (thumbTitleLayout): what it highlights has to be in it.
   const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const lineWords = new Set(words.map(norm));
-  if (!m.thumbnail.accent.split(/\s+/).every((w) => lineWords.has(norm(w)))) {
+  const titleWords = new Set(m.title.split(/\s+/).map(norm));
+  const accent = m.thumbnail.accent.split(/\s+/).filter(Boolean);
+  if (accent.length > 2) errs.push(`thumbnail.accent › ${accent.length} palabras; máximo 2`);
+  if (!accent.every((w) => titleWords.has(norm(w)))) {
     errs.push(
-      `thumbnail.accent › "${m.thumbnail.accent}" tiene que estar escrito igual en las líneas`,
+      `thumbnail.accent › "${m.thumbnail.accent}" tiene que estar escrito igual en el título`,
     );
   }
   // Without the 16:9 video there are no chapters (ADR 0039): the Short has none.

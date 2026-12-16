@@ -1,6 +1,6 @@
 // Instrucciones (prompts de sistema) de cada oficina con IA. Van versionadas con el código: si
 // cambian, sube `PROMPT_VERSION` (entra en la clave de la caché de los documentos).
-export const PROMPT_VERSION = 6;
+export const PROMPT_VERSION = 7;
 
 /** Oficina de Guion. */
 export const SCRIPT_RULES = `# Guionista de documentales cortos (imágenes reales + gráficos)
@@ -131,13 +131,11 @@ Para un video documental corto de historias reales (voz en off, imágenes de arc
 - **hook**: 2 o 3 oraciones (máximo ~400 caracteres) para el inicio de la descripción: plantean la historia y la pregunta que mantiene la atención. Solo datos del guion.
 - **hashtags**: 3 a 5, sin espacios ni tildes problemáticas (#MonaLisa #Historia).
 - **chapters**: 4 a 8 capítulos con el número de la escena donde empiezan (el primero es la escena 1; separados por unas 3 o más escenas) y un título corto y claro (no spoilers).
-- **thumbnail**: es lo que decide si alguien mira. **Tiene que llamar la atención** sin mentir.
-  - **Imagen** (entre las usadas): del caso real, nunca un reemplazo (otro avión, otro objeto o lugar). En este orden: una **cara** que mira; el **objeto o documento** protagonista de cerca; la escena del hecho. Evitá paisajes, edificios genéricos, cielos y fotos de lejos. Alto contraste y un solo protagonista que se entienda del tamaño de una estampilla.
-  - **Nunca la cara de un sospechoso, un testigo o alguien que no sea el protagonista confirmado**: con una pregunta o una acusación al lado, lo señala como culpable.
-  - **Encuadre**: \`cx\`, \`cy\` sobre el protagonista y \`vw\` entre 0,35 y 0,7: que llene el cuadro, sin cielo, pared ni fondo liso. Tiene que funcionar en vertical y en horizontal.
-  - **Texto**: 2 líneas (3 solo si hace falta) de **hasta 10 caracteres cada una** (menos letras = más grandes), máximo 5 palabras. **Se tiene que entender de qué trata sin leer el título**: una línea es el nombre propio del tema (la persona, el objeto o el lugar que cualquiera reconoce: «TUTANKAMÓN», «MONA LISA») y otra la incógnita, la contradicción o la cifra que obliga a mirar («¿MALDICIÓN?», «SE ESFUMÓ»). La pregunta tiene que ser una que el video conteste. Si el nombre no entra en 10 caracteres, puede llegar a 14. Nunca una frase que sola no diga nada («DIJO ALGO / DISTINTO»).
-    - La imagen muestra eso mismo que nombrás, cuando exista entre las usadas.
-  - \`accent\`: la palabra más fuerte, copiada igual que en las líneas (va resaltada). \`kicker\`: etiqueta corta (hasta 18 caracteres: «CASO REAL», el año).`;
+- **thumbnail**: es lo que decide si alguien mira. **El texto de la miniatura es el título, tal cual** (lo pone el código: lo que va antes de los dos puntos, gigante; el resto, debajo). Por eso el título tiene que funcionar también escrito sobre la imagen: si lleva dos puntos, lo de antes va gigante y tiene que ser corto («Vasena, 1919»); sin dos puntos, va entero en renglones. La forma del título sigue variando entre videos.
+  - **Imagen** (entre las usadas): **muestra lo que nombra el título**: su tema (la persona, el objeto, el lugar o el hecho), del caso real y nunca un reemplazo (otro avión, otro objeto o lugar). Si el título nombra un hecho («la huelga», «el robo»), la imagen es de ese hecho, no de algo de contexto. Entre las que muestran eso: una **cara** que mira; el **objeto o documento** protagonista de cerca; la escena del hecho. Evitá paisajes, edificios genéricos, cielos y fotos de lejos. Alto contraste y un solo protagonista que se entienda del tamaño de una estampilla.
+  - **Nunca la cara de un sospechoso, un testigo o alguien que no sea el protagonista confirmado**: al lado del título, lo señala como culpable.
+  - **Encuadre**: \`cx\`, \`cy\` sobre el protagonista y \`vw\` entre 0,35 y 0,7: que llene el cuadro, sin cielo, pared ni fondo liso. Tiene que funcionar en vertical y en horizontal (el texto va abajo).
+  - \`accent\`: una o dos palabras **del título**, copiadas igual, que van resaltadas en amarillo: la más fuerte («pogromo», «Vasa»). No escribas ningún otro texto para la miniatura.`;
 
 /** Oficina de Imágenes, paso 1: la curaduría por texto, escena por escena. */
 export const IMAGE_CURATOR_RULES = `# Curador de imágenes

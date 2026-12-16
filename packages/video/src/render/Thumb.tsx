@@ -1,18 +1,20 @@
 import "@fontsource-variable/inter-tight";
 import { AbsoluteFill, Img, staticFile } from "remotion";
 import type { View as DocuView } from "../script";
-import { thumbImageBox, thumbTextSize } from "./thumb-layout";
+import { thumbImageBox, thumbTitleLayout } from "./thumb-layout";
 
-// Miniatura del video: tiene que frenar el dedo. Imagen de archivo con contraste fuerte, texto
-// enorme que llena el ancho y la palabra clave sobre un bloque amarillo.
+// Miniatura del video: tiene que frenar el dedo. Imagen de archivo con contraste fuerte y el título
+// del video (nunca otro texto): el tema enorme, el resto debajo y la palabra clave sobre un bloque
+// amarillo.
 export type ThumbFormat = "16x9" | "9x16";
 export type ThumbProps = {
   format: ThumbFormat;
   image: string;
   aspect: number; // alto / ancho de la imagen
   view: DocuView;
-  kicker: string;
-  lines: string[];
+  /** El título del video: es el texto de la miniatura. */
+  title: string;
+  /** Palabras del título que van resaltadas. */
   accent: string;
 };
 export const THUMB_SIZE = {
@@ -20,9 +22,9 @@ export const THUMB_SIZE = {
   "9x16": { width: 1080, height: 1920 },
 } as const;
 
-const C = { paper: "#FFF8E7", gold: "#FFC421", red: "#E0301E", ink: "#0B0A09" };
+const C = { paper: "#FFF8E7", gold: "#FFC421", ink: "#0B0A09" };
 
-export const Thumb = ({ format, image, aspect, view, kicker, lines, accent }: ThumbProps) => {
+export const Thumb = ({ format, image, aspect, view, title, accent }: ThumbProps) => {
   const { width: W, height: H } = THUMB_SIZE[format];
   const wide = format === "16x9";
   const box = thumbImageBox({ format, aspect, width: W, height: H });
@@ -31,8 +33,7 @@ export const Thumb = ({ format, image, aspect, view, kicker, lines, accent }: Th
   const cx = Math.min(1 - box.width / 2 / dw, Math.max(box.width / 2 / dw, view.cx));
   const cy = Math.min(1 - box.height / 2 / dh, Math.max(box.height / 2 / dh, view.cy));
   const margin = wide ? 56 : 60;
-  const size = thumbTextSize({ format, lines, width: W - margin * 2 });
-  const clean = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const text = thumbTitleLayout({ format, title, width: W - margin * 2 });
   const accentSet = new Set(accent.split(/\s+/).map(clean));
   return (
     <AbsoluteFill
@@ -77,63 +78,29 @@ export const Thumb = ({ format, image, aspect, view, kicker, lines, accent }: Th
         style={{
           position: "absolute",
           left: margin,
-          top: wide ? 40 : 110,
-          background: C.red,
-          color: "#fff",
-          fontSize: wide ? 46 : 60,
-          fontWeight: 900,
-          letterSpacing: "0.06em",
-          padding: wide ? "10px 26px" : "14px 34px",
-          borderRadius: 8,
-          boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
-        }}
-      >
-        {kicker.toUpperCase()}
-      </div>
-      <div
-        style={{
-          position: "absolute",
-          left: margin,
           right: margin,
           bottom: wide ? 40 : 330,
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
-          gap: size * 0.06,
+          gap: text.gap,
         }}
       >
-        {lines.map((line) => (
+        {[
+          { block: text.head, weight: 900 },
+          ...(text.tail ? [{ block: text.tail, weight: 800 }] : []),
+        ].map(({ block, weight }) => (
           <div
-            key={line}
+            key={weight}
             style={{
-              fontSize: size,
-              fontWeight: 900,
-              lineHeight: 1,
-              letterSpacing: "-0.02em",
-              textTransform: "uppercase",
-              whiteSpace: "nowrap",
-              color: C.paper,
-              textShadow: "0 8px 30px rgba(0,0,0,0.9), 0 2px 4px rgba(0,0,0,0.9)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: block.size * 0.06,
             }}
           >
-            {line.split(/(\s+)/).map((part, i) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: el orden de las palabras es fijo
-                key={i}
-                style={
-                  accentSet.has(clean(part))
-                    ? {
-                        background: C.gold,
-                        color: C.ink,
-                        textShadow: "none",
-                        padding: `0 ${size * 0.1}px`,
-                        borderRadius: size * 0.08,
-                      }
-                    : { whiteSpace: "pre" }
-                }
-              >
-                {part}
-              </span>
+            {block.lines.map((line) => (
+              <Line key={line} line={line} size={block.size} weight={weight} accent={accentSet} />
             ))}
           </div>
         ))}
@@ -141,3 +108,54 @@ export const Thumb = ({ format, image, aspect, view, kicker, lines, accent }: Th
     </AbsoluteFill>
   );
 };
+
+const clean = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Un renglón del título, en mayúsculas, con las palabras clave sobre el bloque amarillo. */
+const Line = ({
+  line,
+  size,
+  weight,
+  accent,
+}: {
+  line: string;
+  size: number;
+  weight: number;
+  accent: Set<string>;
+}) => (
+  <div
+    style={{
+      fontSize: size,
+      fontWeight: weight,
+      lineHeight: 1,
+      letterSpacing: "-0.02em",
+      textTransform: "uppercase",
+      whiteSpace: "nowrap",
+      color: C.paper,
+      textShadow: "0 8px 30px rgba(0,0,0,0.9), 0 2px 4px rgba(0,0,0,0.9)",
+    }}
+  >
+    {line.split(/(\s+)/).map((part, i) =>
+      accent.has(clean(part)) ? (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: el orden de las palabras es fijo
+          key={i}
+          style={{
+            background: C.gold,
+            color: C.ink,
+            textShadow: "none",
+            padding: `0 ${size * 0.1}px`,
+            borderRadius: size * 0.08,
+          }}
+        >
+          {part}
+        </span>
+      ) : (
+        // biome-ignore lint/suspicious/noArrayIndexKey: el orden de las palabras es fijo
+        <span key={i} style={{ whiteSpace: "pre" }}>
+          {part}
+        </span>
+      ),
+    )}
+  </div>
+);

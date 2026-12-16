@@ -122,8 +122,7 @@ export const Root = () => (
           image: "",
           aspect: 1,
           view: { cx: 0.5, cy: 0.5, vw: 1 },
-          kicker: "",
-          lines: [],
+          title: "",
           accent: "",
         } satisfies ThumbProps
       }
