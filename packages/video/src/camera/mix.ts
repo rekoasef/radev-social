@@ -51,7 +51,10 @@ export function cameraSoundMake(input: {
   plan: Pick<CameraPlanDoc, "pieces" | "sound">;
   transcript: Transcript;
   pieces: readonly CutPiece[];
-  covers: readonly (Frames & { enter: "whip" | "zoom" | "flash" | "none" })[];
+  covers: readonly (Frames & {
+    enter: "whip" | "zoom" | "flash" | "none";
+    mark?: { at: number } | null;
+  })[];
   signs: readonly Frames[];
   /** The list of steps (C6a): `at`, where each one is named. */
   steps: (Frames & { items: readonly { at: number }[] }) | null;
@@ -107,6 +110,16 @@ export function cameraSoundMake(input: {
     if (cover.enter !== "none")
       whoosh(when - 0.2, cover.enter === "whip" ? 0.42 : 0.2, i % 2 ? 0.4 : -0.4);
     if (cover.enter === "flash") hit(when, 0.45);
+    // The marker drawing the circle (C6c).
+    if (cover.mark) {
+      cues.push({
+        kind: "scratch",
+        at: second(cover.from + cover.mark.at),
+        gain: 0.3,
+        pan: 0,
+        seconds: 0.42,
+      });
+    }
   }
   const last = input.covers.at(-1);
   if (last && last.from + last.frames < talk)

@@ -240,6 +240,16 @@ const hit = memo(() =>
     return Math.tanh(1.5 * Math.sin(phase)) * Math.exp(-5.5 * t) * Math.min(1, t / 0.002);
   }),
 );
+/** A marker on paper (C6c): the circle being drawn. */
+const scratch = memo((seconds: number) =>
+  sweep(
+    seconds,
+    (p) => 2600 + 1500 * Math.sin(p * 19),
+    (p) => Math.sin(Math.PI * p) * (0.55 + 0.45 * Math.sin(p * 31)),
+    61,
+    0.8,
+  ),
+);
 /** The tick of a step (C6a): two short wood-like knocks. */
 const tick = memo(() =>
   make(0.12, (t) => {
@@ -276,7 +286,13 @@ const riser = memo((seconds: number) =>
 /** One effect: what, when (seconds), how loud and on which side. */
 export type SoundCue =
   | { kind: "hit" | "pop" | "tick"; at: number; gain: number; pan: number }
-  | { kind: "whoosh" | "riser" | "ending"; at: number; gain: number; pan: number; seconds: number };
+  | {
+      kind: "whoosh" | "riser" | "ending" | "scratch";
+      at: number;
+      gain: number;
+      pan: number;
+      seconds: number;
+    };
 
 export function makeEffects(cues: readonly SoundCue[], seconds: number): Sound {
   const out = blank(seconds);
@@ -297,6 +313,9 @@ export function makeEffects(cues: readonly SoundCue[], seconds: number): Sound {
         break;
       case "riser":
         sound = riser(cue.seconds);
+        break;
+      case "scratch":
+        sound = scratch(cue.seconds);
         break;
       default:
         sound = ending(cue.seconds);

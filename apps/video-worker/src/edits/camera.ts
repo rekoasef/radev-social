@@ -9,6 +9,7 @@ import {
 } from "@radev/db";
 import {
   CAMERA_CATALOG_RULES,
+  CAMERA_MARK_RULES,
   type CameraCatalog,
   type CameraClip,
   type CameraPlanDoc,
@@ -17,6 +18,7 @@ import {
   cameraCatalogPrompt,
   cameraCatalogSchema,
   cameraClipsJson,
+  cameraMarkPrompt,
   cameraPlanAnswerSchema,
   cameraPlanCorrection,
   cameraPlanDoc,
@@ -27,11 +29,19 @@ import {
   cameraTranscriptText,
   checkCameraPlan,
   checkCameraTexts,
+  coverOfWord,
+  cutCovers,
+  cutPieces,
+  EDIT_FPS,
+  type EditTranscriptDoc,
   editTranscriptDocSchema,
+  markAnswerSchema,
+  markBoxOf,
   mergeCatalog,
   pickPlanFrames,
   uncataloguedClips,
   withoutBadParts,
+  wordFrame,
 } from "@radev/video";
 import type { EditAi } from "../ai";
 import type { Logger } from "../logger";
@@ -187,6 +197,13 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     }
   }
 
+  plan = await placeMark(deps, edit, {
+    plan,
+    before: current,
+    transcript: transcript.data,
+    filler,
+  });
+
   const outcome = await deps.complete(edit.id, [
     {
       kind: "plan",
@@ -203,6 +220,91 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   });
   return outcome.ok ? "planned" : "skipped";
 }
+
+/**
+ * Where the circle goes (C6c): the AI that cut did not see the takes, so another short request
+ * looks at the frame of the take at the circle's word and says where what is circled is. The same
+ * word of the cut before keeps the place it had (maybe marked by hand). Not found, or the request
+ * failing, leaves it without a place, so it is not drawn: a circle in the wrong place is worse
+ * than none. The operator marks it in the panel.
+ */
+async function placeMark(
+  deps: PlanCameraDeps,
+  edit: Edit,
+  input: {
+    plan: CameraPlanDoc;
+    before: CameraPlanDoc | null;
+    transcript: EditTranscriptDoc;
+    filler: readonly EditAsset[];
+  },
+): Promise<CameraPlanDoc> {
+  const { plan, before, transcript, filler } = input;
+  const { mark } = plan;
+  if (!mark) return plan;
+  const cover = coverOfWord(plan, mark.at);
+  const old = before?.mark;
+  const same = before && coverOfWord(before, mark.at)?.moment === cover?.moment;
+  if (old?.box && old.at === mark.at && same) {
+    return { ...plan, mark: { ...mark, box: old.box } };
+  }
+  const missing = (why: string): CameraPlanDoc => ({
+    ...plan,
+    doubts: [
+      ...plan.doubts,
+      `El círculo sobre «${mark.what}»: ${why} Marcalo en el panel o sacalo.`,
+    ],
+  });
+  const asset = filler.find((a) => a.ref === cover?.asset);
+  const second = asset ? takeSecond(plan, transcript, filler, mark.at) : null;
+  const shot = second === null ? undefined : nearest(asset?.frames ?? [], second);
+  if (!asset || !shot) return missing("no hay un cuadro de esa toma para ubicarlo.");
+  const answer = await deps.ai.run(edit, {
+    task: "edit.plan",
+    prompt: cameraMarkPrompt(mark.what),
+    files: { "CLAUDE.md": CAMERA_MARK_RULES },
+    schema: markAnswerSchema,
+    images: [
+      {
+        id: `${asset.ref}@${shot.at.toFixed(1)}`,
+        note:
+          asset.kind === "photo"
+            ? `${asset.ref}, foto`
+            : `${asset.ref}, segundo ${shot.at.toFixed(1)}`,
+        mime: "image/jpeg",
+        data: await deps.readFile(deps.absolute(shot.file)),
+      },
+    ],
+    effort: "low",
+    maxTurns: 2,
+    timeoutMs: AI_TIMEOUT_MS,
+  });
+  if (!answer.ok) {
+    deps.log.warn("circle not placed", { message: aiMessage(answer.error) });
+    return missing("no se pudo ubicar.");
+  }
+  const box = markBoxOf(answer.data);
+  deps.log.info("circle placed", { found: box !== null });
+  return box ? { ...plan, mark: { ...mark, box } } : missing("la IA no lo encontró en la toma.");
+}
+
+/** The second of the take that is on screen when a word is said, or null. */
+function takeSecond(
+  plan: CameraPlanDoc,
+  transcript: EditTranscriptDoc,
+  filler: readonly EditAsset[],
+  at: number,
+): number | null {
+  const pieces = cutPieces(transcript, plan.pieces);
+  const clips = filler.map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
+  const index = plan.covers.findIndex((c) => at >= c.first && at <= c.last);
+  const placed = cutCovers(plan, transcript, pieces, clips).find((c) => c.index === index);
+  const frame = wordFrame(transcript, pieces, at, "start");
+  if (!placed || frame === null) return null;
+  return placed.clipFrom + Math.max(0, frame - placed.from) / EDIT_FPS;
+}
+
+const nearest = <T extends { at: number }>(frames: readonly T[], second: number): T | undefined =>
+  [...frames].sort((a, b) => Math.abs(a.at - second) - Math.abs(b.at - second))[0];
 
 /** The kept frames of some files, with their second, spread evenly when there are too many. */
 async function frames(

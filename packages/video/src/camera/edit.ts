@@ -6,9 +6,11 @@ import { EDIT_FPS } from "../edits/framing";
 import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
+import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import {
   CAMERA_CARD_MAX,
+  CAMERA_MARK_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
@@ -16,6 +18,7 @@ import {
   type CameraCatalog,
   type CameraPlanDoc,
   cardPhoto,
+  coverOfWord,
   keptSilence,
   keptWord,
   strongWords,
@@ -114,6 +117,7 @@ export function setWordsKept(
     ...(signs ? { signs } : {}),
     ...(steps ? { steps } : {}),
     ...(compare !== undefined ? { compare } : {}),
+    ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
   };
   return {
     ok: true,
@@ -330,7 +334,11 @@ export function setCover(
     shows: moment.shows,
   };
   const covers = [...kept, cover].sort((a, b) => a.first - b.first);
-  return { ok: true, plan: { ...plan, covers }, droppedCovers: plan.covers.length - kept.length };
+  return {
+    ok: true,
+    plan: { ...plan, covers, ...withoutMarkOn(plan, { first, last }) },
+    droppedCovers: plan.covers.length - kept.length,
+  };
 }
 
 /** Takes out the takes over any of those words: the person is seen there. */
@@ -343,8 +351,41 @@ export function removeCovers(
     last: Math.max(range.first, range.last),
   };
   const covers = plan.covers.filter((c) => !overlaps(c, span));
-  return covers.length === plan.covers.length ? plan : { ...plan, covers };
+  return covers.length === plan.covers.length
+    ? plan
+    : { ...plan, covers, ...withoutMarkOn(plan, span) };
 }
+
+/** The circle goes if its take changes or goes (C6c): it was marked on that take. */
+function withoutMarkOn(
+  plan: CameraPlanDoc,
+  span: { first: number; last: number },
+): Partial<CameraPlanDoc> {
+  const { mark } = plan;
+  if (!mark) return {};
+  // Its take is touched (it goes or changes), or a new one goes over its word.
+  const take = coverOfWord(plan, mark.at);
+  const touched = take ? overlaps(take, span) : mark.at >= span.first && mark.at <= span.last;
+  return touched ? { mark: null } : {};
+}
+
+/**
+ * A circle over something seen in the take over a word that stayed (C6c), instead of the one
+ * there was. It is not drawn until its place is marked (`setMarkBox`), unless it is the same word.
+ */
+export function setMark(plan: CameraPlanDoc, at: number, what: string): CameraPlanDoc {
+  const clean = what.trim().replace(/\s+/g, " ").slice(0, CAMERA_MARK_MAX).trim();
+  if (!clean || !keptWord(plan, at) || !coverOfWord(plan, at)) return plan;
+  const box = plan.mark?.at === at ? plan.mark.box : null;
+  return { ...plan, mark: { at, what: clean, box } };
+}
+
+/** Where the circle goes, in the take; null: not drawn. */
+export function setMarkBox(plan: CameraPlanDoc, box: MarkBox | null): CameraPlanDoc {
+  return plan.mark ? { ...plan, mark: { ...plan.mark, box } } : plan;
+}
+
+export const removeMark = (plan: CameraPlanDoc): CameraPlanDoc => ({ ...plan, mark: null });
 
 /** How a word is written in the captions: corrected by hand or by the AI, or as it was heard. */
 export function spelledWord(

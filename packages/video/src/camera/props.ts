@@ -7,6 +7,7 @@ import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
+import { markInFrame } from "./mark";
 import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
 import { type CameraCardPhoto, type CameraPlanDoc, keptWord } from "./plan";
 import {
@@ -52,6 +53,13 @@ export type CameraVideoProps = {
     /** Where it is cropped, from 0 to 1 across. */
     x: number;
     enter: CoverEnter;
+    /** The take's picture size, to turn a point touched on the player into the take (C6c). */
+    size: { width: number; height: number };
+    /**
+     * The circle on it (C6c): from which frame of the take, and the corners of what it circles, from
+     * 0 to 1 of the frame before the take drifts in.
+     */
+    mark: { at: number; box: [number, number, number, number] } | null;
   }[];
   /** The big text at the start (C4b). */
   hook: { text: string; frames: number } | null;
@@ -121,6 +129,7 @@ export type CameraVideoPropsInput = {
     | "signs"
     | "steps"
     | "compare"
+    | "mark"
     | "closing"
     | "sound"
   >;
@@ -150,10 +159,28 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     .map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
   const placed = cutCovers(plan, transcript, pieces, clips).filter((c) => c.frames > 0);
   const entrances = coverEntrances(placed);
+  const marked = plan.mark?.box ? plan.mark : null;
+  const markFrame = marked ? wordFrame(transcript, pieces, marked.at, "start") : null;
   const covers = placed.flatMap((placed, i) => {
     const asset = usable.find((a) => a.ref === placed.asset);
     const focus = plan.covers[placed.index]?.focus ?? "center";
     if (!asset) return [];
+    const size = { width: asset.width ?? 0, height: asset.height ?? 0 };
+    const framing =
+      // Two things, one on each side: cropping to the middle would lose both.
+      focus === "sides" ? ("fit" as const) : editFraming(edit.format, size.width, size.height);
+    const x = FOCUS_X[focus];
+    const cover = plan.covers[placed.index];
+    const on =
+      marked?.box &&
+      cover &&
+      marked.at >= cover.first &&
+      marked.at <= cover.last &&
+      markFrame !== null &&
+      markFrame >= placed.from &&
+      markFrame < placed.from + placed.frames
+        ? markInFrame(marked.box, size, EDIT_SIZE[edit.format], framing, x)
+        : null;
     return [
       {
         kind: asset.kind === "photo" ? ("photo" as const) : ("video" as const),
@@ -161,13 +188,11 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         from: placed.from,
         frames: placed.frames,
         source: Math.round(placed.clipFrom * EDIT_FPS),
-        // Two things, one on each side: cropping to the middle would lose both.
-        framing:
-          focus === "sides"
-            ? ("fit" as const)
-            : editFraming(edit.format, asset.width ?? 0, asset.height ?? 0),
-        x: FOCUS_X[focus],
+        framing,
+        x,
         enter: entrances[i] ?? ("whip" as const),
+        size,
+        mark: on && markFrame !== null ? { at: markFrame - placed.from, box: on } : null,
       },
     ];
   });

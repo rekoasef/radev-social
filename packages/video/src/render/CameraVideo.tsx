@@ -14,6 +14,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
 import {
@@ -40,7 +41,7 @@ import {
 // own sound, the camera closer or farther on each cut (C4a), the takes over them while the voice goes
 // on, the captions word by word (C3), and the texts over it: the big one at the start, the signs and
 // the end card with the logo (C4b). Music and sound come with C4c; the animated graphics, with C6
-// (the steps ticked as they are named, C6a; two things side by side, C6b).
+// (the steps ticked as they are named, C6a; two things side by side, C6b; a circle by hand, C6c).
 
 export { cameraVideoFrames };
 
@@ -135,7 +136,7 @@ function Entering({
   const { width } = useVideoConfig();
   if (enter === "none") return <AbsoluteFill>{children}</AbsoluteFill>;
   const p = interpolate(frame, [0, 7], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
-  const drift = 1 + 0.06 * (frame / Math.max(1, frames));
+  const drift = coverDrift(frame, frames);
   const scale = drift * (enter === "whip" ? 1 : 1 + (1 - p) * 0.16);
   return (
     <AbsoluteFill
@@ -361,6 +362,45 @@ function StepList({
         <Step key={item.at} {...item} current={i === current} accent={accent} />
       ))}
     </div>
+  );
+}
+
+/**
+ * A circle as if drawn with a marker over something in the take (C6c): a little more than one turn,
+ * each a bit off the other, as nobody draws a perfect one. `box`: the corners of what it circles,
+ * from 0 to 1 of the frame.
+ */
+function HandCircle({ at, box }: { at: number; box: [number, number, number, number] }) {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const unit = useUnit();
+  if (frame < at) return null;
+  const [x0, y0, x1, y1] = box;
+  const w = ((x1 - x0) * width) / 2 + 75 * unit;
+  const h = ((y1 - y0) * height) / 2 + 70 * unit;
+  const p = interpolate(frame, [at, at + 11], [0, 1], {
+    ...clamp,
+    easing: Easing.inOut(Easing.quad),
+  });
+  const points = Array.from({ length: 49 }, (_, i) => {
+    const turn = (i / 48) * 1.13;
+    const angle = -2.3 + turn * Math.PI * 2;
+    const off = 1 + 0.07 * turn + 0.025 * Math.sin(angle * 3 + 1);
+    return `${(Math.cos(angle) * w * off).toFixed(1)} ${(Math.sin(angle) * h * off).toFixed(1)}`;
+  });
+  const d = `M${points.join("L")}`;
+  const center = `${(((x0 + x1) / 2) * width).toFixed(1)} ${(((y0 + y1) / 2) * height).toFixed(1)}`;
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ position: "absolute", inset: 0, overflow: "visible" }}
+      aria-hidden="true"
+    >
+      <g transform={`translate(${center}) rotate(-6)`}>
+        <Draw d={d} p={p} width={22 * unit} color="rgba(0,0,0,.35)" />
+        <Draw d={d} p={p} width={14 * unit} color={WARM} />
+      </g>
+    </svg>
   );
 }
 
@@ -693,6 +733,7 @@ export function CameraVideo(props: CameraVideoProps) {
                   )
                 }
               />
+              {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
             </Entering>
           </Sequence>
         ))}

@@ -7,6 +7,7 @@ import { EDIT_FPS } from "../edits/framing";
 import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, MIN_COVER_SECONDS, phraseOfWord } from "./cut";
+import { markBoxSchema } from "./mark";
 
 const focusSchema = z.enum(["left", "center", "right", "sides"]);
 
@@ -172,6 +173,18 @@ const compareSchema = z.object({
   versus: z.number().int().min(0).nullable(),
 });
 export type CameraCompare = z.infer<typeof compareSchema>;
+
+/** The most the AI can say of what it circles. */
+export const CAMERA_MARK_MAX = 60;
+/** A circle drawn by hand over something seen in the take over a word (C6c). */
+const markSchema = z.object({
+  at: z.number().int().min(0),
+  /** What is circled, for the operator and to find it in the take. */
+  what: z.string().trim().min(1).max(CAMERA_MARK_MAX),
+  /** Where it is in the take; null: not found yet, and it is not drawn. */
+  box: markBoxSchema.nullable(),
+});
+export type CameraMark = z.infer<typeof markSchema>;
 const spellingSchema = z.object({ id: z.number().int().min(0), word: z.string().min(1).max(40) });
 
 /** What the AI answers. */
@@ -215,6 +228,8 @@ export const cameraPlanAnswerSchema = z.object({
       versus: z.number().int().min(0).nullable(),
     })
     .nullable(),
+  /** A circle by hand over something seen in the take over a word (C6c); null: none. */
+  mark: markSchema.omit({ box: true }).nullable(),
   /** The phrase that stays with the brand's logo at the end; empty: no end card. */
   closing: z.string().trim().max(CAMERA_TEXT_MAX),
   /**
@@ -255,6 +270,8 @@ export const cameraPlanDocSchema = z.object({
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX).optional(),
   /** The comparison (C6b); cuts made before have none. null: none. */
   compare: compareSchema.nullable().optional(),
+  /** The circle (C6c); cuts made before have none. null: none. */
+  mark: markSchema.nullable().optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
   sound: z
@@ -404,6 +421,7 @@ export function cameraPlanDoc(
           versus: answer.compare.versus,
         }
       : null,
+    mark: answer.mark ? { ...answer.mark, box: null } : null,
     closing: answer.closing || null,
     sound: {
       ...DEFAULT_CAMERA_SOUND,
@@ -432,6 +450,8 @@ export type CameraPlanProblem = {
   steps?: true;
   /** The comparison, whole. */
   compare?: true;
+  /** The circle. */
+  mark?: true;
 };
 
 /**
@@ -528,7 +548,7 @@ export function withoutBadParts(
   problems: readonly CameraPlanProblem[],
 ): CameraPlanDoc | null {
   const part = (p: CameraPlanProblem) =>
-    p.cover !== null || p.sign !== undefined || p.text || p.steps || p.compare;
+    p.cover !== null || p.sign !== undefined || p.text || p.steps || p.compare || p.mark;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
   const signs = new Set(problems.map((p) => p.sign));
@@ -539,6 +559,7 @@ export function withoutBadParts(
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
+    mark: problems.some((p) => p.mark) ? null : plan.mark,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
   };
@@ -610,7 +631,10 @@ function numbersIn(text: string, articles: boolean): Set<string> {
  * checked: they are theirs.
  */
 export function checkCameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "compare" | "closing">,
+  plan: Pick<
+    CameraPlanDoc,
+    "pieces" | "covers" | "hook" | "signs" | "steps" | "compare" | "mark" | "closing"
+  >,
   transcript: Transcript,
 ): CameraPlanProblem[] {
   const problems: CameraPlanProblem[] = [];
@@ -646,8 +670,22 @@ export function checkCameraTexts(
   }
   problems.push(...checkCameraSteps(plan, invented));
   problems.push(...checkCameraCompare(plan, invented));
+  const { mark } = plan;
+  if (mark) {
+    const name = `El círculo en la palabra ${mark.at}`;
+    const why = !keptWord(plan, mark.at)
+      ? "va sobre una palabra que no quedó en el video."
+      : !coverOfWord(plan, mark.at)
+        ? "va sobre una palabra sin toma encima: se marca algo que se ve en la toma."
+        : null;
+    if (why) problems.push({ message: `${name}: ${why}`, cover: null, mark: true });
+  }
   return problems;
 }
+
+/** The take over a word, if any. */
+export const coverOfWord = (plan: Pick<CameraPlanDoc, "covers">, at: number) =>
+  plan.covers.find((c) => at >= c.first && at <= c.last);
 
 /** The words a comparison is over: from the first thing to the «≠», or to the second thing. */
 export function compareSpan(compare: CameraCompare): { first: number; last: number } {

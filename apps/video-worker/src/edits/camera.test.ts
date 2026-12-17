@@ -89,6 +89,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   signs: [],
   steps: [],
   compare: null,
+  mark: null,
   closing: "",
   music: { beatAt: 14, silence: null },
   removed: [],
@@ -255,6 +256,44 @@ describe("planCameraEdit", () => {
     expect(await t.run()).toBe("planned");
     expect(t.requests[2]?.prompt).toContain("La comparación: se pisa");
     expect(planOf(t.calls)?.data).toMatchObject({ compare: null, signs: [{ at: 4 }] });
+  });
+
+  it("asks where the circle goes on the frame of its take, and keeps it without a place if not found (C6c)", async () => {
+    const circled = cut({ mark: { at: 4, what: "la tela" } });
+    const box = { x: 0.4, y: 0.5, w: 0.2, h: 0.1 };
+    const t = setup([seen, circled, { found: true, ...box }]);
+    expect(await t.run()).toBe("planned");
+    const ask = t.requests[2];
+    expect(ask?.files["CLAUDE.md"]).toContain("Dónde está");
+    expect(ask?.prompt).toContain("la tela");
+    // The take starts on word 3 at its second 0: word 4 is half a second in, nearest frame 0.7.
+    expect(ask?.images?.map((i) => i.id)).toEqual(["v2@0.7"]);
+    expect(planOf(t.calls)?.data).toMatchObject({ mark: { at: 4, box } });
+
+    const lost = setup([seen, circled, { found: false, x: 0, y: 0, w: 0, h: 0 }]);
+    expect(await lost.run()).toBe("planned");
+    const plan = planOf(lost.calls)?.data as { mark: unknown; doubts: string[] };
+    expect(plan.mark).toMatchObject({ at: 4, box: null });
+    expect(plan.doubts.at(-1)).toContain("no lo encontró");
+
+    const failed = setup([seen, circled, "limit"]);
+    expect(await failed.run()).toBe("planned");
+    expect(planOf(failed.calls)?.data).toMatchObject({ mark: { box: null } });
+  });
+
+  it("keeps the place of the circle on the same word when the cut is made again", async () => {
+    const circled = cut({ mark: { at: 4, what: "la tela" } });
+    const box = { x: 0.4, y: 0.5, w: 0.2, h: 0.1 };
+    const first = setup([seen, circled, { found: true, ...box }]);
+    await first.run();
+    const t = setup([circled], {
+      edit: edit({ note: "Más corto" }),
+      documents: { catalog: first.calls.saved[0]?.data, plan: planOf(first.calls)?.data },
+    });
+    expect(await t.run()).toBe("planned");
+    // One request, the cut: nobody looks for the circle again.
+    expect(t.requests).toHaveLength(1);
+    expect(planOf(t.calls)?.data).toMatchObject({ mark: { at: 4, box } });
   });
 
   it("says when the use of Claude ran out, keeping the catalog already made", async () => {

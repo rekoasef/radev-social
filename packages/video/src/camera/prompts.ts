@@ -73,6 +73,7 @@ ${covers}
 - \`signs\`: si enumera («primero», «segundo», «tres cosas»), un cartel corto por CADA punto, el primero incluido, en la palabra donde empieza ese punto (\`at\`, una palabra que queda): «1. Las costuras». Hasta 5 palabras después del número. Si no enumera, vacío.
 - \`steps\`: si cuenta cómo se hace algo o de qué está hecho nombrando partes o acciones una atrás de la otra, SIN contarlas en voz alta («se amasa, se hornea, la salsa y el queso», aunque sea en varias frases), una lista que se va tildando a medida que las nombra. \`at\`: la palabra que nombra cada una (una que queda), en orden. \`text\`: una o dos palabras, sin repetir y sin número («Masa», «Horno», «Salsa», «Queso»). Poné todas las que nombra, sin saltear ninguna (acciones seguidas sobre lo mismo van en un solo paso): entre 3 y 6. **Pasos o carteles, nunca los dos sobre las mismas palabras**: si cuenta en voz alta («primero», «segundo», «tres cosas») van carteles. Si no hay, vacío.
 - \`compare\`: si pone dos cosas frente a frente mostrándolas («esta y esta otra», «antes y ahora», «la de antes y la nuestra»), dos tarjetas con una foto de cada una. \`a\` y \`b\`: la palabra donde nombra cada cosa (que queden, \`a\` antes que \`b\`). \`text\`: hasta 3 palabras, tal cual lo dice («Esta», «Esta otra», «La de antes»); no digas cuál es mejor ni de quién es si no lo dice. \`moment\`: el \`id\` del catálogo donde se ve ESA cosa, o null si no hay. \`versus\`: la palabra que dice que son distintas, después de nombrar las dos; null si no la dice. Una sola por video, y no sobre las mismas palabras que los pasos o los carteles. Si no compara, null.
+- \`mark\`: un círculo a mano sobre algo que SE VE en la toma que tapa esa palabra y que conviene señalar mientras lo dice (un logo, una terminación, un detalle chico). \`at\`: la palabra, que tiene que tener toma encima, de un momento \`steady\` (el círculo no sigue a nada que se mueva). \`what\`: qué se señala, en pocas palabras («el logo estampado»). Uno por video y solo si vale la pena; si no, null.
 - Poco y justo: si todo se mueve, nada se destaca.
 - \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
@@ -114,6 +115,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     signs: plan.signs ?? [],
     steps: plan.steps ?? [],
     compare: plan.compare ? answerCompare(plan.compare) : null,
+    mark: plan.mark ? { at: plan.mark.at, what: plan.mark.what } : null,
     closing: plan.closing ?? "",
   };
   const music = {
@@ -166,3 +168,12 @@ export function cameraPlanPrompt(input: { hasPlan: boolean; note: string | null 
 /** The second try, when the code found problems. */
 export const cameraPlanCorrection = (answer: CameraPlanAnswer, problems: readonly string[]) =>
   `\n\nTu respuesta anterior:\n${JSON.stringify(answer)}\n\nTiene estos problemas. Corregilos, dejá igual el resto y devolvé el corte entero:\n${problems.map((p) => `- ${p}`).join("\n")}`;
+
+/** The CLAUDE.md of the request that finds what the circle marks in its take (C6c). */
+export const CAMERA_MARK_RULES = `# Dónde está
+Recibís un cuadro de una toma de video. Tenés que decir dónde se ve lo que se va a marcar con un círculo.
+- \`found\`: false si no se ve claro en el cuadro (tapado, fuera de foco, muy chico o no está). Mejor sin círculo que en el lugar equivocado.
+- Si se ve: la caja que lo encierra justo, en fracciones del cuadro de 0 a 1 contadas desde arriba a la izquierda. \`x\` e \`y\`: su centro; \`w\` y \`h\`: su ancho y su alto.`;
+
+export const cameraMarkPrompt = (what: string) =>
+  `Mirá el cuadro y decí dónde se ve: «${what}». Devolvé solo el objeto que pide el schema.`;

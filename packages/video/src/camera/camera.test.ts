@@ -10,6 +10,7 @@ import {
   phraseRange,
   removeCompare,
   removeCovers,
+  removeMark,
   removeSign,
   removeStep,
   setBeat,
@@ -19,6 +20,8 @@ import {
   setCardText,
   setCompare,
   setCover,
+  setMark,
+  setMarkBox,
   setSignText,
   setSilence,
   setStepText,
@@ -29,6 +32,7 @@ import {
   tidyCameraTexts,
   toggleStrong,
 } from "./edit";
+import { coverDrift, markBoxOf, markInFrame, pointInTake, undrift } from "./mark";
 import {
   type CameraCatalog,
   type CameraPlanAnswer,
@@ -133,6 +137,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   signs: [],
   steps: [],
   compare: null,
+  mark: null,
   closing: "",
   music: { beatAt: 14, silence: null },
   removed: [],
@@ -731,6 +736,7 @@ describe("the texts over the video", () => {
         { first: 0, last: 2, why: "" },
         { first: 3, last: 6, why: "" },
       ],
+      covers: [],
       hook: "Las 3 cosas",
       signs: [],
       closing: "Cuesta 500",
@@ -1193,5 +1199,129 @@ describe("two things side by side (C6b)", () => {
     expect(found?.signs).toEqual([]);
     expect(found?.hook?.frames).toBe(Math.min(72, at(6)));
     expect(found?.compare?.cards.map((c) => c.image)).toEqual([null, null]);
+  });
+});
+
+describe("a circle by hand over something seen in a take (C6c)", () => {
+  // The take over words 6-8 is a video (v2, focus left); over 20-23, a photo seen whole (f1).
+  const marked = (over: Partial<CameraPlanAnswer> = {}) =>
+    doc({ mark: { at: 7, what: "la tela cortada" }, ...over });
+  const box = { x: 0.3, y: 0.4, w: 0.2, h: 0.1 };
+  const asset = (id: string, ref: string, kind: "video" | "photo") => ({
+    id,
+    ref,
+    kind,
+    preparedFile: `edits/e1/prepared/${ref}.${kind === "video" ? "mp4" : "jpg"}`,
+    width: 1920,
+    height: 1080,
+    seconds: kind === "video" ? 30 : null,
+    preparedAt: new Date(),
+    problem: null,
+  });
+  const props = (plan: ReturnType<typeof doc>) =>
+    cameraVideoProps({
+      edit: { id: "e1", format: "9x16" },
+      plan,
+      transcript: said,
+      assets: [asset("rec", "v1", "video"), asset("a2", "v2", "video"), asset("f1", "f1", "photo")],
+      brand: { accent: null, font: null },
+      brandLogo: null,
+      copies: "render",
+      base: "",
+    });
+
+  it("keeps what the AI chose to circle, still without a place, and goes back to it the same way", () => {
+    const plan = marked();
+    expect(plan.mark).toEqual({ at: 7, what: "la tela cortada", box: null });
+    expect(checkCameraTexts(plan, said)).toEqual([]);
+    expect(JSON.parse(cameraPlanJson(plan, catalog)).mark).toEqual({
+      at: 7,
+      what: "la tela cortada",
+    });
+    expect(doc().mark).toBeNull();
+  });
+
+  it("drops it if its word has no take over it or went out, and keeps the rest", () => {
+    for (const plan of [
+      marked({ mark: { at: 12, what: "algo" } }),
+      marked({
+        pieces: [
+          { first: 14, last: 23, why: "" },
+          { first: 24, last: 33, why: "" },
+        ],
+        covers: [{ first: 20, last: 23, moment: "f1.1", from: 0, link: "same", why: "" }],
+      }),
+    ]) {
+      const found = checkCameraTexts(plan, said);
+      expect(found.map((p) => p.mark)).toEqual([true]);
+      const kept = withoutBadParts(plan, found);
+      expect(kept?.mark).toBeNull();
+      expect(kept?.covers).toEqual(plan.covers);
+    }
+  });
+
+  it("is put, placed and taken out by hand; it goes with its word or its take", () => {
+    let plan = setMark(doc(), 7, "  la tela ");
+    expect(plan.mark).toEqual({ at: 7, what: "la tela", box: null });
+    expect(setMark(plan, 12, "algo")).toBe(plan);
+    plan = setMarkBox(plan, box);
+    expect(plan.mark?.box).toEqual(box);
+    // The same word keeps its place; another one is marked again.
+    expect(setMark(plan, 7, "el corte").mark?.box).toEqual(box);
+    expect(setMark(plan, 21, "la bolsa").mark).toEqual({ at: 21, what: "la bolsa", box: null });
+    expect(cameraPlanDocSchema.safeParse(plan).success).toBe(true);
+    const out = setWordsKept(plan, said, { first: 7, last: 7 }, false);
+    expect(out.ok && out.plan.mark).toBeNull();
+    expect(removeCovers(plan, { first: 6, last: 6 }).mark).toBeNull();
+    const other = setCover(plan, catalog, { first: 6, last: 8 }, "f1.1");
+    expect(other.ok && other.plan.mark).toBeNull();
+    expect(removeCovers(plan, { first: 20, last: 20 }).mark).toEqual(plan.mark);
+    expect(removeMark(plan).mark).toBeNull();
+  });
+
+  it("finds the place on the frame as the take is framed, and back", () => {
+    const media = { width: 1920, height: 1080 };
+    const frame = { width: 1080, height: 1920 };
+    // Filling a tall frame, cropped on the left (focus 0.15): the box is seen bigger.
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = markInFrame(box, media, frame, "cover", 0.15) ?? [];
+    expect(y1 - y0).toBeCloseTo(0.1);
+    expect(x1 - x0).toBeGreaterThan(0.2);
+    const back = pointInTake({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, media, frame, "cover", 0.15);
+    expect(back.x).toBeCloseTo(0.3);
+    expect(back.y).toBeCloseTo(0.4);
+    // Whole: the take is a band in the middle of the frame.
+    const [w0 = 0, h0 = 0, w1 = 0, h1 = 0] =
+      markInFrame({ x: 0.5, y: 0.5, w: 1, h: 1 }, media, frame, "fit", 0.5) ?? [];
+    expect([w0, w1]).toEqual([0, 1]);
+    expect(h1 - h0).toBeCloseTo((1080 * (1080 / 1920)) / 1920);
+    expect(markInFrame(box, { width: 0, height: 0 }, frame, "cover", 0.5)).toBeNull();
+    // The take grows slowly from the middle: a point touched is taken back to where it was.
+    expect(coverDrift(0, 30)).toBe(1);
+    expect(coverDrift(30, 30)).toBeCloseTo(1.06);
+    expect(undrift({ x: 0.5 + 0.106, y: 0.5 }, 1.06).x).toBeCloseTo(0.6);
+  });
+
+  it("takes the AI's box only if it saw it, and of a size that can be circled", () => {
+    expect(markBoxOf({ found: true, ...box })).toEqual(box);
+    expect(markBoxOf({ found: false, ...box })).toBeNull();
+    expect(markBoxOf({ found: true, x: 0.5, y: 0.5, w: 0.01, h: 0.1 })).toBeNull();
+    expect(markBoxOf({ found: true, x: 0.5, y: 0.5, w: 0.9, h: 0.9 })).toBeNull();
+  });
+
+  it("is drawn on its take from its word, only once it has a place", () => {
+    const plan = setMarkBox(marked(), box);
+    const pieces = cutPieces(said, plan.pieces);
+    const found = props(plan);
+    const cover = found?.covers[0];
+    expect(cover?.size).toEqual({ width: 1920, height: 1080 });
+    expect(cover?.mark?.at).toBe((wordFrame(said, pieces, 7, "start") ?? 0) - (cover?.from ?? 0));
+    expect(cover?.mark?.box).toEqual(
+      markInFrame(box, { width: 1920, height: 1080 }, { width: 1080, height: 1920 }, "cover", 0.15),
+    );
+    expect(found?.covers[1]?.mark).toBeNull();
+    expect(props(marked())?.covers.every((c) => c.mark === null)).toBe(true);
+    // The marker sounds when it starts to draw.
+    const scratch = found?.sound.make.effects?.find((c) => c.kind === "scratch");
+    expect(scratch?.at).toBeCloseTo(((cover?.from ?? 0) + (cover?.mark?.at ?? 0)) / 30);
   });
 });

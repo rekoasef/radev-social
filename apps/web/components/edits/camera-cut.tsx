@@ -14,11 +14,15 @@ import {
   type CameraSoundMake,
   cameraCaptionsOf,
   cameraSoundOf,
+  coverDrift,
+  DEFAULT_MARK_SIZE,
   faceInVideo,
   keptSilence,
   phraseRange,
+  pointInTake,
   removeCompare,
   removeCovers,
+  removeMark,
   removeSign,
   removeStep,
   SPELLING_MAX,
@@ -29,6 +33,8 @@ import {
   setCardText,
   setCompare,
   setCover,
+  setMark,
+  setMarkBox,
   setSignText,
   setSilence,
   setStepText,
@@ -37,6 +43,7 @@ import {
   spellWord,
   tidyCameraTexts,
   toggleStrong,
+  undrift,
   withCameraSound,
 } from "@radev/video";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/render/camera";
@@ -94,7 +101,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
   const playerRef = useRef<PlayerRef>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [message, setMessage] = useState<EditorMessage>(null);
-  const [marking, setMarking] = useState(false);
+  /** Marking the face (C4a) or the circle's place (C6c) by touching the player. */
+  const [marking, setMarking] = useState<"face" | "mark" | null>(null);
   const [saving, startSaving] = useTransition();
 
   const changeSound = (change: Partial<NonNullable<CameraPlanDoc["sound"]>>, merge?: string) =>
@@ -120,6 +128,49 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           }
         : null,
     );
+  };
+
+  /** The frame of the video where a word is said, or null. */
+  const frameOfWord = (id: number) =>
+    bare?.phrases.flatMap((p) => p.words).find((w) => w.id === id)?.frame ?? null;
+
+  /**
+   * The circle goes where the player was touched (C6c): from the frame, through how the take is
+   * framed and how much it has grown, to the take.
+   */
+  const placeMark = (point: CameraFace) => {
+    const mark = plan.mark;
+    const at = mark ? frameOfWord(mark.at) : null;
+    const cover = view?.player.covers.find(
+      (c) => at !== null && at >= c.from && at < c.from + c.frames,
+    );
+    if (!mark || at === null || !cover) return;
+    const now = playerRef.current?.getCurrentFrame() ?? at;
+    const inside = now >= cover.from && now < cover.from + cover.frames ? now : at;
+    const flat = undrift(point, coverDrift(inside - cover.from, cover.frames));
+    const place = pointInTake(
+      flat,
+      cover.size,
+      cameraVideoSize(source.edit.format),
+      cover.framing,
+      cover.x,
+    );
+    const size = mark.box ?? DEFAULT_MARK_SIZE;
+    change((p) => setMarkBox(p, { ...place, w: size.w, h: size.h }), "mark");
+  };
+
+  /** Marks the circle's place: the player stops a little after its word, on its take. */
+  const startMark = () => {
+    if (marking === "mark") {
+      setMarking(null);
+      return;
+    }
+    const at = plan.mark ? frameOfWord(plan.mark.at) : null;
+    if (at !== null) {
+      playerRef.current?.pause();
+      playerRef.current?.seekTo(at + 12);
+    }
+    setMarking("mark");
   };
 
   const save = () =>
@@ -218,16 +269,25 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           view={view}
           playerRef={playerRef}
           marking={
-            marking
-              ? (point) =>
-                  change(
-                    (p) => ({
-                      ...p,
-                      face: faceInVideo(point, view.recording, cameraVideoSize(source.edit.format)),
-                    }),
-                    "face",
-                  )
-              : null
+            marking === "face"
+              ? {
+                  kind: "face",
+                  onPoint: (point) =>
+                    change(
+                      (p) => ({
+                        ...p,
+                        face: faceInVideo(
+                          point,
+                          view.recording,
+                          cameraVideoSize(source.edit.format),
+                        ),
+                      }),
+                      "face",
+                    ),
+                }
+              : marking === "mark" && plan.mark
+                ? { kind: "mark", onPoint: (point) => placeMark(point) }
+                : null
           }
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -310,14 +370,14 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
               </p>
               <button
                 type="button"
-                className={marking ? "studio-primary h-8" : "studio-secondary h-8"}
-                aria-pressed={marking}
-                onClick={() => setMarking((m) => !m)}
+                className={marking === "face" ? "studio-primary h-8" : "studio-secondary h-8"}
+                aria-pressed={marking === "face"}
+                onClick={() => setMarking((m) => (m === "face" ? null : "face"))}
               >
                 <Crosshair size={15} aria-hidden />
-                {marking ? "Listo" : "Marcar dónde está la cara"}
+                {marking === "face" ? "Listo" : "Marcar dónde está la cara"}
               </button>
-              {marking && (
+              {marking === "face" && (
                 <p className="text-xs text-ink-dim">
                   Tocá la cara en el video. Mientras marcás, se ve la grabación sin acercar, sin
                   tomas ni subtítulos.
@@ -358,6 +418,18 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           }
           onVersus={(at) => change((p) => setVersus(p, at))}
           onRemoveCompare={() => change(removeCompare)}
+          markingCircle={marking === "mark"}
+          onMarkPlace={startMark}
+          onMarkSize={(w) =>
+            change((p) => {
+              const box = p.mark?.box;
+              return box ? setMarkBox(p, { ...box, w, h: box.h * (w / (box.w || w)) }) : p;
+            }, "mark-size")
+          }
+          onRemoveMark={() => {
+            setMarking((m) => (m === "mark" ? null : m));
+            change(removeMark);
+          }}
         />
         <SoundPanel
           view={view}
@@ -390,6 +462,7 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           onSign={(at, text) => change((p) => addSign(p, at, text))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
           onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
+          onMark={(at, what) => change((p) => setMark(p, at, what))}
           onVersus={(at) => change((p) => setVersus(p, at))}
           onBeat={(id) => change((p) => setBeat(p, id))}
           onSilence={(r) => change((p) => setSilence(p, r))}
@@ -412,24 +485,36 @@ function CameraPlayer({
 }: {
   view: CameraCutView;
   playerRef: RefObject<PlayerRef | null>;
-  /** While the face is being marked: the recording as it is, and a point of the frame to mark. */
-  marking?: ((point: CameraFace) => void) | null;
+  /**
+   * While something is marked by touching the frame: the face (the recording as it is, without
+   * takes) or the circle's place (on its take); without captions.
+   */
+  marking?: { kind: "face" | "mark"; onPoint: (point: CameraFace) => void } | null;
 }) {
   const face = view.player.person.face;
+  const kind = marking?.kind ?? null;
   const props = useMemo(
     () =>
-      marking
+      kind === "mark"
         ? {
             ...view.player,
-            shots: [],
-            covers: [],
             captions: {
               ...view.player.captions,
               settings: { ...view.player.captions.settings, show: false },
             },
           }
-        : view.player,
-    [view.player, marking],
+        : kind === "face"
+          ? {
+              ...view.player,
+              shots: [],
+              covers: [],
+              captions: {
+                ...view.player.captions,
+                settings: { ...view.player.captions.settings, show: false },
+              },
+            }
+          : view.player,
+    [view.player, kind],
   );
   return (
     <div className="flex flex-col gap-2">
@@ -440,23 +525,29 @@ function CameraPlayer({
         size={cameraVideoSize(view.player.format)}
         playerRef={playerRef}
         overlay={
-          marking && face ? (
+          marking && (marking.kind === "mark" || face) ? (
             <button
               type="button"
-              aria-label="Marcar la cara en este punto"
+              aria-label={
+                marking.kind === "face"
+                  ? "Marcar la cara en este punto"
+                  : "Marcar dónde va el círculo"
+              }
               className="pointer-events-auto absolute inset-0 cursor-crosshair"
               onClick={(e) => {
                 const box = e.currentTarget.getBoundingClientRect();
-                marking({
+                marking.onPoint({
                   x: (e.clientX - box.left) / box.width,
                   y: (e.clientY - box.top) / box.height,
                 });
               }}
             >
-              <span
-                className="absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-tally-amber shadow-[0_0_0_2px_rgba(0,0,0,0.5)]"
-                style={{ left: `${face.x * 100}%`, top: `${face.y * 100}%` }}
-              />
+              {marking.kind === "face" && face ? (
+                <span
+                  className="absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-tally-amber shadow-[0_0_0_2px_rgba(0,0,0,0.5)]"
+                  style={{ left: `${face.x * 100}%`, top: `${face.y * 100}%` }}
+                />
+              ) : null}
             </button>
           ) : null
         }
@@ -651,7 +742,7 @@ function SoundPanel({
       )}
       <Toggle checked={sound.effects} onChange={(effects) => onChange({ effects })}>
         Efectos: un golpe cuando entra el ritmo, un barrido en cada toma, cartel y tarjeta, un tilde
-        en cada paso, y el cierre
+        en cada paso, el marcador del círculo y el cierre
       </Toggle>
       <Toggle checked={sound.takes} onChange={(takes) => onChange({ takes })}>
         El sonido de las tomas de apoyo, bajito
@@ -684,6 +775,10 @@ function Texts({
   onCardPhoto,
   onVersus,
   onRemoveCompare,
+  markingCircle,
+  onMarkPlace,
+  onMarkSize,
+  onRemoveMark,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -698,6 +793,10 @@ function Texts({
   onCardPhoto: (side: "a" | "b", moment: string | null) => void;
   onVersus: (at: number | null) => void;
   onRemoveCompare: () => void;
+  markingCircle: boolean;
+  onMarkPlace: () => void;
+  onMarkSize: (w: number) => void;
+  onRemoveMark: () => void;
 }) {
   const hookId = useId();
   const closingId = useId();
@@ -837,6 +936,15 @@ function Texts({
         </p>
       </div>
 
+      <Circle
+        plan={plan}
+        words={words}
+        marking={markingCircle}
+        onPlace={onMarkPlace}
+        onSize={onMarkSize}
+        onRemove={onRemoveMark}
+      />
+
       <Comparison
         plan={plan}
         view={view}
@@ -869,6 +977,83 @@ function Texts({
         </p>
       </div>
     </PanelSection>
+  );
+}
+
+/** The circle by hand (C6c): where it goes and how big, or taking it out. */
+function Circle({
+  plan,
+  words,
+  marking,
+  onPlace,
+  onSize,
+  onRemove,
+}: {
+  plan: CameraPlanDoc;
+  words: Map<number, CameraWord>;
+  marking: boolean;
+  onPlace: () => void;
+  onSize: (w: number) => void;
+  onRemove: () => void;
+}) {
+  const { mark } = plan;
+  if (!mark) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink">Círculo</span>
+        <p className="text-xs text-ink-faint">
+          Ninguno. Para señalar algo que se ve en una toma (un logo, una terminación), elegí en el
+          texto la palabra que tiene esa toma encima y tocá «Círculo acá».
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-ink">Círculo</span>
+        <span className="text-xs text-ink-dim">
+          sobre {mark.what}, en «{words.get(mark.at)?.text ?? "?"}»
+        </span>
+        <button type="button" className="studio-secondary ml-auto h-7 text-xs" onClick={onRemove}>
+          Sacar el círculo
+        </button>
+      </div>
+      {!mark.box && (
+        <p className="flex items-start gap-2 text-xs text-tally-amber">
+          <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+          Todavía no tiene lugar, así que no se dibuja: marcá dónde va.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={marking ? "studio-primary h-8" : "studio-secondary h-8"}
+          aria-pressed={marking}
+          onClick={onPlace}
+        >
+          <Crosshair size={15} aria-hidden />
+          {marking ? "Listo" : "Marcar dónde va"}
+        </button>
+        {marking && (
+          <span className="text-xs text-ink-dim">
+            Tocá en el video, sobre la toma, el centro de lo que querés señalar.
+          </span>
+        )}
+      </div>
+      {mark.box && (
+        <Slider
+          label="Tamaño"
+          value={Math.round(mark.box.w * 100)}
+          min={4}
+          max={60}
+          onChange={(v) => onSize(v / 100)}
+        />
+      )}
+      <p className="text-xs text-ink-faint">
+        Queda quieto sobre la toma: va bien en fotos y tomas quietas.
+      </p>
+    </div>
   );
 }
 
@@ -1051,6 +1236,7 @@ function TranscriptEditor({
   onStep,
   onCompare,
   onVersus,
+  onMark,
   onBeat,
   onSilence,
 }: {
@@ -1069,6 +1255,7 @@ function TranscriptEditor({
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
+  onMark: (at: number, what: string) => void;
   onBeat: (id: number) => void;
   onSilence: (range: { first: number; last: number }) => void;
 }) {
@@ -1281,6 +1468,16 @@ function TranscriptEditor({
                   El ≠ acá
                 </button>
               )}
+            {single?.kept && coverOf(single.id) && plan.mark?.at !== single.id && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="Un círculo a mano sobre algo que se ve en la toma de esta palabra"
+                onClick={() => onMark(single.id, coverOf(single.id)?.shows || single.text)}
+              >
+                Círculo acá
+              </button>
+            )}
             <button
               type="button"
               className="ml-auto text-xs text-ink-dim hover:text-ink"
@@ -1397,6 +1594,14 @@ function TranscriptEditor({
                             : plan.compare?.a.at === word.id
                               ? "tarjeta 1"
                               : "tarjeta 2"}
+                        </span>
+                      )}
+                      {plan.mark?.at === word.id && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title={`Círculo sobre ${plan.mark.what}`}
+                        >
+                          círculo
                         </span>
                       )}
                       {stepAt(plan, word.id) && (
