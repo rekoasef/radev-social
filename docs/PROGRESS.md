@@ -10,6 +10,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-17)
 >
+> **C6 (pasos, comparación y círculo) en `main` y en producción (`2af63e4`, 2026-12-17).** Verificado adentro de los contenedores (en `/app`): el `video-worker` tiene `mark.ts` y `placeMark`, la web «Marcar dónde va»; web responde, 0 reinicios, 0 errores. Aprendido: un deploy por `ssh` que dura mucho puede perder la conexión al final (pasó, aunque el deploy terminó bien); para los largos, correrlo suelto en el servidor: `ssh radev-oracle 'cd ~/radev-social && nohup setsid infra/server/deploy.sh > ~/deploy-$(date +%Y%m%d-%H%M).log 2>&1 < /dev/null &'` y mirar el log.
+>
 > **▶ Guías hechas (rama `feat/guides`, 2026-12-17): el criterio del operador, por escrito (ADR 0041, ampliada).** El operador quiere escribir cómo quiere los videos (cortes más dinámicos, qué no cortar, qué evitar) a medida que ve los que no le gustan, y que la IA lo siga en todos, aportando lo suyo en lo demás. Es el ADR 0041 (skills como texto), ampliado: una guía es **para una marca o para todas** y **se aplica sola** (decidido por el operador) en cada pedido de su trabajo, después de las reglas de la plataforma, que mandan.
 > - Trabajos: ideas, guion, imágenes, título y descripción, corte a cámara (con los gráficos) y edición de tomas. Límites: 3.000 caracteres por guía y 6 activas por trabajo. Se puede pegar una `SKILL.md`.
 > - En el panel: **«Guías»** en el Estudio (`/guides`): crear, editar con versiones, pausar, borrar, historial con restaurar. **«Guardar como guía»** al lado de «Le pediste…» en una edición.
