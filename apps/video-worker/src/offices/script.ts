@@ -84,6 +84,7 @@ export const script: Office = async (ctx) => {
     await ctx.progress({ attempt, attempts: MAX_ATTEMPTS, problems });
     const answer = await ctx.ai.run(ctx.video, {
       task: "video.script",
+      guides: "script",
       prompt: first
         ? `Escribí el guion del video con \`dossier.json\`. Devolvé el objeto que pide el schema. ${orders}${
             rejection
@@ -268,6 +269,7 @@ async function writeChapter(
     await ctx.progress({ attempt, attempts: MAX_ATTEMPTS, problems, detail: o.label });
     const answer = await ctx.ai.run(ctx.video, {
       task: "video.script",
+      guides: "script",
       prompt: first
         ? `${o.orders} Devolvé el objeto que pide el schema.${
             o.rejection && previous

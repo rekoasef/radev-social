@@ -265,6 +265,8 @@ describe("planCameraEdit", () => {
     expect(await t.run()).toBe("planned");
     const ask = t.requests[2];
     expect(ask?.files["CLAUDE.md"]).toContain("Dónde está");
+    // Only the cut reads the operator's guides (ADR 0041): not the takes' notes nor the circle.
+    expect(t.requests.map((r) => r.guides)).toEqual([undefined, "camera", undefined]);
     expect(ask?.prompt).toContain("la tela");
     // The take starts on word 3 at its second 0: word 4 is half a second in, nearest frame 0.7.
     expect(ask?.images?.map((i) => i.id)).toEqual(["v2@0.7"]);

@@ -1,4 +1,5 @@
 import {
+  BookText,
   CalendarDays,
   ChartColumn,
   Clapperboard,
@@ -57,6 +58,7 @@ export const panelSpaces: readonly PanelSpace[] = [
     sections: [
       { label: "Videos", short: "Videos", icon: Clapperboard, href: "/videos" },
       { label: "Editar mi material", short: "Editar", icon: Scissors, href: "/edits" },
+      { label: "Guías", short: "Guías", icon: BookText, href: "/guides" },
     ],
   },
 ];

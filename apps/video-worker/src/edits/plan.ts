@@ -112,6 +112,7 @@ export async function planEdit(deps: PlanEditDeps, job: EditPlanJob): Promise<Pl
   const ask = (text: string) =>
     deps.ai.run(edit, {
       task: "edit.plan",
+      guides: "takes",
       prompt: text,
       files,
       schema: editPlanSchema,

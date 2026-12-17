@@ -1,6 +1,7 @@
 import type { AIError, Router, TaskImage } from "@radev/ai";
-import { type AiTask, resolveAiRoute } from "@radev/core";
+import { type AiTask, type GuideWork, resolveAiRoute } from "@radev/core";
 import {
+  activeGuidesFor,
   type Database,
   type Edit,
   listAiRoutes,
@@ -9,6 +10,7 @@ import {
   setRunCheckProblems,
   type Video,
 } from "@radev/db";
+import { withGuides } from "@radev/video";
 import type { z } from "zod";
 import type { AiLock } from "./ai-lock";
 
@@ -26,6 +28,11 @@ export type AiRequest<T> = {
   effort?: "low" | "medium" | "high";
   maxTurns?: number;
   timeoutMs?: number;
+  /**
+   * The work this request does, when the operator's guides of that work should be read (ADR
+   * 0041): the active ones, for every brand or for this one, go after its CLAUDE.md.
+   */
+  guides?: GuideWork;
 };
 
 export type AiAnswer<T> = { ok: true; data: T; runId: string } | { ok: false; error: AIError };
@@ -79,11 +86,18 @@ function runOwned<T>(
         },
       };
     }
+    const guides = request.guides
+      ? await activeGuidesFor(deps.db, { work: request.guides, brandId: owner.brandId })
+      : [];
+    const files =
+      guides.length > 0
+        ? { ...request.files, "CLAUDE.md": withGuides(request.files["CLAUDE.md"] ?? "", guides) }
+        : request.files;
     const routed = await deps.router.generate(route, {
       task: request.task,
       brandId: owner.brandId ?? (owner.videoId ? `video:${owner.videoId}` : `edit:${owner.editId}`),
       prompt: request.prompt,
-      files: request.files,
+      files,
       schema: request.schema,
       images: request.images,
       tools: request.tools,
@@ -113,6 +127,7 @@ function runOwned<T>(
         durationMs: usage?.durationMs ?? null,
         numTurns: usage?.numTurns ?? null,
         sessionId: usage?.sessionId ?? null,
+        guides: request.guides ? guides.map((g) => ({ id: g.id, version: g.version })) : null,
       };
       const id = await recordGenerationRun(deps.db, row);
       if (result.ok && okRunId === null) okRunId = id;

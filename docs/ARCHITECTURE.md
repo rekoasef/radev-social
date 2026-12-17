@@ -379,7 +379,7 @@ Todas las tablas de contenido cuelgan de `brands`. Timestamps en UTC (`timestamp
 | `social_accounts` | id, brand_id, network (`tiktok`), external_id (TikTok: `open_id`), handle, display_name, scopes (text[]: los otorgados), access_token_enc, access_expires_at, refresh_token_enc, refresh_expires_at, status (`active` \| `reauth_required`), last_error, created_at, updated_at. Única por marca y red, y por red y cuenta (una cuenta no puede estar en dos marcas). Desconectar borra la fila |
 | `publications` | id, post_id, network, status (`pending` \| `inbox` \| `published` \| `failed`; `inbox`: borrador en la bandeja de TikTok), external_id (TikTok: `publish_id`), url, error, attempts, published_at. Una por post y red |
 | `ai_routes` | id, task, brand_id (nullable = global), provider, model, fallback_provider, fallback_model. Única por tarea y marca, con una sola global por tarea (`NULLS NOT DISTINCT`) |
-| `generation_runs` | id, brand_id (null en un video sin marca), post_id (null en pedidos de ideas), video_id (CASCADE; `brand_id` o `video_id` tiene que estar), task, role (`primary` \| `fallback`), provider, model, status (`succeeded` \| `failed`), error_kind, error, input_tokens, output_tokens, cost_usd (nullable), duration_ms, num_turns, session_id, created_at. Una fila por intento |
+| `generation_runs` | id, brand_id (null en un video sin marca), post_id (null en pedidos de ideas), video_id (CASCADE; `brand_id` o `video_id` tiene que estar), task, role (`primary` \| `fallback`), provider, model, status (`succeeded` \| `failed`), error_kind, error, input_tokens, output_tokens, cost_usd (nullable), duration_ms, num_turns, session_id, guides (jsonb: las guías del operador que leyó el pedido, `{id, version}`, ADR 0041; null si no lee guías), created_at. Una fila por intento |
 | `notifications` | id, key (única: nunca se guarda ni se envía dos veces la misma), kind (`review` \| `publish` \| `failure` \| `limit` \| `cap` \| `test`), text, silent, created_at, sent_at, error |
 | `settings` | clave/valor global: `generation_window`, `slots_fill_last` (resultado de la última pasada del llenado) |
 | `data_snapshots` | id, source (`bluelytics`), as_of (fecha del dato), fetched_at, payload (jsonb, validado al bajarlo). Uno por fuente y día: otro refresh el mismo día lo reemplaza |
@@ -393,6 +393,8 @@ Todas las tablas de contenido cuelgan de `brands`. Timestamps en UTC (`timestamp
 | `video_documents` | id, video_id, kind (`dossier` \| `sources` \| `images` \| `script` \| `review` \| `voice` \| `render` \| `package`), version, data (jsonb validado con Zod), schema_version, origin (`office` \| `operator`), generation_run_id. Versionados: una versión nueva nunca pisa la anterior |
 | `video_done_topics` (migración `0039`) | id, topic (único), created_at. Temas que el operador marcó como hechos a mano |
 | `video_idea_requests` (migración `0032`) | id, brand_id (nullable), mode (`generate` \| `research`), focus, status (`queued` \| `running` \| `succeeded` \| `failed`), error, ideas (jsonb: tema, gancho, fuentes), model, input_tokens, output_tokens, cost_usd (equivalente por API, migración `0034`), duration_ms, created_at, finished_at. Aparte de `ideas` (Social): un video puede no tener marca y no tiene pilar |
+| `guides` (migración `0048`, ADR 0041) | id, title, work (`ideas` \| `script` \| `images` \| `package` \| `camera` \| `takes`), brand_id (nullable: sin marca, para todas; CASCADE), active, created_at, updated_at. El título, el trabajo y la marca cambian en el lugar |
+| `guide_versions` (migración `0048`) | id, guide_id (CASCADE), version (única por guía), content (normalizado con `normalizeGuide`), created_at. Guardar un texto distinto crea una versión; la vigente es la más alta |
 | `voices` | id, provider (`elevenlabs` \| `kokoro`), external_id, name, use, language, speed, is_default, active |
 | `usage_events` | id, video_id, office, kind (`tts` \| `render` \| `download`), quantity, unit, duration_ms, data |
 
@@ -560,6 +562,13 @@ Para eso, `GenerationTask` suma `effort?: "low" | "medium" | "high"`, que `claud
 - El logger es una copia del de `apps/worker`: los apps no se importan entre sí (regla 1). Si aparece un tercer uso, pasa a un paquete.
 
 **Tests.** El corredor recibe sus dependencias (el almacén de videos, el ruteo, el envío de jobs y el reloj), así se prueba con dobles en memoria: regla 8, pausa por límite, falla en el último intento, encolado de la siguiente oficina y candado de IA. Cada oficina se prueba con un `router` falso y respuestas guardadas. La prueba de punta a punta con Claude de verdad es T9.
+
+### 14.2 Guías del operador (ADR 0041)
+Su criterio, por escrito, para un trabajo: lo lee la IA en cada pedido de ese trabajo, **después** de las instrucciones de la plataforma, que mandan si se contradicen.
+- **Datos:** `guides` y `guide_versions` (§ tablas). Dominio en `packages/core/src/guides` (`GUIDE_WORKS`, límites: 3.000 caracteres por guía y 6 activas por trabajo, `normalizeGuide` saca el encabezado de una `SKILL.md`); consultas en `packages/db/src/queries/guides.ts` (`activeGuidesFor`: activas, de ese trabajo, para todas las marcas o para la del video, primero las generales).
+- **En el pedido:** `AiRequest.guides` dice el trabajo; `runOwned` (`apps/video-worker/src/ai.ts`) agrega las guías al final del `CLAUDE.md` del pedido con `withGuides` (`packages/video/src/guides.ts`: «# Guías del operador», que dice que mandan las reglas de arriba, los números y los hechos) y guarda en cada fila de `generation_runs` cuáles leyó y en qué versión. Las ideas (`ideas.ts`, sin `runOwned`) las leen por `IdeasDeps.guides`.
+- **Qué pedidos las leen:** las ideas, el guion (corto y cada capítulo del largo), los dos pedidos de imágenes, el título y la descripción, el corte a cámara (con sus correcciones) y el de tomas. No: la investigación, las fuentes, la verificación, los controles ni los pedidos chicos (describir tomas, ubicar el círculo).
+- **Panel:** «Guías» en el Estudio (`/guides`): por trabajo, con su marca y si está activa; crear, editar (una versión nueva solo si cambió el texto), pausar, borrar e historial con restaurar. «Guardar como guía» junto a «Le pediste…» de una edición abre una guía nueva con ese pedido.
 
 ## 15. Edición de video con material propio (ADR 0037)
 

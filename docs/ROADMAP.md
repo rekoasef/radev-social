@@ -219,7 +219,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] C6a Pasos que se tildan a medida que los nombra. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
   - [ ] C6b Comparación: dos tarjetas con foto del catálogo y un «≠». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
   - [ ] C6c Círculo a mano sobre algo que se ve en una toma quieta o una foto. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
-- [ ] Skills por marca, como texto (ADR 0041): con C2 o después, con una skill real del amigo
+- [ ] Guías del operador (skills como texto, ADR 0041): para una marca o para todas, por trabajo, con versiones. Programado el 2026-12-17 (migración `0048`); probado contra Postgres (PGlite), falta probar el panel con login y una corrida de la IA con una guía
 - [ ] Copia para el amigo sin los datos de RAdev y Lumus (ADR 0041)
 
 ## Después de la v1

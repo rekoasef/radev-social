@@ -120,6 +120,18 @@ export {
   setGenerationRetryAt,
 } from "./queries/generation";
 export {
+  activeGuidesFor,
+  createGuide,
+  deleteGuide,
+  type GuideInput,
+  type GuideResult,
+  type GuideWithText,
+  getGuide,
+  listGuides,
+  saveGuide,
+  setGuideActive,
+} from "./queries/guides";
+export {
   completeIdeaRequest,
   createIdeaRequest,
   failIdeaRequest,

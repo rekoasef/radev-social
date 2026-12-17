@@ -153,6 +153,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   const ask = (prompt: string) =>
     deps.ai.run(edit, {
       task: "edit.plan",
+      guides: "camera",
       prompt,
       files,
       schema: cameraPlanAnswerSchema,

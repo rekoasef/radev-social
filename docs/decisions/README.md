@@ -44,5 +44,5 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0038 | Control de parecido entre videos del canal | aceptada |
 | 0039 | El operador elige el formato del video | aceptada |
 | 0040 | Estilos de edición que rotan (color, entrada, zoom, subtítulos y carteles) | aceptada |
-| 0041 | Skills por marca, como texto | aceptada (sin programar) |
+| 0041 | Skills por marca, como texto (programadas como «Guías») | aceptada |
 | 0042 | Dos espacios en el panel: Carruseles y Estudio | aceptada |

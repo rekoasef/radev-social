@@ -6,6 +6,7 @@ export * from "./edit";
 export * from "./edits";
 export * from "./forms";
 export * from "./frames";
+export * from "./guides";
 export * from "./ideas";
 export * from "./images";
 export * from "./long";

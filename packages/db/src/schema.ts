@@ -16,6 +16,7 @@ import {
   EDIT_VOICE_SOURCES,
   GENERATION_RUN_STATUSES,
   type GenerationRequest,
+  GUIDE_WORKS,
   IDEA_REQUEST_STATUSES,
   IDEA_REQUEST_TASKS,
   IDEA_SOURCES,
@@ -757,6 +758,8 @@ export const generationRuns = pgTable(
     sessionId: text("session_id"),
     /** The answer was well formed but did not pass the office's checks: why (video). */
     checkProblems: jsonb("check_problems").$type<string[]>(),
+    /** The operator's guides this request read, each at its version then (ADR 0041). */
+    guides: jsonb("guides").$type<{ id: string; version: number }[]>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1193,3 +1196,47 @@ export const editDocuments = pgTable(
 export type Edit = typeof edits.$inferSelect;
 export type EditAsset = typeof editAssets.$inferSelect;
 export type EditDocument = typeof editDocuments.$inferSelect;
+
+/**
+ * The operator's guides (ADR 0041): his criteria for one kind of work, read by the AI after the
+ * platform's instructions. For one brand or, without one, for all. The text lives in
+ * `guide_versions`: every save is a new version, so a run says which one it read.
+ */
+export const guides = pgTable(
+  "guides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    work: text("work", { enum: GUIDE_WORKS }).notNull(),
+    brandId: uuid("brand_id").references(() => brands.id, { onDelete: "cascade" }),
+    /** Paused guides are kept, but no request reads them. */
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("guides_work_idx").on(t.work),
+    check("guides_work_valid", sql`${t.work} in (${inList(GUIDE_WORKS)})`),
+  ],
+);
+
+export const guideVersions = pgTable(
+  "guide_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    guideId: uuid("guide_id")
+      .notNull()
+      .references(() => guides.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** Normalized with normalizeGuide (packages/core). */
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("guide_versions_guide_version_unique").on(t.guideId, t.version),
+    check("guide_versions_version_valid", sql`${t.version} >= 1`),
+  ],
+);
+
+export type Guide = typeof guides.$inferSelect;
+export type GuideVersion = typeof guideVersions.$inferSelect;

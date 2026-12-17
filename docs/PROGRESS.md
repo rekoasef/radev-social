@@ -10,6 +10,14 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-17)
 >
+> **▶ Guías hechas (rama `feat/guides`, 2026-12-17): el criterio del operador, por escrito (ADR 0041, ampliada).** El operador quiere escribir cómo quiere los videos (cortes más dinámicos, qué no cortar, qué evitar) a medida que ve los que no le gustan, y que la IA lo siga en todos, aportando lo suyo en lo demás. Es el ADR 0041 (skills como texto), ampliado: una guía es **para una marca o para todas** y **se aplica sola** (decidido por el operador) en cada pedido de su trabajo, después de las reglas de la plataforma, que mandan.
+> - Trabajos: ideas, guion, imágenes, título y descripción, corte a cámara (con los gráficos) y edición de tomas. Límites: 3.000 caracteres por guía y 6 activas por trabajo. Se puede pegar una `SKILL.md`.
+> - En el panel: **«Guías»** en el Estudio (`/guides`): crear, editar con versiones, pausar, borrar, historial con restaurar. **«Guardar como guía»** al lado de «Le pediste…» en una edición.
+> - Cada pedido guarda qué guías leyó y en qué versión (`generation_runs.guides`). Migración `0048`: solo agrega (`guides`, `guide_versions` y esa columna).
+> - Verificado: tipos de todo el monorepo, 1.442 tests y, **contra Postgres** (PGlite, con las 49 migraciones): qué guías lee cada pedido, versiones, topes, marca archivada, borrar, y un pedido del corte de punta a punta (con un proveedor falso) que las lee después de sus reglas y deja registradas cuáles y qué versión.
+> - **No probado:** el panel con login ni una corrida real de la IA con una guía. Para probar el efecto: el mismo video con y sin la guía (ADR 0041).
+> - **Siguiente, propuesto: el color** (más cálido o más frío, los verdes, los blancos) como función propia, con controles en el panel y un estilo por marca, aplicado con ffmpeg. No va como guía: la IA no tiene un control de color. Blanquear solo los dientes queda afuera (tocar los blancos cambia todos los blancos del cuadro).
+>
 > **En `main` y en producción (`5f42772`, verificado el 2026-12-17):** los dos espacios del panel (ADR 0042) y la miniatura con el título, las dos entradas de abajo. Falta igual mirar la miniatura del próximo video real.
 >
 > **Pendientes chicos (2026-12-17):**

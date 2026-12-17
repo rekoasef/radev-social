@@ -1,7 +1,7 @@
 # ADR 0041 — Skills por marca, como texto
 
 - Fecha: 2026-12-14
-- Estado: **aprobada en lo general** (2026-12-14); sin programar. Los detalles se cierran con la primera skill real del amigo.
+- Estado: **aprobada en lo general** (2026-12-14); **programada como «Guías» el 2026-12-17**, con una ampliación (abajo).
 
 ## Contexto
 El operador quiere instalarle la plataforma a un amigo (marca Parce): su copia del repo, con Docker, su `.env` y su propio Claude. El amigo está armando skills en su Claude (guion, video) y quiere que los videos de la plataforma las usen.
@@ -23,6 +23,16 @@ Hoy no pasaría: `claude -p` corre en una carpeta vacía, con un `HOME` propio y
 ## Consecuencias
 - Cada skill suma tokens en cada pedido donde se usa: hace falta un límite de largo.
 - Se programa con C2 (corte por frases, ADR 0037) o después, no antes.
+
+## Programada: las Guías (2026-12-17)
+El operador quiere lo mismo para él, no solo para el amigo: escribir su criterio a medida que ve videos que no le gustan («cortes más dinámicos», «nunca cortes el precio») y que la IA lo siga en todos los videos que vengan, aportando lo suyo en lo que la guía no dice. Por eso se llaman **guías** y no skills, y se amplía la decisión:
+- **Una guía es para una marca o para todas.** Las de todas las leen también los videos sin marca. Así cubre a Parce (sus guías, en su marca) y al operador (las suyas, generales).
+- **Se aplican solas**, sin elegirlas en cada video (decidido por el operador): cada pedido lee las guías **activas** de su trabajo, para todas las marcas o para la suya.
+- **Trabajos:** ideas de videos, guion (corto y largo), imágenes, título y descripción, corte a cámara (incluye los gráficos, que van en el mismo pedido) y edición de tomas. Solo los pedidos que escriben o eligen: ni la investigación, ni la verificación de hechos, ni los controles del corte, ni los pedidos chicos (describir tomas, ubicar el círculo).
+- **Límites:** 3.000 caracteres por guía y 6 activas por trabajo, contando las de todas las marcas. Se puede pegar una `SKILL.md`: el encabezado (`---` … `---`) se saca solo.
+- **Cada pedido guarda qué guías leyó y en qué versión** (`generation_runs.guides`), para saber con qué criterio salió un video. Las ideas no tienen esa fila (usan `video_idea_requests`): leen las guías pero no lo registran.
+- **«Guardar como guía»** junto a lo que se le pidió a la IA en una edición: abre una guía nueva con ese pedido, para que valga en todos los videos y no solo en ese.
+- El color (más cálido, los verdes, los blancos) **no** es una guía: la IA no tiene un control de color. Va como función propia, aparte.
 
 ## Antes de pasarle el repo al amigo
 - El seed crea RAdev y Lumus, y `seeds/brands` trae sus voces, precios y casos (también en el historial de git). Su copia no puede llevarlos.

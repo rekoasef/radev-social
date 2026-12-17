@@ -135,6 +135,7 @@ export {
   versionDatasets,
 } from "./data/data";
 export * from "./edits";
+export * from "./guides";
 export {
   IDEA_ANGLE_MAX,
   IDEA_EVENTS,

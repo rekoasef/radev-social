@@ -41,6 +41,7 @@ import {
   type WorkingStage,
 } from "@radev/core";
 import {
+  activeGuidesFor,
   addEditDocument,
   addVideoDocument,
   completeEditJob,
@@ -521,6 +522,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
         lock,
         brandNotes,
         existing: existingTopics,
+        guides: (brandId) => activeGuidesFor(db, { work: "ideas", brandId }),
         log: log.child({ job: VIDEO_JOBS.ideas }),
       },
       job.data as VideoIdeasJob,

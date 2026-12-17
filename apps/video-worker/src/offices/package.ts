@@ -107,6 +107,7 @@ export const createPackageOffice =
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !publication; attempt++) {
       const answer = await ctx.ai.run(ctx.video, {
         task: "video.package",
+        guides: "package",
         prompt:
           attempt === 1
             ? `Preparás la publicación con \`guion.json\`, \`dossier.json\` y las imágenes. Devolvé el objeto que pide el schema.${which}${channelOrder}`

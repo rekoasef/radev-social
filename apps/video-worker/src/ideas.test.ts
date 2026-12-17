@@ -37,6 +37,7 @@ function setup(overrides: Partial<IdeasDeps> = {}, ...answers: object[]) {
     lock: createAiLock(),
     brandNotes: async () => "# Marca",
     existing: async () => ["El apagón de Nueva York de 1977"],
+    guides: async () => [],
     log: { info: vi.fn(), warn: vi.fn() },
     ...overrides,
   } satisfies IdeasDeps;
@@ -123,5 +124,17 @@ describe("proposeIdeas", () => {
       "r1",
       expect.objectContaining({ error: expect.stringContaining("db:seed") }),
     );
+  });
+
+  it("reads the operator's guides for ideas after its rules (ADR 0041)", async () => {
+    const guides = vi.fn(async () => [
+      { title: "Temas", content: "Nada de guerras.\n", brandName: null },
+    ]);
+    const { deps, generate } = setup({ guides }, good("A", "B", "C", "D", "E", "F", "G", "H"));
+    await proposeIdeas(deps, { requestId: "r1" });
+    expect(guides).toHaveBeenCalledWith(request.brandId);
+    const rules = generate.mock.calls[0]?.[1]?.files["CLAUDE.md"] as string;
+    expect(rules).toContain("# Guías del operador");
+    expect(rules).toContain("## Temas\n\nNada de guerras.");
   });
 });

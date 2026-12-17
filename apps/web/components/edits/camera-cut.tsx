@@ -54,6 +54,7 @@ import {
   restoreCameraPlanAction,
   saveCameraPlanAction,
 } from "@/app/(panel)/(studio)/edits/actions";
+import { SaveAsGuide } from "@/components/guides/save-as-guide";
 import {
   type CameraCutSource,
   type CameraCutView,
@@ -1305,7 +1306,12 @@ function TranscriptEditor({
         {view.idea} Tocá una palabra para elegirla, con Shift un tramo; Supr lo saca. Lo tachado no
         está en el video.
       </p>
-      {view.request && <p className="text-sm text-ink-dim">Le pediste: «{view.request}»</p>}
+      {view.request && (
+        <p className="text-sm text-ink-dim">
+          Le pediste: «{view.request}»
+          <SaveAsGuide work="camera" text={view.request} />
+        </p>
+      )}
 
       <div
         className="sticky top-16 z-10 flex min-h-11 flex-wrap items-center gap-2 rounded-md border border-bezel bg-panel-raised px-3 py-2 text-sm"
@@ -1716,7 +1722,12 @@ function CameraPhone({
           Lo que quedó
         </h3>
         <p className="text-sm text-ink-dim">{view.idea}</p>
-        {view.request && <p className="text-sm text-ink-dim">Le pediste: «{view.request}»</p>}
+        {view.request && (
+          <p className="text-sm text-ink-dim">
+            Le pediste: «{view.request}»
+            <SaveAsGuide work="camera" text={view.request} />
+          </p>
+        )}
         <ol className="divide-y divide-bezel rounded-md border border-bezel bg-panel">
           {view.lines.map((line) => (
             <li key={line.frame}>

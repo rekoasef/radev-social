@@ -154,6 +154,8 @@ describe("the AI's cut", () => {
     expect(await planEdit(deps, { editId: "e1" })).toBe("planned");
     const [first, second] = requests;
     expect(first?.task).toBe("edit.plan");
+    // The cut reads the operator's guides of edited takes; the check does not (ADR 0041).
+    expect([first?.guides, second?.guides]).toEqual(["takes", undefined]);
     expect(first?.images).toHaveLength(6);
     expect(first?.images?.[0]?.id).toBe("v1@0.2");
     expect(Object.keys(first?.files ?? {})).toEqual([

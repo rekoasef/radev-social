@@ -337,6 +337,13 @@
       "when": 1797272794154,
       "tag": "0047_next_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797514533249,
+      "tag": "0048_married_mole_man",
+      "breakpoints": true
     }
   ]
 }

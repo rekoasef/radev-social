@@ -134,6 +134,7 @@ async function findImages(
   if (pool.length > chosen.length) {
     const curation = await ctx.ai.run(ctx.video, {
       task: "video.images",
+      guides: "images",
       prompt:
         "Elegí las imágenes para bajar con `escenas.json` y `resultados.json`. Devolvé los `n` elegidos.",
       files: {
@@ -357,6 +358,7 @@ async function assign(
     });
     const answer = await ctx.ai.run(ctx.video, {
       task: "video.images",
+      guides: "images",
       prompt: problems.length
         ? `Lo anterior (\`anterior.json\`) tiene estos errores; devolvé todas las escenas corregidas, cambiando lo mínimo:\n${problems.map((p) => `- ${p}`).join("\n")}`
         : `Elegí la imagen y el encuadre de cada escena de \`escenas.json\`.${note}`,

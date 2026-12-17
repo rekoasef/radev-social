@@ -9,7 +9,14 @@ import {
   type VideoIdeasJob,
 } from "@radev/core";
 import type { VideoIdeaRequest, VideoIdeaUsage } from "@radev/db";
-import { IDEA_PROMPT, IDEA_RESEARCH_PROMPT, IDEA_RULES, videoIdeasSchema } from "@radev/video";
+import {
+  type GuideText,
+  IDEA_PROMPT,
+  IDEA_RESEARCH_PROMPT,
+  IDEA_RULES,
+  videoIdeasSchema,
+  withGuides,
+} from "@radev/video";
 import type { AiLock } from "./ai-lock";
 import type { Logger } from "./logger";
 
@@ -30,6 +37,8 @@ export type IdeasDeps = {
   brandNotes(brandId: string): Promise<string | null>;
   /** Topics and titles already made or proposed, newest first. */
   existing(): Promise<string[]>;
+  /** The operator's active guides for ideas, for every brand or for this one (ADR 0041). */
+  guides(brandId: string | null): Promise<GuideText[]>;
   log: Pick<Logger, "info" | "warn">;
 };
 
@@ -67,9 +76,10 @@ export async function proposeIdeas(deps: IdeasDeps, job: VideoIdeasJob): Promise
   if (!route) {
     return fail(`No hay una ruta de IA para ${task}. Corré pnpm db:seed.`);
   }
-  const [brand, existing] = await Promise.all([
+  const [brand, existing, guides] = await Promise.all([
     request.brandId ? deps.brandNotes(request.brandId) : null,
     deps.existing(),
+    deps.guides(request.brandId),
   ]);
   const settings = SETTINGS[request.mode];
   const brief = {
@@ -91,7 +101,7 @@ export async function proposeIdeas(deps: IdeasDeps, job: VideoIdeasJob): Promise
             ? settings.prompt
             : `${settings.prompt}\nTu respuesta anterior no cumplía el formato:\n${problems.map((p) => `- ${p}`).join("\n")}`,
         files: {
-          "CLAUDE.md": IDEA_RULES,
+          "CLAUDE.md": withGuides(IDEA_RULES, guides),
           "task.json": JSON.stringify(brief, null, 1),
           "ya-hechos.json": JSON.stringify(existing, null, 1),
           ...(brand && { "marca.md": brand }),
