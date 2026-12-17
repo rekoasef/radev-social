@@ -103,7 +103,7 @@ function setup(
   over: {
     edit?: Edit;
     assets?: EditAsset[];
-    documents?: Partial<Record<"transcript" | "catalog" | "plan", unknown>>;
+    documents?: Partial<Record<"transcript" | "catalog" | "plan" | "script", unknown>>;
     brandColor?: unknown;
   } = {},
 ) {
@@ -158,6 +158,33 @@ const planOf = (calls: { completed: EditDocumentOut[][] }) =>
   calls.completed[0]?.find((d) => d.kind === "plan");
 
 describe("planCameraEdit", () => {
+  it("gives the cut the script the person recorded from, as what they meant to say", async () => {
+    const script = {
+      seconds: 30,
+      request: null,
+      parts: [
+        { kind: "hook", text: "Tu remera se rompe antes del torneo." },
+        { kind: "point", text: "Usamos algodón peinado." },
+        { kind: "close", text: "Escribinos." },
+      ],
+    };
+    const t = setup([seen, cut()], { documents: { script } });
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[1]?.files?.["guion.txt"]).toBe(
+      "Duración pensada: 30 s\n\nGANCHO:\nTu remera se rompe antes del torneo.\n\nPUNTO 1:\nUsamos algodón peinado.\n\nCIERRE:\nEscribinos.",
+    );
+    expect(t.requests[1]?.files?.["CLAUDE.md"]).toContain("es lo que PENSABA decir");
+    expect(t.requests[1]?.prompt).toContain("`guion.txt`");
+  });
+
+  it("cuts as before when there was no script", async () => {
+    const t = setup([seen, cut()]);
+    await t.run();
+    expect(t.requests[1]?.files?.["guion.txt"]).toBeUndefined();
+    expect(t.requests[1]?.files?.["CLAUDE.md"]).not.toContain("guion");
+    expect(t.requests[1]?.prompt).not.toContain("guion");
+  });
+
   it("looks at the takes, keeps what they show, and then cuts", async () => {
     const t = setup([seen, cut()]);
     expect(await t.run()).toBe("planned");

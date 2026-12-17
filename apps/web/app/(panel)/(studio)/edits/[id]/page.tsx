@@ -23,6 +23,7 @@ import {
   editTranscriptDocSchema,
   type RecordingScriptDoc,
   recordingScriptDocSchema,
+  recordingScriptText,
 } from "@radev/video";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -114,6 +115,13 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           : [];
       })
     : [];
+  // After the recording: the script it was read from, to compare with the cut (G3).
+  const usedScript =
+    onCamera && !scripting
+      ? recordingScriptDocSchema.safeParse(
+          (await getCurrentEditDocument(db, edit.id, "script"))?.data,
+        )
+      : null;
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
@@ -178,6 +186,16 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>
         <p className="mt-3 whitespace-pre-line text-ink">{edit.brief}</p>
         {edit.facts && <p className="mt-3 whitespace-pre-line text-ink-dim">{edit.facts}</p>}
+        {usedScript?.success && (
+          <div className="mt-4 flex flex-col gap-2 border-t border-bezel pt-3">
+            <p className="plate-text text-ink-dim">
+              El guion que tenías · {usedScript.data.seconds} s
+            </p>
+            <p className="whitespace-pre-line text-ink">
+              {recordingScriptText(usedScript.data.parts)}
+            </p>
+          </div>
+        )}
       </details>
 
       {edit.failure && (

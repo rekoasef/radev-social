@@ -99,3 +99,15 @@ test("el teleprompter pasa el guion solo, se pausa, se cierra y recuerda la velo
   await page.getByRole("button", { name: "Leer mientras grabo" }).click();
   await expect(page.getByTestId("prompter-speed")).toContainText("×1,1");
 });
+
+test("después de grabar, el guion que se leyó se ve junto al pedido", async ({ page, db }) => {
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin) values ($1, 'script', 1, $2, 'office')`,
+    [IDS.cameraEdit, JSON.stringify(written)],
+  );
+  await page.goto(`/edits/${IDS.cameraEdit}`);
+  await expect(page.locator("#script-heading")).toHaveCount(0);
+  await page.getByText("Tu pedido y tus datos").first().click();
+  await expect(page.getByText("El guion que tenías · 30 s")).toBeVisible();
+  await expect(page.getByText(/GANCHO:\s+Desde 12\.500 tenés remeras/)).toBeVisible();
+});

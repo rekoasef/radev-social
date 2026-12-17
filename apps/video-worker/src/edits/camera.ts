@@ -42,6 +42,8 @@ import {
   markBoxOf,
   mergeCatalog,
   pickPlanFrames,
+  recordingScriptDocSchema,
+  recordingScriptText,
   uncataloguedClips,
   withoutBadParts,
   wordFrame,
@@ -60,7 +62,7 @@ export type PlanCameraDeps = {
   listAssets(editId: string): Promise<EditAsset[]>;
   currentDocument(
     editId: string,
-    kind: "transcript" | "catalog" | "plan",
+    kind: "transcript" | "catalog" | "plan" | "script",
   ): Promise<{ data: unknown } | null>;
   /** Saves the catalog by itself: a cut that fails later does not look at the takes again. */
   saveDocument(editId: string, document: EditDocumentOut): Promise<unknown>;
@@ -91,10 +93,11 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
 
   const assets = (await deps.listAssets(edit.id)).filter((a) => a.preparedAt && !a.problem);
   const recording = assets.find((a) => a.recording);
-  const [transcriptDoc, catalogDoc, planDoc] = await Promise.all([
+  const [transcriptDoc, catalogDoc, planDoc, scriptDoc] = await Promise.all([
     deps.currentDocument(edit.id, "transcript"),
     deps.currentDocument(edit.id, "catalog"),
     deps.currentDocument(edit.id, "plan"),
+    deps.currentDocument(edit.id, "script"),
   ]);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   if (!recording || !transcript.success || transcript.data.assetId !== recording.id) {
@@ -145,13 +148,21 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   const previous = cameraPlanDocSchema.safeParse(planDoc?.data);
   const current = previous.success && previous.data.assetId === recording.id ? previous.data : null;
   const hasCatalog = catalog.moments.length > 0;
+  // What the person meant to say, if they recorded from a script (ADR 0044, G3).
+  const script = recordingScriptDocSchema.safeParse(scriptDoc?.data);
+  const hasScript = script.success;
   const files: Record<string, string> = {
-    "CLAUDE.md": cameraPlanRules({ hasCatalog }),
+    "CLAUDE.md": cameraPlanRules({ hasCatalog, hasScript }),
     "pedido.txt": edit.brief,
     "datos.txt": edit.facts.trim() || "(el cliente no cargó datos)",
     "transcripcion.txt": cameraTranscriptText(transcript.data),
     ...(hasCatalog ? { "catalogo.json": cameraCatalogJson(catalog) } : {}),
     ...(current ? { "plan-actual.json": cameraPlanJson(current, catalog) } : {}),
+    ...(script.success
+      ? {
+          "guion.txt": `Duración pensada: ${script.data.seconds} s\n\n${recordingScriptText(script.data.parts)}`,
+        }
+      : {}),
   };
   // To know when not to cover the person (they are showing something).
   const images = hasCatalog ? await frames(deps, [recording]) : [];
@@ -167,7 +178,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       maxTurns: 4,
       timeoutMs: AI_TIMEOUT_MS,
     });
-  const prompt = cameraPlanPrompt({ hasPlan: current !== null, note: edit.note });
+  const prompt = cameraPlanPrompt({ hasPlan: current !== null, note: edit.note, hasScript });
   const meta = { assetId: recording.id, request: edit.note };
 
   let answer = await ask(prompt);

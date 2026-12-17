@@ -38,7 +38,7 @@ export const cameraClipsJson = (clips: readonly CameraClip[]) =>
   );
 
 /** The CLAUDE.md of the cut. */
-export function cameraPlanRules(input: { hasCatalog: boolean }): string {
+export function cameraPlanRules(input: { hasCatalog: boolean; hasScript?: boolean }): string {
   const covers = input.hasCatalog
     ? `- \`catalogo.json\` dice qué muestra cada momento de las tomas de apoyo. La toma va sobre LAS PALABRAS que ilustra, no sobre la frase entera: en «se corta, se cose y se plancha» van tres tomas, una por acción. \`first\` y \`last\` son esas palabras; una toma puede seguir sobre el principio de la frase siguiente. Van en orden y no se pisan.
 - **Tiene que ser lógica.** Para cada palabra o acción buscá en el catálogo: 1) el momento que muestra exactamente eso (\`link: same\`); 2) si no hay, el que muestra el material o el resultado de ESO mismo (\`link: related\`): «se tiñe» con la pintura, «costuras» con la prenda terminada en la mano. **Otra acción no vale, aunque sea del mismo proceso:** «costuras» con alguien cortando tela, no; «se estira» con alguien midiendo, no. Si no hay ninguna de las dos, se queda la persona: es mejor que una toma que cuenta otra cosa. Nunca una toma que muestre OTRA cosa de las que nombra.
@@ -47,6 +47,17 @@ export function cameraPlanRules(input: { hasCatalog: boolean }): string {
 - No uses el mismo momento dos veces. Evitá las movidas (\`steady: false\`) si hay otra. Cada toma dura entre 0,8 y 3 segundos: fijate en los segundos de las palabras.
 - El arranque y el cierre van con la persona a la vista. Tampoco la tapes cuando muestra algo con las manos: mirá los cuadros de la grabación.`
     : "- No hay tomas de apoyo: `covers` va vacío y se ve siempre a la persona.";
+  const script = input.hasScript
+    ? `
+
+## El guion (\`guion.txt\`)
+La persona grabó leyendo un guion: es lo que PENSABA decir, no lo que dijo. Pudo improvisar, cambiar palabras, saltear o sumar partes: lo que vale es la grabación.
+- Si dijo una frase del guion más de una vez, dejá la que más se parece al guion y sale de corrido.
+- Usalo para ver dónde empieza y dónde termina cada idea (el gancho, cada punto, el cierre): no cortes una a la mitad.
+- Lo que dijo fuera del guion puede quedar si aporta; lo del guion que no dijo, no existe.
+- Nunca agregues ni cambies palabras para que se parezca: elegís de \`transcripcion.txt\`.
+- Si el cliente no pide otra duración, apuntá a la del guion.`
+    : "";
   return `# Editor de videos a cámara
 Una persona grabó un video hablando a cámara, con errores, repeticiones y pausas. Elegís qué queda para armar un video corto, con ritmo. \`transcripcion.txt\` trae cada tramo de habla (entre pausas) con sus palabras numeradas y el segundo en que empieza cada una. \`pedido.txt\` y \`datos.txt\` son del cliente.
 
@@ -56,7 +67,7 @@ Una persona grabó un video hablando a cámara, con errores, repeticiones y paus
 - Sacá la charla de antes de empezar («estamos grabando», «hola, hola»), aunque suene bien: el video arranca en la primera frase del tema. Sacá también los arranques fallidos, las frases a medias y lo que se dice al cortar.
 - Si algo se dijo más de una vez, dejá UNA sola: la más completa y fluida. Entre una que se dijo de corrido y otra partida por una pausa, la de corrido.
 - Duración: la que pida el cliente; si no la dice, todo lo que aporte, entre 20 y 60 segundos. Nunca menos de 10 ni más de 90.
-- Leído de corrido tiene que ser un discurso completo, que respete lo que la persona quiso decir. Nunca cortes un «no», un «pero» ni una condición que cambie el sentido. Revisalo palabra por palabra.
+- Leído de corrido tiene que ser un discurso completo, que respete lo que la persona quiso decir. Nunca cortes un «no», un «pero» ni una condición que cambie el sentido. Revisalo palabra por palabra.${script}
 
 ## Qué se ve (\`covers\`)
 ${covers}
@@ -153,11 +164,16 @@ function answerCompare(compare: CameraCompare): CameraPlanAnswer["compare"] {
 }
 
 /** The first cut, a change the operator asked for, or takes added to the cut there was. */
-export function cameraPlanPrompt(input: { hasPlan: boolean; note: string | null }): string {
+export function cameraPlanPrompt(input: {
+  hasPlan: boolean;
+  note: string | null;
+  hasScript?: boolean;
+}): string {
   const answer = "Devolvé solo el objeto que pide el schema, con el corte entero.";
   if (!input.hasPlan) {
     const note = input.note ? `\nEl cliente además pide: «${input.note}»\n` : "";
-    return `Leé \`pedido.txt\` y \`transcripcion.txt\`, mirá los cuadros y armá el video.${note} ${answer}`;
+    const script = input.hasScript ? ", `guion.txt`" : "";
+    return `Leé \`pedido.txt\`${script} y \`transcripcion.txt\`, mirá los cuadros y armá el video.${note} ${answer}`;
   }
   if (input.note) {
     return `El cliente miró el corte actual (\`plan-actual.json\`) y pide este cambio:\n«${input.note}»\n\nHacé ese cambio y dejá igual lo que no toca. Si pide algo que no se dijo o que ninguna toma muestra, no lo inventes: decilo en \`doubts\`. ${answer}`;
