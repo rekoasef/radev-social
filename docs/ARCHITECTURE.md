@@ -458,6 +458,17 @@ BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_BUCKET, BACKUP_S3_KEY, BACKUP_S3
 
 Decisiones razonadas en `docs/decisions/`.
 
+### 13.1 El recorrido del panel (Playwright, 2026-12-17)
+
+`pnpm --filter @radev/web e2e` (`apps/web/playwright.config.ts`, `apps/web/e2e/`): un Chrome sin ventana recorre el panel como el operador y falla si algo se rompe.
+
+- **Su propio mundo** (`e2e/env.ts`): un Postgres en memoria (PGlite servido en `127.0.0.1:55433` con `pglite-socket`, así la web se conecta como a cualquier Postgres), las migraciones, las tablas de pg-boss y datos de prueba (`e2e/fixtures.ts`: una marca, una edición a cámara y una de tomas en el editor, con videos de prueba hechos con ffmpeg). Nada del `.env` real: la web arranca con variables de prueba.
+- **El login**: un usuario operador y su sesión en esa base, con la cookie firmada como la firma Better Auth (HMAC del token) con un secreto de prueba. No hay código de login para tests.
+- **La web**: `next dev` en el puerto 3100 con `NEXT_DIST_DIR=.next-e2e` (Next permite un `next dev` por carpeta: así no choca con `pnpm dev`). **Sin worker**: lo que se encola queda en la cola y nada gasta IA ni voz.
+- **Cada página que abre** falla si tira una excepción, un error en la consola o una respuesta 500 (`e2e/test.ts`), además de lo que mire cada recorrido. Lo guardado se mira en la base.
+- Los archivos son `*.e2e.ts` (Vitest no los toma). Uno a la vez: comparten la base.
+- Recorridos: todas las páginas del estudio; una guía de punta a punta; el editor a cámara (el reproductor carga, el color se guarda y queda, el de la marca se guarda y se saca, pedirle un cambio a la IA lo encola); la herramienta Color del de tomas.
+
 ## 14. Video (RAdev Studio, V1)
 
 Alcance, tareas y criterio de aceptación: `docs/RADEV-STUDIO-REVISION.md` §7. Por qué este diseño: ADR 0029.

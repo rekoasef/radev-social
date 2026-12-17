@@ -7,7 +7,8 @@
     "dev": "node ../../scripts/with-root-env.mjs next dev",
     "build": "node ../../scripts/with-root-env.mjs next build",
     "start": "node ../../scripts/with-root-env.mjs next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -33,10 +34,16 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.13.6",
+    "@types/pg": "8.23.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
+    "drizzle-orm": "0.45.3",
+    "pg": "8.23.0",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3"
   }

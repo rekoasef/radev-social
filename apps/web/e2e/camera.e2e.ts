@@ -1,0 +1,80 @@
+// The on-camera editor (ADR 0042 and 0043): the player loads the recording, the color is chosen,
+// saved and kept, it becomes the brand's, and a change is asked of the AI (queued, not run).
+import { BRAND_NAME, BRAND_SLUG, IDS } from "./env";
+import { expect, latestDocument, test } from "./test";
+
+const EDIT = `/edits/${IDS.cameraEdit}`;
+
+test("el reproductor carga la grabación", async ({ page }) => {
+  await page.goto(EDIT);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("video")].some((video) => video.readyState >= 2),
+      ),
+    )
+    .toBe(true);
+});
+
+test("el color se elige, se guarda y queda", async ({ page, db }) => {
+  await page.goto(EDIT);
+  const warm = page.getByRole("button", { name: "Cálido", exact: true }).filter({ visible: true });
+  await warm.click();
+  await expect(warm).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("button", { name: "Guardar", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText(/Guardado como versión 2/)).toBeVisible();
+
+  const plan = await latestDocument(db, IDS.cameraEdit, "plan");
+  expect(plan.version).toBe(2);
+  expect(plan.data.color).toMatchObject({ temperature: 40, saturation: 10, contrast: 5 });
+
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Cálido", exact: true }).filter({ visible: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("el color de la edición pasa a ser el de la marca, y se saca", async ({ page, db }) => {
+  await page.goto(EDIT);
+  await expect(page.getByText(`Las ediciones nuevas de ${BRAND_NAME} arrancan con`)).toContainText(
+    "como se filmó",
+  );
+  await page.getByRole("button", { name: `Guardar como el de ${BRAND_NAME}` }).click();
+  await expect(page.getByText(`Guardado: las próximas ediciones de ${BRAND_NAME}`)).toBeVisible();
+  const saved = await db.query("select footage_color from brands where id = $1", [IDS.brand]);
+  expect(saved.rows[0].footage_color).toMatchObject({ temperature: 40 });
+
+  await page.goto(`/brands/${BRAND_SLUG}/identity`);
+  const section = page.locator("section", { has: page.locator("#footage-color-heading") });
+  await expect(section).toContainText("Cálido");
+  const clear = section.getByRole("button", { name: /Sacarlo/ });
+  await clear.click();
+  // Without a color there is nothing to take away.
+  await expect(clear).toHaveCount(0);
+  await expect(section).not.toContainText("Cálido");
+  const cleared = await db.query("select footage_color from brands where id = $1", [IDS.brand]);
+  expect(cleared.rows[0].footage_color).toBeNull();
+});
+
+test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
+  await page.goto(EDIT);
+  await page
+    .getByLabel("Pedirle cambios a la IA")
+    .filter({ visible: true })
+    .fill("Más corto, que arranque con la tela.");
+  await page.getByRole("button", { name: "Pedir el cambio" }).filter({ visible: true }).click();
+  await expect(page.getByText(/La IA está mirando las tomas/)).toBeVisible();
+  const jobs = await db.query(
+    "select data from pgboss.job where name = 'edit.plan' and data->>'editId' = $1",
+    [IDS.cameraEdit],
+  );
+  expect(jobs.rows).toHaveLength(1);
+  const edit = await db.query("select stage, note from edits where id = $1", [IDS.cameraEdit]);
+  expect(edit.rows[0]).toMatchObject({
+    stage: "planning",
+    note: "Más corto, que arranque con la tela.",
+  });
+});

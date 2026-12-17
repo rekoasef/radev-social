@@ -75,6 +75,9 @@ pnpm build          # build de producción de todos los paquetes
 pnpm test           # Vitest en todos los paquetes (pnpm test:watch para modo continuo)
 pnpm lint           # Biome (pnpm format corrige formato)
 pnpm typecheck      # TypeScript en todos los paquetes
+pnpm --filter @radev/web e2e   # recorrido del panel con Playwright (apps/web/e2e): base propia en memoria
+                    # (PGlite), login de prueba, web en :3100, sin worker (no gasta IA). No toca la base
+                    # local ni el .env. Se puede correr con `pnpm dev` andando
 
 # Base de datos
 pnpm db:generate    # generar migración Drizzle tras cambiar el schema

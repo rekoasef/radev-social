@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 // Env: the scripts in package.json load the repo root .env through Node before Next starts.
 // In Docker, variables come from the container.
 const nextConfig: NextConfig = {
+  // The panel walkthrough (e2e/) runs its own `next dev` in another folder, so it does not collide
+  // with `pnpm dev` (Next allows one per folder).
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // Self-contained server for the Docker image (apps/web/.next/standalone).
   output: "standalone",
   // Trace from the monorepo root so workspace packages end up in the standalone output.

@@ -48,3 +48,8 @@ spikes/*/out/
 
 # Python (pruebas de spikes)
 __pycache__/
+
+# Recorrido del panel (Playwright, apps/web/e2e)
+.next-e2e/
+test-results/
+playwright-report/
