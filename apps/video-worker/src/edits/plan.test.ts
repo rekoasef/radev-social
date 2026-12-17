@@ -85,7 +85,7 @@ type Answer = { ok: true; data: unknown } | { ok: false; kind: "rate_limited" | 
 
 function setup(
   answers: Answer[],
-  over: { edit?: Edit; assets?: EditAsset[]; current?: unknown } = {},
+  over: { edit?: Edit; assets?: EditAsset[]; current?: unknown; brandColor?: unknown } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
   const calls = {
@@ -120,6 +120,7 @@ function setup(
     listAssets: async () => over.assets ?? [asset("v1"), asset("v2")],
     currentPlan: async () => (over.current ? { version: 1, data: over.current } : null),
     brandNotes: async () => "Hablamos de vos.",
+    brandColor: async () => over.brandColor ?? null,
     ai,
     complete: async (_id, documents) => {
       calls.completed.push(documents);
@@ -228,6 +229,24 @@ describe("the AI's cut", () => {
     await planEdit(deps, { editId: "e1" });
     expect(calls.rejected[0]).toEqual(["Falta la escena 2."]);
     expect(calls.completed[0]?.map((d) => d.kind)).toEqual(["plan"]);
+  });
+
+  it("starts the first plan with the brand's color, and a new one keeps its own (K3)", async () => {
+    const soft = { temperature: 5, saturation: -25, contrast: -20, brightness: 5 };
+    const answers = () => [
+      { ok: true as const, data: plan() },
+      { ok: true as const, data: verdict(true) },
+    ];
+    const first = setup(answers(), { edit: edit({ brandId: "b1" }), brandColor: soft });
+    await planEdit(first.deps, { editId: "e1" });
+    expect(first.calls.completed[0]?.[0]?.data.color).toMatchObject(soft);
+    const again = setup(answers(), {
+      edit: edit({ brandId: "b1", note: "Más corto" }),
+      brandColor: soft,
+      current: { ...plan(), request: null },
+    });
+    await planEdit(again.deps, { editId: "e1" });
+    expect(again.calls.completed[0]?.[0]?.data).not.toHaveProperty("color");
   });
 
   it("redoes the current plan with the operator's request, and keeps the request", async () => {

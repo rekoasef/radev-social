@@ -14,6 +14,7 @@ import {
   removeMediaFolder,
   retryEdit,
   saveEditPlanByHand,
+  setBrandFootageColor,
   transitionEdit,
 } from "@radev/db";
 import {
@@ -25,6 +26,7 @@ import {
   checkCameraPlan,
   checkEditPlan,
   checkEditVoice,
+  colorSchema,
   editPlanDocSchema,
   editTranscriptDocSchema,
   editVoiceTake,
@@ -473,4 +475,26 @@ async function saveCameraPlan(
       catalog.success ? catalog.data : { clips: [], moments: [] },
     ).map((p) => p.message),
   };
+}
+
+/**
+ * «Guardar como el de la marca» (ADR 0043, K3): the color seen in an edit becomes the one every
+ * new edit of its brand starts with. The edits already made keep theirs.
+ */
+export async function saveBrandColorAction(input: {
+  editId: string;
+  color: unknown;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  await requireOperator();
+  const parsed = z.object({ editId: z.uuid(), color: colorSchema }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Ese color no es válido." };
+  const edit = await getEdit(db, parsed.data.editId);
+  if (!edit?.brandId) return { ok: false, message: "Esta edición no tiene marca." };
+  const brand = await getBrandById(db, edit.brandId);
+  if (!brand || brand.archivedAt)
+    return { ok: false, message: "Esa marca no existe o está archivada." };
+  await setBrandFootageColor(db, brand.id, parsed.data.color);
+  revalidatePath(`/edits/${edit.id}`);
+  revalidatePath(`/brands/${brand.slug}/identity`);
+  return { ok: true };
 }

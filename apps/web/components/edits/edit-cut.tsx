@@ -25,6 +25,7 @@ import type { PlayerRef } from "@remotion/player";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { restoreEditPlanAction, saveEditPlanAction } from "@/app/(panel)/(studio)/edits/actions";
 import type { EditCutView } from "@/lib/edit-cut";
+import type { BrandColor } from "./color-panel";
 import { AiPanel, ExportButton, VersionsPanel, VoicePanel } from "./edit-panels";
 import { EditPlayer } from "./edit-player";
 import { EditWorkspace } from "./edit-workspace";
@@ -59,7 +60,17 @@ const forSaving = (plan: Plan): Plan => ({
   })),
 });
 
-export function EditCut({ editId, name, cut }: { editId: string; name: string; cut: EditCutView }) {
+export function EditCut({
+  editId,
+  name,
+  cut,
+  brandColor = null,
+}: {
+  editId: string;
+  name: string;
+  cut: EditCutView;
+  brandColor?: BrandColor | null;
+}) {
   const history = useHistory<Plan>(cut.plan);
   const plan = history.present;
   const [saved, setSaved] = useState({ version: cut.planVersion, plan: cut.plan });
@@ -257,6 +268,7 @@ export function EditCut({ editId, name, cut }: { editId: string; name: string; c
     playerRef,
     colorOff,
     setColorOff,
+    brandColor,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     staleCheck,

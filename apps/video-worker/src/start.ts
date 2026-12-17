@@ -549,6 +549,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
           fail: (id: string, failure: EditFailure) => recordEditFailure(db, id, failure),
           absolute: mediaPath,
           readFile: (path: string) => readFile(path),
+          brandColor: async (id: string) => (await getBrandById(db, id))?.footageColor ?? null,
           now: () => new Date(),
           log: jobLog,
         };

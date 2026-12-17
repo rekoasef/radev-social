@@ -113,6 +113,11 @@ export const brands = pgTable(
       .default(sql`'{}'::text[]`),
     /** Number the next post gets in its public code (RA-0001, RA-0002…). Never reused. */
     nextPostNumber: integer("next_post_number").notNull().default(1),
+    /**
+     * The color every new edit of the brand starts with (ADR 0043, K3), validated with
+     * `colorSchema` (packages/video) where it is used; null: as it was filmed.
+     */
+    footageColor: jsonb("footage_color").$type<Record<string, number>>(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

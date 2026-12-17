@@ -8,6 +8,13 @@ import {
   type StylePreset,
   tokenFormSpec,
 } from "@radev/slides";
+import {
+  COLOR_LOOKS,
+  type ColorSettings,
+  colorLookOf,
+  colorSchema,
+  isNaturalColor,
+} from "@radev/video";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BrandTabs } from "@/components/brands/brand-tabs";
@@ -15,6 +22,7 @@ import { IdentityEditor } from "@/components/brands/identity-editor";
 import { Plate } from "@/components/console/plate";
 import { mediaUrl, ROLE_LABELS } from "@/lib/brand-assets";
 import { db } from "@/lib/db";
+import { clearFootageColorAction } from "./actions";
 
 export const metadata: Metadata = { title: "Identidad visual · RAdev Social" };
 
@@ -28,6 +36,8 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
   // until the operator saves.
   const tokens = parsed.ok ? parsed.theme.tokens : defaultTokens(preset);
   const assets = await listBrandAssets(db, brand.id);
+  const stored = colorSchema.safeParse(brand.footageColor);
+  const footage = stored.success && !isNaturalColor(stored.data) ? stored.data : null;
 
   return (
     <>
@@ -64,6 +74,46 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
           }))}
         />
       </section>
+      <section aria-labelledby="footage-color-heading" className="flex flex-col gap-3">
+        <Plate id="footage-color-heading">Color del material</Plate>
+        <p className="max-w-[70ch] text-sm text-ink-dim">
+          El color con el que arranca cada edición nueva de {brand.name} (tus grabaciones, tomas y
+          fotos; los textos no cambian):{" "}
+          <span className="text-ink">
+            {footage ? describeFootageColor(footage) : "como se filmó"}
+          </span>
+          . Se elige en una edición, viendo el video: en «Color», «Guardar como el de {brand.name}».
+          Las ediciones que ya existen conservan el suyo.
+        </p>
+        {footage && brand.archivedAt === null && (
+          <form action={clearFootageColorAction}>
+            <input type="hidden" name="slug" value={brand.slug} />
+            <button type="submit" className="console-button self-start">
+              Sacarlo (que arranquen como se filmó)
+            </button>
+          </form>
+        )}
+      </section>
     </>
   );
+}
+
+/** A color by its look's name, or its controls that moved. */
+function describeFootageColor(color: ColorSettings): string {
+  const look = colorLookOf(color);
+  if (look) return COLOR_LOOKS[look].label;
+  const names: Record<keyof ColorSettings, string> = {
+    temperature: "temperatura",
+    saturation: "intensidad",
+    contrast: "contraste",
+    brightness: "brillo",
+    greens: "verdes",
+    blues: "azules",
+    reds: "rojos",
+    whites: "blancos",
+  };
+  const moved = (Object.keys(names) as (keyof ColorSettings)[])
+    .filter((k) => color[k] !== 0)
+    .map((k) => `${names[k]} ${color[k] > 0 ? "+" : ""}${color[k]}`);
+  return `a tu gusto (${moved.join(", ")})`;
 }

@@ -114,3 +114,15 @@ export async function setBrandContact(
 ): Promise<void> {
   await db.update(brands).set(contact).where(eq(brands.id, brandId));
 }
+
+/** The color new edits of the brand start with (ADR 0043, K3); null takes it away. */
+export async function setBrandFootageColor(
+  db: Database,
+  brandId: string,
+  color: Record<string, number> | null,
+): Promise<void> {
+  await db
+    .update(brands)
+    .set({ footageColor: color, updatedAt: new Date() })
+    .where(eq(brands.id, brandId));
+}

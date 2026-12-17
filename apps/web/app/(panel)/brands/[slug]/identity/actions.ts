@@ -1,6 +1,12 @@
 "use server";
 
-import { getBrandById, listBrandAssets, updateBrandTheme } from "@radev/db";
+import {
+  getBrandById,
+  getBrandBySlug,
+  listBrandAssets,
+  setBrandFootageColor,
+  updateBrandTheme,
+} from "@radev/db";
 import { type BrandTheme, checkTheme, type StylePreset } from "@radev/slides";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -69,4 +75,14 @@ export async function saveIdentityAction(_: IdentityState, form: FormData): Prom
     saved: { preset: check.theme.preset, tokens: check.theme.tokens },
     savedAt: Date.now(),
   };
+}
+
+/** Takes the brand's footage color away (ADR 0043, K3): its new edits start as filmed. */
+export async function clearFootageColorAction(form: FormData): Promise<void> {
+  await requireOperator();
+  const slug = z.string().trim().min(1).max(64).parse(form.get("slug"));
+  const brand = await getBrandBySlug(db, slug);
+  if (!brand || brand.archivedAt) throw new Error("Esa marca no existe o está archivada.");
+  await setBrandFootageColor(db, brand.id, null);
+  revalidatePath(`/brands/${brand.slug}/identity`);
 }

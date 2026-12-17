@@ -32,6 +32,7 @@ import {
 } from "@radev/video";
 import type { EditAi } from "../ai";
 import type { Logger } from "../logger";
+import { firstColor } from "./camera";
 
 // `edit.plan` (ADR 0037): the AI looks at the frames of the material and proposes the cut; the code
 // checks it (spans inside their takes, length, voice, numbers only from the operator) and gives it
@@ -46,6 +47,8 @@ export type PlanEditDeps = {
   currentPlan(editId: string): Promise<{ version: number; data: unknown } | null>;
   /** How the brand speaks (its CLAUDE.md), or null. */
   brandNotes(brandId: string): Promise<string | null>;
+  /** The color the brand's new edits start with (ADR 0043, K3), unvalidated, or null. */
+  brandColor(brandId: string): Promise<unknown>;
   ai: EditAi;
   /** Saves the documents and moves the edit on to the editor, in one transaction. */
   complete(editId: string, documents: EditDocumentOut[]): Promise<EditTransitionOutcome>;
@@ -148,8 +151,13 @@ export async function planEdit(deps: PlanEditDeps, job: EditPlanJob): Promise<Pl
   }
 
   const plan = answer.data;
-  // The color is the operator's (K1): a new cut keeps it.
-  const color = current.success ? current.data.color : undefined;
+  // The color is the operator's (ADR 0043): a new cut keeps it; the first one starts with the
+  // brand's.
+  const color = previous
+    ? current.success
+      ? current.data.color
+      : undefined
+    : await firstColor(deps, edit.brandId);
   const planDoc = editPlanDocSchema.parse({
     ...plan,
     request: edit.note,

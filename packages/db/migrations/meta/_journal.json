@@ -344,6 +344,13 @@
       "when": 1797514533249,
       "tag": "0048_married_mole_man",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797520111378,
+      "tag": "0049_fuzzy_wind_dancer",
+      "breakpoints": true
     }
   ]
 }

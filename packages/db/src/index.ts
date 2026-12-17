@@ -53,6 +53,7 @@ export {
   listBrands,
   setBrandArchived,
   setBrandContact,
+  setBrandFootageColor,
   updateBrand,
   updateBrandTheme,
 } from "./queries/brands";

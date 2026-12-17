@@ -1,0 +1,1 @@
+ALTER TABLE "brands" ADD COLUMN "footage_color" jsonb;

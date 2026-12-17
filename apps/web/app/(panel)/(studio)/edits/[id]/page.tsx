@@ -16,7 +16,12 @@ import {
   statMediaFile,
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
-import { EDIT_MUSIC_BED, editRenderDocSchema, editTranscriptDocSchema } from "@radev/video";
+import {
+  colorSchema,
+  EDIT_MUSIC_BED,
+  editRenderDocSchema,
+  editTranscriptDocSchema,
+} from "@radev/video";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -116,6 +121,10 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         brand: brandVideoStyle(brand ? { ...brand, assets: brandFiles } : null),
         versions,
       })
+    : null;
+  // The color the brand's new edits start with (ADR 0043, K3).
+  const brandColor = brand
+    ? { name: brand.name, color: colorSchema.safeParse(brand.footageColor).data ?? null }
     : null;
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
@@ -302,7 +311,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           <Plate id="cut-heading" aside="Editor">
             El corte
           </Plate>
-          <EditCut editId={edit.id} name={edit.name} cut={cut} />
+          <EditCut editId={edit.id} name={edit.name} cut={cut} brandColor={brandColor} />
         </section>
       )}
       {watching && (
@@ -316,7 +325,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
                 Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música, las
                 transiciones y la exportación todavía no están.
               </p>
-              <CameraCut editId={edit.id} source={cameraCut} />
+              <CameraCut editId={edit.id} source={cameraCut} brandColor={brandColor} />
             </>
           ) : (
             <>

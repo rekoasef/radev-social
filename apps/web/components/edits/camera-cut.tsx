@@ -62,7 +62,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
-import { ColorControls } from "./color-panel";
+import { type BrandColor, ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
 import type { EditorMessage } from "./editor-model";
@@ -79,7 +79,15 @@ const seconds = (n: number) => n.toFixed(1).replace(".", ",");
 
 type Selection = { anchor: number; focus: number } | null;
 
-export function CameraCut({ editId, source }: { editId: string; source: CameraCutSource }) {
+export function CameraCut({
+  editId,
+  source,
+  brandColor = null,
+}: {
+  editId: string;
+  source: CameraCutSource;
+  brandColor?: BrandColor | null;
+}) {
   const history = useHistory<CameraPlanDoc>(source.plan);
   const plan = history.present;
   const [saved, setSaved] = useState({ version: source.planVersion, plan: source.plan });
@@ -380,6 +388,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
             }}
             comparing={colorOff}
             onCompare={setColorOff}
+            editId={editId}
+            brand={brandColor}
           />
         </PanelSection>
         <PanelSection title="Encuadre">

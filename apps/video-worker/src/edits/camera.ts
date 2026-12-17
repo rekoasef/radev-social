@@ -13,6 +13,7 @@ import {
   type CameraCatalog,
   type CameraClip,
   type CameraPlanDoc,
+  type ColorSettings,
   cameraCatalogAnswerSchema,
   cameraCatalogJson,
   cameraCatalogPrompt,
@@ -29,12 +30,14 @@ import {
   cameraTranscriptText,
   checkCameraPlan,
   checkCameraTexts,
+  colorSchema,
   coverOfWord,
   cutCovers,
   cutPieces,
   EDIT_FPS,
   type EditTranscriptDoc,
   editTranscriptDocSchema,
+  isNaturalColor,
   markAnswerSchema,
   markBoxOf,
   mergeCatalog,
@@ -67,6 +70,8 @@ export type PlanCameraDeps = {
   fail(editId: string, failure: EditFailure): Promise<void>;
   absolute(relativePath: string): string;
   readFile(absolutePath: string): Promise<Uint8Array>;
+  /** The color the brand's new edits start with (ADR 0043, K3), unvalidated, or null. */
+  brandColor(brandId: string): Promise<unknown>;
   now(): Date;
   log: Logger;
 };
@@ -204,8 +209,13 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     transcript: transcript.data,
     filler,
   });
-  // The color is the operator's (K1): a new cut keeps it, even of another recording.
-  const color = previous.success ? previous.data.color : undefined;
+  // The color is the operator's (ADR 0043): a new cut keeps it, even of another recording; the
+  // first one starts with the brand's.
+  const color = planDoc
+    ? previous.success
+      ? previous.data.color
+      : undefined
+    : await firstColor(deps, edit.brandId);
   if (color) plan = { ...plan, color };
 
   const outcome = await deps.complete(edit.id, [
@@ -334,4 +344,14 @@ async function frames(
     }
   }
   return images;
+}
+
+/** The color a first cut starts with: the brand's (ADR 0043, K3), if it has a valid one. */
+export async function firstColor(
+  deps: { brandColor(brandId: string): Promise<unknown> },
+  brandId: string | null,
+): Promise<ColorSettings | undefined> {
+  if (!brandId) return undefined;
+  const parsed = colorSchema.safeParse(await deps.brandColor(brandId));
+  return parsed.success && !isNaturalColor(parsed.data) ? parsed.data : undefined;
 }

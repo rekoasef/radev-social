@@ -103,6 +103,7 @@ function setup(
     edit?: Edit;
     assets?: EditAsset[];
     documents?: Partial<Record<"transcript" | "catalog" | "plan", unknown>>;
+    brandColor?: unknown;
   } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
@@ -145,6 +146,7 @@ function setup(
     },
     absolute: (path) => `/media/${path}`,
     readFile: async () => new Uint8Array([1]),
+    brandColor: async () => over.brandColor ?? null,
     now: () => at,
     log: createLogger({ service: "test" }, "error"),
   };
@@ -281,6 +283,20 @@ describe("planCameraEdit", () => {
     const failed = setup([seen, circled, "limit"]);
     expect(await failed.run()).toBe("planned");
     expect(planOf(failed.calls)?.data).toMatchObject({ mark: { box: null } });
+  });
+
+  it("starts the first cut with the brand's color, if valid (K3)", async () => {
+    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    const branded = edit({ brandId: "b1" });
+    const t = setup([seen, cut()], { edit: branded, brandColor: warm });
+    expect(await t.run()).toBe("planned");
+    expect(planOf(t.calls)?.data).toMatchObject({ color: { ...warm, greens: 0, whites: 0 } });
+    const wrong = setup([seen, cut()], { edit: branded, brandColor: { temperature: 900 } });
+    await wrong.run();
+    expect(planOf(wrong.calls)?.data).not.toHaveProperty("color");
+    const without = setup([seen, cut()], { brandColor: warm });
+    await without.run();
+    expect(planOf(without.calls)?.data).not.toHaveProperty("color");
   });
 
   it("keeps the operator's color when the cut is made again (K1)", async () => {

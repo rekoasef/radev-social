@@ -3,6 +3,7 @@ import type { EditVideoProps } from "@radev/video/render/edit";
 import type { PlayerRef } from "@remotion/player";
 import type { RefObject } from "react";
 import type { EditCutView, EditDoubt } from "@/lib/edit-cut";
+import type { BrandColor } from "./color-panel";
 
 // What every part of the editor's screen reads and calls (ADR 0037): the plan being edited, what is
 // selected and the actions, all from `EditCut`, so the workspace (PC) and the phone view share them.
@@ -34,6 +35,8 @@ export type Editor = {
   playerRef: RefObject<PlayerRef | null>;
   /** «Ver sin color» (K1): the player shows the footage as it was filmed. */
   colorOff: boolean;
+  /** The edit's brand and the color its new edits start with (K3); null: without brand. */
+  brandColor: BrandColor | null;
   setColorOff: (off: boolean) => void;
   canUndo: boolean;
   canRedo: boolean;

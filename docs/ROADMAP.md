@@ -222,7 +222,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
 - [ ] K Color del material (ADR 0043), elegido por el operador
   - [ ] K1 Temperatura, intensidad, contraste y brillo, con estilos listos y «Ver sin color». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login
   - [ ] K2 Por color (verdes, azules, rojos) y los blancos. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login
-  - [ ] K3 Un color por defecto por marca
+  - [ ] K3 Un color por defecto por marca. Programado el 2026-12-17 (migración `0049`); probado contra Postgres (PGlite), falta probarlo con login
 - [ ] Guías del operador (skills como texto, ADR 0041): para una marca o para todas, por trabajo, con versiones. Programado el 2026-12-17 (migración `0048`); probado contra Postgres (PGlite), falta probar el panel con login y una corrida de la IA con una guía
 - [ ] Copia para el amigo sin los datos de RAdev y Lumus (ADR 0041)
 
