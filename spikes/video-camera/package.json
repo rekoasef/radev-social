@@ -7,7 +7,7 @@
   "scripts": {
     "listen": "node listen.mjs",
     "plan": "node ../../scripts/with-root-env.mjs tsx plan.mts",
-    "build": "tsx build.mts",
+    "cut": "tsx build.mts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

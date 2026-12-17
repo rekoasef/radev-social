@@ -7,7 +7,7 @@ docker build --target whisper -t radev-whisper:c0 .            # desde la raíz:
 # modelo: ggml-large-v3-turbo-q5_0.bin (547 MB, huggingface.co/ggerganov/whisper.cpp)
 node listen.mjs <grabación> <carpeta> --model <modelo.bin>      # qué se dijo y cuándo
 pnpm plan <grabación> <carpeta> <tomas de apoyo> [--note "…"]   # la IA: catálogo de tomas y plan
-pnpm build <grabación> <carpeta> <tomas de apoyo> <salida.mp4>  # cortes, sonido y render
+pnpm cut <grabación> <carpeta> <tomas de apoyo> <salida.mp4>  # cortes, sonido y render
 #   --sound: solo la mezcla (mix.wav) · --stills 1,9.5: cuadros sueltos
 #   CHROME=<ruta> usa un Chrome ya bajado · ACCENT=#rrggbb, el color de la marca
 ```

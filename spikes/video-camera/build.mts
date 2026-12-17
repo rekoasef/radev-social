@@ -1,7 +1,7 @@
 // C0 of the on-camera videos (ADR 0037): puts the plan together. ffmpeg cuts the person and the
 // filler, the sound is mixed here and Remotion draws the picture.
 //
-//   pnpm build <grabación> <carpeta> <carpeta de tomas de apoyo> <salida.mp4> [--stills 1,9.5 | --sound]
+//   pnpm cut <grabación> <carpeta> <carpeta de tomas de apoyo> <salida.mp4> [--stills 1,9.5 | --sound]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,7 @@ if (soundOnly) argv.splice(soundAt, 1);
 const stills = at === -1 ? null : (argv.splice(at, 2)[1]?.split(",").map(Number) ?? null);
 const [take, folder, fillerDir, output] = argv.map((p) => resolve(p));
 if (!take || !folder || !fillerDir || !output) {
-  throw new Error("Uso: pnpm build <grabación> <carpeta> <carpeta de apoyo> <salida.mp4>");
+  throw new Error("Uso: pnpm cut <grabación> <carpeta> <carpeta de apoyo> <salida.mp4>");
 }
 const FPS = 30;
 const heard = readHeard(folder);

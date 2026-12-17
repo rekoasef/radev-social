@@ -8,7 +8,16 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-16)
+> ### ▶ Retomar acá (última sesión: 2026-12-17)
+>
+> **En `main` y en producción (`5f42772`, verificado el 2026-12-17):** los dos espacios del panel (ADR 0042) y la miniatura con el título, las dos entradas de abajo. Falta igual mirar la miniatura del próximo video real.
+>
+> **Pendientes chicos (2026-12-17):**
+> - `pnpm build` en la raíz ya anda: el script `build` de `spikes/video-camera` pasó a llamarse `cut` (`pnpm cut <grabación> ...`). Verificado: `pnpm build` en verde.
+> - Ramas borradas (locales y en GitHub), todas enteras en `main`: `feat/video-variety`, `feat/video-format`, `feat/video-styles`, `feat/video-camera`, `feat/editor-capcut` (solo tenía el mapa de ramas viejo, `9443630`), `feat/video-edit` y `feat/panel-spaces`; también el worktree `.claude/worktrees/feat-video-variety` (sin cambios). Quedan otras ramas viejas, también enteras en `main` (`feat/lumus-ads`, `feat/video-done-topics`, `feat/video-forms`, `feat/video-long`, `feat/video-recreations`, `feat/video-server`, `feat/video-v1`, `spike/video-v0` y `docs/radev-studio` en GitHub): se pueden borrar si el operador quiere.
+> - **Sin mirar:** el `video-worker` que parecía reiniciarse solo en la fábrica. Docker Desktop estaba cerrado; mirarlo al abrirlo (`docker inspect radev-social-video-worker-1`: cantidad de reinicios, código de salida, memoria).
+>
+> **▶▶ Siguiente: C5 (ADR 0037).**
 >
 > **▶ La miniatura dice el título (rama `feat/panel-spaces`, 2026-12-16).** Pedido del operador: la miniatura casi nunca tenía que ver con el título (el título es lo primero de la descripción). Ahora el texto de la miniatura **es el título y lo pone el código**: lo de antes de los dos puntos, gigante; el resto, debajo (`thumbTitleLayout` en `packages/video/src/render/thumb-layout.ts`). Sin la etiqueta roja («CASO REAL»). La IA elige la imagen (la regla pide que muestre el tema del título), el encuadre y hasta 2 palabras del título para resaltar; el código controla que estén en el título. `PROMPT_VERSION` 7. Los paquetes viejos se siguen leyendo (sus textos quedan guardados y ya no se dibujan); al rehacer su miniatura sale con el título. Detalle en `docs/VIDEO-CALIDAD.md`.
 > - Verificado: tipos de todo el monorepo, 943 tests del módulo de video y **miniaturas reales con Remotion** (D.B. Cooper, Hinterkaifeck, Vasa y Lincoln, sin dos puntos) en 16:9 y 9:16: el título entra entero y se lee. Las imágenes de esas pruebas son de los videos de ejemplo de la base local (mezcladas), no sirven para juzgar la elección.
@@ -26,7 +35,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - Después: `deploy.sh` salió bien y el login responde; migraciones `0044`–`0047` aplicadas (solo agregan columnas y vuelven a crear controles más amplios; nada se borró); el `video-worker` tiene el Whisper `large-v3-turbo` (547 MB) y las colas `edit.*` (con `edit.transcribe`); sin errores en los logs. El seed no creó rutas de IA: el corte a cámara usa `edit.plan`, que ya estaba.
 > - **No probado en el servidor:** exportar un video a cámara (ARM, renderiza más lento). Conviene la primera prueba con una edición corta.
 > - Ramas que ya están enteras en `main` y se pueden borrar: `feat/video-variety`, `feat/video-format`, `feat/video-styles`, `feat/video-camera`, `feat/editor-capcut` (su `9443630`, el mapa de ramas, quedó viejo con este deploy) y `feat/video-edit`.
-> - Pendiente chico: `pnpm build` en la raíz falla porque `spikes/video-camera` tiene un script `build` que arma un video (pide argumentos). El build de Docker no se ve afectado (solo compila la web); para la app, `pnpm turbo run build --filter='./apps/*' --filter='./packages/*'`. Arreglo propuesto: renombrar ese script.
+> - ~~Pendiente chico: `pnpm build` en la raíz fallaba por el script `build` de `spikes/video-camera`.~~ Arreglado el 2026-12-17 (ahora `cut`).
 >
 > **▶▶ PRÓXIMO PASO: que el operador pruebe el video a cámara entero con login** en «Parce, las bolsas (prueba C2)» (base de la fábrica; o con una grabación nueva en producción): sacar y recuperar frases, corregir palabras, palabras fuertes, la cara, las tomas, los textos y los carteles, el sonido (ritmo, silencio, volumen), guardar, deshacer, versiones, «Exportar», mirar, aprobar y descargar. Para «Pedirle a la IA» con las reglas nuevas (textos y música), reconstruir antes la imagen del worker (`docker compose --profile video build video-worker`). Después: C5 (ADR 0037) y los gráficos animados que quedaron para después de C4. **C1 a C4 programados**, en producción desde el 2026-12-16. El video exportado de la prueba está en `/tmp/claude-1000/s/193426481681/scratchpad/parce-export.mp4` (fábrica; se borra al reiniciar).
 >
