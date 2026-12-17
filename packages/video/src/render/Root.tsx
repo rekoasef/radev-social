@@ -68,6 +68,7 @@ export const Root = () => (
           hook: null,
           signs: [],
           steps: null,
+          compare: null,
           closing: null,
           sound: {
             make: { seconds: 0, music: null, effects: null },

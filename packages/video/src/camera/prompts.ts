@@ -1,6 +1,12 @@
 import type { Transcript } from "../transcript";
 import { cameraBeatWord } from "./mix";
-import type { CameraCatalog, CameraClip, CameraPlanAnswer, CameraPlanDoc } from "./plan";
+import type {
+  CameraCatalog,
+  CameraClip,
+  CameraCompare,
+  CameraPlanAnswer,
+  CameraPlanDoc,
+} from "./plan";
 
 // What `claude -p` is told to cut an on-camera video (ADR 0037, C2). Two requests, as the test with a
 // real recording taught (spikes/video-camera): first it writes down what every take shows, second by
@@ -66,6 +72,7 @@ ${covers}
 - \`hook\`: el texto grande del comienzo, hasta 6 palabras, sacado de lo que dice en los primeros segundos: lo que hace que alguien se quede a mirar. Sin punto. Vacío si no hay uno que funcione.
 - \`signs\`: si enumera («primero», «segundo», «tres cosas»), un cartel corto por CADA punto, el primero incluido, en la palabra donde empieza ese punto (\`at\`, una palabra que queda): «1. Las costuras». Hasta 5 palabras después del número. Si no enumera, vacío.
 - \`steps\`: si cuenta cómo se hace algo o de qué está hecho nombrando partes o acciones una atrás de la otra, SIN contarlas en voz alta («se amasa, se hornea, la salsa y el queso», aunque sea en varias frases), una lista que se va tildando a medida que las nombra. \`at\`: la palabra que nombra cada una (una que queda), en orden. \`text\`: una o dos palabras, sin repetir y sin número («Masa», «Horno», «Salsa», «Queso»). Poné todas las que nombra, sin saltear ninguna (acciones seguidas sobre lo mismo van en un solo paso): entre 3 y 6. **Pasos o carteles, nunca los dos sobre las mismas palabras**: si cuenta en voz alta («primero», «segundo», «tres cosas») van carteles. Si no hay, vacío.
+- \`compare\`: si pone dos cosas frente a frente mostrándolas («esta y esta otra», «antes y ahora», «la de antes y la nuestra»), dos tarjetas con una foto de cada una. \`a\` y \`b\`: la palabra donde nombra cada cosa (que queden, \`a\` antes que \`b\`). \`text\`: hasta 3 palabras, tal cual lo dice («Esta», «Esta otra», «La de antes»); no digas cuál es mejor ni de quién es si no lo dice. \`moment\`: el \`id\` del catálogo donde se ve ESA cosa, o null si no hay. \`versus\`: la palabra que dice que son distintas, después de nombrar las dos; null si no la dice. Una sola por video, y no sobre las mismas palabras que los pasos o los carteles. Si no compara, null.
 - Poco y justo: si todo se mueve, nada se destaca.
 - \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
@@ -106,6 +113,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     hook: plan.hook ?? "",
     signs: plan.signs ?? [],
     steps: plan.steps ?? [],
+    compare: plan.compare ? answerCompare(plan.compare) : null,
     closing: plan.closing ?? "",
   };
   const music = {
@@ -130,6 +138,16 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     null,
     1,
   );
+}
+
+/** A comparison in the shape the AI answers with (a card without text says what is said there). */
+function answerCompare(compare: CameraCompare): CameraPlanAnswer["compare"] {
+  const card = (c: CameraCompare["a"]) => ({
+    at: c.at,
+    text: c.text || "Esta",
+    moment: c.photo?.moment ?? null,
+  });
+  return { a: card(compare.a), b: card(compare.b), versus: compare.versus };
 }
 
 /** The first cut, a change the operator asked for, or takes added to the cut there was. */

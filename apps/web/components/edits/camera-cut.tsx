@@ -4,6 +4,7 @@ import {
   addSign,
   addStep,
   beatWord,
+  CAMERA_CARD_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
@@ -16,6 +17,7 @@ import {
   faceInVideo,
   keptSilence,
   phraseRange,
+  removeCompare,
   removeCovers,
   removeSign,
   removeStep,
@@ -23,10 +25,14 @@ import {
   setBeat,
   setCameraSound,
   setCameraText,
+  setCardPhoto,
+  setCardText,
+  setCompare,
   setCover,
   setSignText,
   setSilence,
   setStepText,
+  setVersus,
   setWordsKept,
   spellWord,
   tidyCameraTexts,
@@ -346,6 +352,12 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           onRemoveSign={(at) => change((p) => removeSign(p, at))}
           onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
           onRemoveStep={(at) => change((p) => removeStep(p, at))}
+          onCardText={(side, value) => change((p) => setCardText(p, side, value), `card-${side}`)}
+          onCardPhoto={(side, moment) =>
+            change((p) => setCardPhoto(p, source.catalog, side, moment))
+          }
+          onVersus={(at) => change((p) => setVersus(p, at))}
+          onRemoveCompare={() => change(removeCompare)}
         />
         <SoundPanel
           view={view}
@@ -377,6 +389,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           onUncover={(r) => change((p) => removeCovers(p, r))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
+          onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
+          onVersus={(at) => change((p) => setVersus(p, at))}
           onBeat={(id) => change((p) => setBeat(p, id))}
           onSilence={(r) => change((p) => setSilence(p, r))}
         />
@@ -636,8 +650,8 @@ function SoundPanel({
         </>
       )}
       <Toggle checked={sound.effects} onChange={(effects) => onChange({ effects })}>
-        Efectos: un golpe cuando entra el ritmo, un barrido en cada toma y cartel, un tilde en cada
-        paso, y el cierre
+        Efectos: un golpe cuando entra el ritmo, un barrido en cada toma, cartel y tarjeta, un tilde
+        en cada paso, y el cierre
       </Toggle>
       <Toggle checked={sound.takes} onChange={(takes) => onChange({ takes })}>
         El sonido de las tomas de apoyo, bajito
@@ -666,6 +680,10 @@ function Texts({
   onRemoveSign,
   onStep,
   onRemoveStep,
+  onCardText,
+  onCardPhoto,
+  onVersus,
+  onRemoveCompare,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -676,6 +694,10 @@ function Texts({
   onRemoveSign: (at: number) => void;
   onStep: (at: number, value: string) => void;
   onRemoveStep: (at: number) => void;
+  onCardText: (side: "a" | "b", value: string) => void;
+  onCardPhoto: (side: "a" | "b", moment: string | null) => void;
+  onVersus: (at: number | null) => void;
+  onRemoveCompare: () => void;
 }) {
   const hookId = useId();
   const closingId = useId();
@@ -815,6 +837,17 @@ function Texts({
         </p>
       </div>
 
+      <Comparison
+        plan={plan}
+        view={view}
+        words={words}
+        seek={seek}
+        onCardText={onCardText}
+        onCardPhoto={onCardPhoto}
+        onVersus={onVersus}
+        onRemove={onRemoveCompare}
+      />
+
       <div className="flex flex-col gap-1.5">
         <label htmlFor={closingId} className="text-sm text-ink">
           Placa final
@@ -839,6 +872,169 @@ function Texts({
   );
 }
 
+/** The comparison (C6b): what each card says and shows, the «≠» and taking it out. */
+function Comparison({
+  plan,
+  view,
+  words,
+  seek,
+  onCardText,
+  onCardPhoto,
+  onVersus,
+  onRemove,
+}: {
+  plan: CameraPlanDoc;
+  view: CameraCutView;
+  words: Map<number, CameraWord>;
+  seek: (frame: number | null | undefined) => void;
+  onCardText: (side: "a" | "b", value: string) => void;
+  onCardPhoto: (side: "a" | "b", moment: string | null) => void;
+  onVersus: (at: number | null) => void;
+  onRemove: () => void;
+}) {
+  const [picking, setPicking] = useState<"a" | "b" | null>(null);
+  const { compare } = plan;
+  if (!compare) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink">Comparación</span>
+        <p className="text-xs text-ink-faint">
+          Ninguna. Si pone dos cosas frente a frente («esta y esta otra»), elegí en el texto desde
+          la palabra de la primera hasta la de la segunda (con Shift) y tocá «Comparar».
+        </p>
+      </div>
+    );
+  }
+  const versus = compare.versus === null ? null : words.get(compare.versus);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-ink">Comparación</span>
+        <button
+          type="button"
+          className="studio-secondary ml-auto h-7 text-xs"
+          onClick={() => {
+            setPicking(null);
+            onRemove();
+          }}
+        >
+          Sacar la comparación
+        </button>
+      </div>
+      {(["a", "b"] as const).map((side) => {
+        const card = compare[side];
+        const word = words.get(card.at);
+        const thumb = view.moments.find((m) => m.id === card.photo?.moment)?.thumb ?? null;
+        return (
+          <div key={side} className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={picking === side}
+              onClick={() => setPicking((p) => (p === side ? null : side))}
+              title={card.photo ? `Foto: ${card.photo.shows}. Cambiarla` : "Ponerle una foto"}
+              className="h-12 w-16 shrink-0 overflow-hidden rounded-sm border border-bezel bg-panel text-[10px] text-ink-faint hover:border-ink-dim"
+            >
+              {thumb ? (
+                // biome-ignore lint/performance/noImgElement: a kept frame of the edit, served by the panel
+                <img src={thumb} alt="" className="h-full w-full object-cover" />
+              ) : card.photo ? (
+                card.photo.asset
+              ) : (
+                "Sin foto"
+              )}
+            </button>
+            <button
+              type="button"
+              className="w-24 shrink-0 truncate text-left text-xs text-ink-dim hover:text-ink"
+              onClick={() => seek(word?.frame === null ? null : (word?.frame ?? 0) + 15)}
+              title="Ver dónde aparece"
+            >
+              en «{word?.text ?? "?"}»
+            </button>
+            <label className="sr-only" htmlFor={`card-${side}`}>
+              Qué dice la tarjeta en «{word?.text}»
+            </label>
+            <input
+              id={`card-${side}`}
+              value={card.text}
+              maxLength={CAMERA_CARD_MAX}
+              placeholder="Solo la foto"
+              lang="es"
+              onChange={(e) => onCardText(side, e.currentTarget.value)}
+              onFocus={() => seek(word?.frame === null ? null : (word?.frame ?? 0) + 15)}
+              className="studio-field h-8 min-w-0 flex-1 text-sm"
+            />
+          </div>
+        );
+      })}
+      {picking && (
+        <section aria-label="Foto de la tarjeta" className="flex flex-col gap-2">
+          <p className="text-xs text-ink-dim">
+            Qué se ve en la tarjeta de «{words.get(compare[picking].at)?.text}»: un cuadro quieto
+            del medio de ese momento.
+          </p>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  onCardPhoto(picking, null);
+                  setPicking(null);
+                }}
+                className="flex aspect-video w-full items-center justify-center rounded-sm border border-bezel text-xs text-ink-dim hover:bg-panel-raised"
+              >
+                Sin foto
+              </button>
+            </li>
+            {view.moments.map((moment) => (
+              <li key={moment.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCardPhoto(picking, moment.id);
+                    setPicking(null);
+                  }}
+                  title={moment.shows}
+                  className="flex w-full flex-col gap-1 rounded-sm border border-bezel p-1 text-left text-xs hover:bg-panel-raised"
+                >
+                  {moment.thumb ? (
+                    // biome-ignore lint/performance/noImgElement: a kept frame of the edit, served by the panel
+                    <img
+                      src={moment.thumb}
+                      alt=""
+                      loading="lazy"
+                      className="aspect-video w-full rounded-sm bg-panel object-cover"
+                    />
+                  ) : null}
+                  <span className="line-clamp-2 text-ink">{moment.shows}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="flex flex-wrap items-center gap-2 text-xs text-ink-faint">
+        {versus ? (
+          <>
+            <span>El «≠» cae en «{versus.text}».</span>
+            <button
+              type="button"
+              className="studio-secondary h-7 text-xs"
+              onClick={() => onVersus(null)}
+            >
+              Sacar el «≠»
+            </button>
+          </>
+        ) : (
+          <span>
+            Sin «≠». Si dice que son distintas, elegí esa palabra en el texto y tocá «El ≠ acá».
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function TranscriptEditor({
   view,
   plan,
@@ -853,6 +1049,8 @@ function TranscriptEditor({
   onUncover,
   onSign,
   onStep,
+  onCompare,
+  onVersus,
   onBeat,
   onSilence,
 }: {
@@ -869,6 +1067,8 @@ function TranscriptEditor({
   onUncover: (range: { first: number; last: number }) => void;
   onSign: (at: number, text: string) => void;
   onStep: (at: number, text: string) => void;
+  onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
+  onVersus: (at: number) => void;
   onBeat: (id: number) => void;
   onSilence: (range: { first: number; last: number }) => void;
 }) {
@@ -1049,6 +1249,38 @@ function TranscriptEditor({
                   {stepAt(plan, range.first) ? "Rehacer el paso" : "Poner un paso"}
                 </button>
               )}
+            {range.last > range.first && selected[0]?.kept && selected.at(-1)?.kept && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="Dos tarjetas con foto: la primera palabra elegida y la última"
+                onClick={() => {
+                  const label = (w: CameraWord | undefined) => {
+                    const t = (w?.text ?? "").replace(/[.,;:!?¿¡]+/g, "");
+                    return t.charAt(0).toUpperCase() + t.slice(1);
+                  };
+                  onCompare({
+                    a: { at: range.first, text: label(selected[0]) },
+                    b: { at: range.last, text: label(selected.at(-1)) },
+                  });
+                }}
+              >
+                {plan.compare ? "Rehacer la comparación" : "Comparar"}
+              </button>
+            )}
+            {single?.kept &&
+              plan.compare &&
+              single.id > plan.compare.b.at &&
+              single.id !== plan.compare.versus && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="El signo de distinto entre las dos tarjetas, en esta palabra"
+                  onClick={() => onVersus(single.id)}
+                >
+                  El ≠ acá
+                </button>
+              )}
             <button
               type="button"
               className="ml-auto text-xs text-ink-dim hover:text-ink"
@@ -1151,6 +1383,20 @@ function TranscriptEditor({
                           title={`Cartel: ${signAt(plan, word.id)?.text}`}
                         >
                           cartel
+                        </span>
+                      )}
+                      {(plan.compare?.a.at === word.id ||
+                        plan.compare?.b.at === word.id ||
+                        plan.compare?.versus === word.id) && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title="Comparación"
+                        >
+                          {plan.compare?.versus === word.id
+                            ? "≠"
+                            : plan.compare?.a.at === word.id
+                              ? "tarjeta 1"
+                              : "tarjeta 2"}
                         </span>
                       )}
                       {stepAt(plan, word.id) && (

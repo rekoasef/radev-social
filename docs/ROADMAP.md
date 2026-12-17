@@ -217,7 +217,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
 - [ ] C5 Prueba completa
 - [ ] C6 Gráficos animados (aprobada el 2026-12-17)
   - [ ] C6a Pasos que se tildan a medida que los nombra. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
-  - [ ] C6b Comparación: dos tarjetas con foto del catálogo y un «≠»
+  - [ ] C6b Comparación: dos tarjetas con foto del catálogo y un «≠». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
   - [ ] C6c Círculo a mano sobre algo que se ve en una toma quieta o una foto
 - [ ] Skills por marca, como texto (ADR 0041): con C2 o después, con una skill real del amigo
 - [ ] Copia para el amigo sin los datos de RAdev y Lumus (ADR 0041)

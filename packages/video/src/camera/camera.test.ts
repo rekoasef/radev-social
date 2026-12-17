@@ -8,16 +8,21 @@ import {
   cameraCaptionsOf,
   cameraCaptionWords,
   phraseRange,
+  removeCompare,
   removeCovers,
   removeSign,
   removeStep,
   setBeat,
   setCameraSound,
   setCameraText,
+  setCardPhoto,
+  setCardText,
+  setCompare,
   setCover,
   setSignText,
   setSilence,
   setStepText,
+  setVersus,
   setWordsKept,
   spelledWord,
   spellWord,
@@ -127,6 +132,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   hook: "",
   signs: [],
   steps: [],
+  compare: null,
   closing: "",
   music: { beatAt: 14, silence: null },
   removed: [],
@@ -989,5 +995,203 @@ describe("the steps ticked as they are named (C6a)", () => {
     // Without steps, the same as before.
     expect(props(doc({ hook: "Así se hace" }))?.steps).toBeNull();
     expect(props(doc({ hook: "Así se hace" }))?.hook?.frames).toBe(72);
+  });
+});
+
+describe("two things side by side (C6b)", () => {
+  // «tela» (8) with «bolsa» (23), and the «≠» on «compras» (31).
+  const compared = (over: Partial<CameraPlanAnswer> = {}) =>
+    doc({
+      compare: {
+        a: { at: 8, text: "Esta", moment: "v2.1" },
+        b: { at: 23, text: "Esta otra", moment: "f1.1" },
+        versus: 31,
+      },
+      ...over,
+    });
+  const asset = (id: string, ref: string, kind: "video" | "photo") => ({
+    id,
+    ref,
+    kind,
+    preparedFile: `edits/e1/prepared/${ref}.${kind === "video" ? "mp4" : "jpg"}`,
+    width: 1920,
+    height: 1080,
+    seconds: kind === "video" ? 30 : null,
+    preparedAt: new Date(),
+    problem: null,
+  });
+  const props = (plan: ReturnType<typeof doc>) =>
+    cameraVideoProps({
+      edit: { id: "e1", format: "9x16" },
+      plan,
+      transcript: said,
+      assets: [asset("rec", "v1", "video"), asset("a2", "v2", "video"), asset("f1", "f1", "photo")],
+      brand: { accent: null, font: null },
+      brandLogo: null,
+      copies: "render",
+      base: "",
+    });
+
+  it("shows on each card the middle of the moment the AI chose, and goes back to it the same way", () => {
+    const plan = compared();
+    expect(plan.compare?.a.photo).toEqual({
+      moment: "v2.1",
+      asset: "v2",
+      second: 2.5,
+      focus: "left",
+      shows: "Unas manos cortan tela",
+    });
+    expect(plan.compare?.b.photo?.asset).toBe("f1");
+    expect(checkCameraTexts(plan, said)).toEqual([]);
+    // A moment that is not in the catalog: a card without photo.
+    const lost = compared({
+      compare: {
+        a: { at: 8, text: "Esta", moment: "v9.1" },
+        b: { at: 23, text: "Otra", moment: null },
+        versus: null,
+      },
+    });
+    expect([lost.compare?.a.photo, lost.compare?.b.photo]).toEqual([null, null]);
+    expect(JSON.parse(cameraPlanJson(plan, catalog)).compare).toEqual({
+      a: { at: 8, text: "Esta", moment: "v2.1" },
+      b: { at: 23, text: "Esta otra", moment: "f1.1" },
+      versus: 31,
+    });
+    expect(doc().compare).toBeNull();
+  });
+
+  it("drops it whole if it is backwards, the «≠» comes early, a word left, or it says a number", () => {
+    const card = (at: number, text = "Esta") => ({ at, text, moment: null });
+    const bad = [
+      compared({ compare: { a: card(23), b: card(8), versus: null } }),
+      compared({ compare: { a: card(8), b: card(23), versus: 12 } }),
+      compared({ compare: { a: card(8), b: card(29, "Las 3"), versus: null } }),
+      compared({
+        pieces: [
+          { first: 4, last: 13, why: "" },
+          { first: 24, last: 33, why: "" },
+        ],
+      }),
+    ];
+    for (const plan of bad) {
+      const found = checkCameraTexts(plan, said);
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.every((p) => p.compare)).toBe(true);
+      const kept = withoutBadParts(plan, found);
+      expect(kept?.compare).toBeNull();
+      expect(kept?.pieces).toEqual(plan.pieces);
+    }
+  });
+
+  it("never goes over the same words as the steps or the signs: they stay", () => {
+    const overSign = compared({ signs: [{ at: 14, text: "2. Se plancha" }] });
+    const overSteps = compared({
+      steps: [
+        { at: 26, text: "Uso" },
+        { at: 29, text: "Guardado" },
+        { at: 31, text: "Otra" },
+      ],
+    });
+    for (const plan of [overSign, overSteps]) {
+      const found = checkCameraTexts(plan, said);
+      expect(found.map((p) => p.message.includes("se pisa"))).toEqual([true]);
+      const kept = withoutBadParts(plan, found);
+      expect(kept?.compare).toBeNull();
+      expect([kept?.signs?.length, kept?.steps?.length]).toEqual([
+        plan.signs?.length,
+        plan.steps?.length,
+      ]);
+    }
+    expect(checkCameraTexts(compared({ signs: [{ at: 4, text: "Mirá" }] }), said)).toEqual([]);
+  });
+
+  it("is made and changed by hand: the photo of the take over each word, the texts and the «≠»", () => {
+    let plan = setCompare(doc(), catalog, {
+      a: { at: 8, text: " Tela " },
+      b: { at: 23, text: "Bolsa" },
+    });
+    expect(plan.compare).toMatchObject({
+      a: { at: 8, text: "Tela", photo: { moment: "v2.1" } },
+      b: { at: 23, text: "Bolsa", photo: { moment: "f1.1" } },
+      versus: null,
+    });
+    // Words out of order, or out of the video: nothing.
+    expect(setCompare(plan, catalog, { a: { at: 23, text: "" }, b: { at: 8, text: "" } })).toBe(
+      plan,
+    );
+    expect(setCompare(plan, catalog, { a: { at: 2, text: "" }, b: { at: 8, text: "" } })).toBe(
+      plan,
+    );
+    // Without a take over the word, no photo.
+    expect(
+      setCompare(plan, catalog, { a: { at: 12, text: "a" }, b: { at: 16, text: "b" } }).compare?.a
+        .photo,
+    ).toBeNull();
+    plan = setCardText(plan, "b", "La de antes ");
+    expect(tidyCameraTexts(plan).compare?.b.text).toBe("La de antes");
+    expect(setCardText(plan, "a", "").compare?.a.text).toBe("");
+    expect(setCardPhoto(plan, catalog, "a", "f1.1").compare?.a.photo?.asset).toBe("f1");
+    expect(setCardPhoto(plan, catalog, "a", null).compare?.a.photo).toBeNull();
+    expect(setCardPhoto(plan, catalog, "a", "v9.1")).toBe(plan);
+    expect(setVersus(plan, 12)).toBe(plan);
+    plan = setVersus(plan, 31);
+    expect(plan.compare?.versus).toBe(31);
+    expect(setVersus(plan, null).compare?.versus).toBeNull();
+    expect(cameraPlanDocSchema.safeParse(tidyCameraTexts(plan)).success).toBe(true);
+    // The «≠» goes with its word; the comparison, with the word of one of its things.
+    const noVersus = setWordsKept(plan, said, { first: 30, last: 33 }, false);
+    expect(noVersus.ok && noVersus.plan.compare?.versus).toBeNull();
+    const gone = setWordsKept(plan, said, { first: 22, last: 23 }, false);
+    expect(gone.ok && gone.plan.compare).toBeNull();
+    expect(removeCompare(plan).compare).toBeNull();
+  });
+
+  it("puts the cards and the «≠» on the timeline, with the take stopped on its frame", () => {
+    const plan = compared();
+    const pieces = cutPieces(said, plan.pieces);
+    const at = (id: number) => wordFrame(said, pieces, id, "start") ?? -1;
+    expect(props(plan)?.compare).toEqual({
+      from: at(8),
+      frames: at(31) + 48 - at(8),
+      cards: [
+        {
+          text: "Esta",
+          at: at(8),
+          image: { kind: "video", src: "prepared/v2.mp4", source: 75, x: 0.15 },
+        },
+        {
+          text: "Esta otra",
+          at: at(23),
+          image: { kind: "photo", src: "prepared/f1.jpg", source: 0, x: 0.5 },
+        },
+      ],
+      versusAt: at(31),
+    });
+  });
+
+  it("shares the place: the steps leave when the cards come, and a sign under them is not drawn", () => {
+    const plan = compared({
+      hook: "Mirá esto",
+      compare: {
+        a: { at: 24, text: "Esta", moment: null },
+        b: { at: 29, text: "Esta otra", moment: null },
+        versus: null,
+      },
+      steps: [
+        { at: 6, text: "Corte" },
+        { at: 12, text: "Costura" },
+        { at: 22, text: "Bolsa" },
+      ],
+      signs: [{ at: 26, text: "Ojo" }],
+    });
+    const pieces = cutPieces(said, plan.pieces);
+    const at = (id: number) => wordFrame(said, pieces, id, "start") ?? -1;
+    const found = props(plan);
+    expect(found?.steps?.from).toBe(at(6));
+    expect((found?.steps?.from ?? 0) + (found?.steps?.frames ?? 0)).toBe(at(24));
+    expect(found?.compare?.from).toBe(at(24));
+    expect(found?.signs).toEqual([]);
+    expect(found?.hook?.frames).toBe(Math.min(72, at(6)));
+    expect(found?.compare?.cards.map((c) => c.image)).toEqual([null, null]);
   });
 });

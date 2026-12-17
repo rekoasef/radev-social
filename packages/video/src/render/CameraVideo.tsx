@@ -4,6 +4,7 @@ import {
   AbsoluteFill,
   Audio,
   Easing,
+  Freeze,
   Img,
   interpolate,
   OffthreadVideo,
@@ -15,7 +16,12 @@ import {
 } from "remotion";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
-import { type CameraVideoProps, cameraVideoFrames } from "../camera/props";
+import {
+  type CameraCardImage,
+  type CameraCompareProps,
+  type CameraVideoProps,
+  cameraVideoFrames,
+} from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
@@ -34,7 +40,7 @@ import {
 // own sound, the camera closer or farther on each cut (C4a), the takes over them while the voice goes
 // on, the captions word by word (C3), and the texts over it: the big one at the start, the signs and
 // the end card with the logo (C4b). Music and sound come with C4c; the animated graphics, with C6
-// (the steps ticked as they are named, C6a).
+// (the steps ticked as they are named, C6a; two things side by side, C6b).
 
 export { cameraVideoFrames };
 
@@ -358,6 +364,142 @@ function StepList({
   );
 }
 
+/** A card of the comparison: it flies in from its side, tilted, with its photo and what it says. */
+function Card({
+  text,
+  at,
+  image,
+  side,
+  accent,
+  base,
+}: CameraCompareProps["cards"][number] & { side: -1 | 1; accent: string; base: string }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const unit = useUnit();
+  if (frame < at) return null;
+  const p = spring({ frame: frame - at, fps, config: { damping: 13, stiffness: 170 } });
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 0,
+        left: side < 0 ? 0 : undefined,
+        right: side > 0 ? 0 : undefined,
+        width: 440 * unit,
+        borderRadius: 30 * unit,
+        overflow: "hidden",
+        border: `${10 * unit}px solid white`,
+        background: "white",
+        boxShadow: `0 ${18 * unit}px ${50 * unit}px rgba(0,0,0,.45)`,
+        transform: `translateX(${side * (1 - p) * 640 * unit}px) rotate(${side * (3 + (1 - p) * 14)}deg)`,
+      }}
+    >
+      {image ? <CardPhoto image={image} base={base} /> : null}
+      {text ? (
+        <div
+          style={{
+            padding: `${8 * unit}px ${12 * unit}px ${12 * unit}px`,
+            textAlign: "center",
+            background: side < 0 ? INK : accent,
+            color: side < 0 ? "white" : readableOn(accent),
+            fontSize: 54 * unit,
+            lineHeight: 1.1,
+          }}
+        >
+          {text}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The photo of a card: a photo, or the take stopped on its frame. */
+function CardPhoto({ image, base }: { image: CameraCardImage; base: string }) {
+  const unit = useUnit();
+  const style: CSSProperties = {
+    display: "block",
+    width: "100%",
+    height: 290 * unit,
+    objectFit: "cover",
+    objectPosition: `${image.x * 100}% 50%`,
+  };
+  const src = resolve(base, image.src);
+  return image.kind === "photo" ? (
+    <Img src={src} style={style} />
+  ) : (
+    <div style={{ position: "relative", height: 290 * unit }}>
+      <Freeze frame={image.source}>
+        <OffthreadVideo src={src} muted style={style} />
+      </Freeze>
+    </div>
+  );
+}
+
+/** Two things side by side (C6b): one card from each side and the «≠» between them. */
+function CompareCards({
+  cards,
+  versusAt,
+  frames,
+  accent,
+  base,
+}: Omit<CameraCompareProps, "from"> & { accent: string; base: string }) {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  // The same group in both formats: in 16:9 the cards stay together, not at the edges.
+  const group = 940 * unit;
+  const out = interpolate(frame, [frames - 7, frames], [0, 1], {
+    ...clamp,
+    easing: Easing.in(Easing.quad),
+  });
+  const versus =
+    versusAt === null
+      ? 0
+      : spring({ frame: frame - versusAt, fps, config: { damping: 10, stiffness: 240 } });
+  const [a, b] = cards;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: (width - group) / 2,
+        width: group,
+        top: height * 0.1,
+        height: 400 * unit,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        letterSpacing: "-0.02em",
+        transform: `translateY(${-(height * 0.1 + 420 * unit) * out}px)`,
+      }}
+    >
+      {a ? <Card {...a} side={-1} accent={accent} base={base} /> : null}
+      {b ? <Card {...b} side={1} accent={accent} base={base} /> : null}
+      {versusAt !== null && frame >= versusAt ? (
+        <div
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: 120 * unit,
+            width: 150 * unit,
+            height: 150 * unit,
+            marginLeft: -75 * unit,
+            borderRadius: 75 * unit,
+            background: WARM,
+            color: INK,
+            fontSize: 118 * unit,
+            lineHeight: `${138 * unit}px`,
+            textAlign: "center",
+            boxShadow: `0 ${10 * unit}px ${30 * unit}px rgba(0,0,0,.45)`,
+            transform: `scale(${versus}) rotate(${(1 - versus) * -120}deg)`,
+          }}
+        >
+          ≠
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The end card: two sheets come in from the side (the brand's color, then dark), the logo lands
  * and the phrase rises word by word.
@@ -579,6 +721,26 @@ export function CameraVideo(props: CameraVideoProps) {
               }))}
               frames={props.steps.frames}
               accent={props.accent ?? WARM}
+            />
+          </Sequence>
+        ) : null}
+        {props.compare ? (
+          <Sequence
+            from={props.compare.from}
+            durationInFrames={props.compare.frames}
+            premountFor={EDIT_FPS}
+          >
+            <CompareCards
+              cards={props.compare.cards.map((card) => ({
+                ...card,
+                at: card.at - (props.compare?.from ?? 0),
+              }))}
+              versusAt={
+                props.compare.versusAt === null ? null : props.compare.versusAt - props.compare.from
+              }
+              frames={props.compare.frames}
+              accent={props.accent ?? WARM}
+              base={props.base}
             />
           </Sequence>
         ) : null}

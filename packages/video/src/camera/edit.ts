@@ -8,12 +8,14 @@ import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import { cameraSoundOf } from "./mix";
 import {
+  CAMERA_CARD_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
   CAMERA_TEXT_MAX,
   type CameraCatalog,
   type CameraPlanDoc,
+  cardPhoto,
   keptSilence,
   keptWord,
   strongWords,
@@ -92,12 +94,26 @@ export function setWordsKept(
   const covers = plan.covers.filter((c) => kept.has(c.first) && kept.has(c.last));
   const signs = plan.signs?.filter((s) => kept.has(s.at));
   const steps = plan.steps?.filter((s) => kept.has(s.at));
+  // The comparison goes if a thing it compares went out; the «≠», if its word did.
+  const compare =
+    plan.compare && kept.has(plan.compare.a.at) && kept.has(plan.compare.b.at)
+      ? {
+          ...plan.compare,
+          versus:
+            plan.compare.versus !== null && kept.has(plan.compare.versus)
+              ? plan.compare.versus
+              : null,
+        }
+      : plan.compare === undefined
+        ? undefined
+        : null;
   const next = {
     ...plan,
     pieces,
     covers,
     ...(signs ? { signs } : {}),
     ...(steps ? { steps } : {}),
+    ...(compare !== undefined ? { compare } : {}),
   };
   return {
     ok: true,
@@ -156,6 +172,59 @@ export function removeStep(plan: CameraPlanDoc, at: number): CameraPlanDoc {
   return { ...plan, steps: (plan.steps ?? []).filter((s) => s.at !== at) };
 }
 
+/** The cover of the video over a word, if any: a card shows what the video showed there. */
+const coverOver = (plan: CameraPlanDoc, at: number) =>
+  plan.covers.find((c) => at >= c.first && at <= c.last);
+
+/**
+ * Compares the thing named at `a` with the one named at `b` (C6b), both words in the video, `a`
+ * first; each card says what is said there (cut to fit) and shows what the take over that word
+ * shows, if there is one. Unchanged if the words do not fit.
+ */
+export function setCompare(
+  plan: CameraPlanDoc,
+  catalog: CameraCatalog,
+  cards: { a: { at: number; text: string }; b: { at: number; text: string } },
+): CameraPlanDoc {
+  const { a, b } = cards;
+  if (b.at <= a.at || !keptWord(plan, a.at) || !keptWord(plan, b.at)) return plan;
+  const card = ({ at, text }: { at: number; text: string }) => ({
+    at,
+    text: text.trim().replace(/\s+/g, " ").slice(0, CAMERA_CARD_MAX).trim(),
+    photo: cardPhoto(catalog, coverOver(plan, at)?.moment ?? null),
+  });
+  return { ...plan, compare: { a: card(a), b: card(b), versus: null } };
+}
+
+/** Changes what a card says; empty: only its photo. */
+export function setCardText(plan: CameraPlanDoc, side: "a" | "b", text: string): CameraPlanDoc {
+  if (!plan.compare) return plan;
+  const clean = text.replace(/\s+/g, " ").slice(0, CAMERA_CARD_MAX);
+  return { ...plan, compare: { ...plan.compare, [side]: { ...plan.compare[side], text: clean } } };
+}
+
+/** Shows another moment of the catalog on a card; null: no photo. */
+export function setCardPhoto(
+  plan: CameraPlanDoc,
+  catalog: CameraCatalog,
+  side: "a" | "b",
+  momentId: string | null,
+): CameraPlanDoc {
+  if (!plan.compare) return plan;
+  const photo = cardPhoto(catalog, momentId);
+  if (momentId !== null && !photo) return plan;
+  return { ...plan, compare: { ...plan.compare, [side]: { ...plan.compare[side], photo } } };
+}
+
+/** The «≠» lands on a word after both things (in the video); null takes it out. */
+export function setVersus(plan: CameraPlanDoc, at: number | null): CameraPlanDoc {
+  if (!plan.compare) return plan;
+  if (at !== null && (at <= plan.compare.b.at || !keptWord(plan, at))) return plan;
+  return { ...plan, compare: { ...plan.compare, versus: at } };
+}
+
+export const removeCompare = (plan: CameraPlanDoc): CameraPlanDoc => ({ ...plan, compare: null });
+
 /** The big text at the start or the end card's phrase, as the operator writes it; empty: none. */
 export function setCameraText(
   plan: CameraPlanDoc,
@@ -182,6 +251,15 @@ export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
           signs: plan.signs
             .map((s) => ({ ...s, text: s.text.trim() }))
             .filter((s) => s.text.length > 0),
+        }
+      : {}),
+    ...(plan.compare
+      ? {
+          compare: {
+            ...plan.compare,
+            a: { ...plan.compare.a, text: plan.compare.a.text.trim() },
+            b: { ...plan.compare.b, text: plan.compare.b.text.trim() },
+          },
         }
       : {}),
     ...(plan.steps

@@ -55,6 +55,8 @@ export function cameraSoundMake(input: {
   signs: readonly Frames[];
   /** The list of steps (C6a): `at`, where each one is named. */
   steps: (Frames & { items: readonly { at: number }[] }) | null;
+  /** The comparison (C6b): `at`, where each card comes in. */
+  compare: (Frames & { cards: readonly { at: number }[]; versusAt: number | null }) | null;
   closing: Frames | null;
   /** The strong words' start, in seconds of the video. */
   strong: readonly number[];
@@ -116,6 +118,13 @@ export function cameraSoundMake(input: {
     for (const item of input.steps.items) {
       cues.push({ kind: "tick", at: second(item.at) + 0.2, gain: 0.34, pan: -0.3 });
     }
+  }
+  if (input.compare) {
+    // Each card from its side, and a hit when the «≠» lands (as in C0).
+    for (const [i, card] of input.compare.cards.entries()) {
+      whoosh(second(card.at) - 0.08, 0.34, i ? 0.6 : -0.6, 0.34);
+    }
+    if (input.compare.versusAt !== null) hit(second(input.compare.versusAt), 0.4);
   }
   for (const at of input.strong) cues.push({ kind: "pop", at, gain: 0.2, pan: 0 });
   if (landing !== null) {

@@ -8,7 +8,7 @@ import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
-import { type CameraPlanDoc, keptWord } from "./plan";
+import { type CameraCardPhoto, type CameraPlanDoc, keptWord } from "./plan";
 import {
   type CameraFace,
   type CameraShot,
@@ -62,6 +62,8 @@ export type CameraVideoProps = {
    * last; `at`, the frame of the video where each one is named.
    */
   steps: { from: number; frames: number; items: { text: string; at: number }[] } | null;
+  /** The comparison (C6b): two cards, each on its word, and the «≠» on its own. */
+  compare: CameraCompareProps | null;
   /**
    * The end card, after the talk: the phrase and the logo (the edit's, or else the brand's; a
    * path inside the folder, or a URL starting with `/`).
@@ -87,6 +89,21 @@ export type CameraVideoProps = {
   base: string;
 };
 
+/** The photo of a card: a photo, or a still of a take (`source`, its frame). */
+export type CameraCardImage = {
+  kind: "video" | "photo";
+  src: string;
+  source: number;
+  /** Where it is cropped, from 0 to 1 across. */
+  x: number;
+};
+export type CameraCompareProps = {
+  from: number;
+  frames: number;
+  cards: { text: string; at: number; image: CameraCardImage | null }[];
+  versusAt: number | null;
+};
+
 const FOCUS_X = { left: 0.15, center: 0.5, right: 0.85, sides: 0.5 } as const;
 
 export type CameraVideoPropsInput = {
@@ -103,6 +120,7 @@ export type CameraVideoPropsInput = {
     | "hook"
     | "signs"
     | "steps"
+    | "compare"
     | "closing"
     | "sound"
   >;
@@ -163,11 +181,22 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           EDIT_SIZE[edit.format],
         )
       : null;
+  const cardImage = (photo: CameraCardPhoto | null): CameraCardImage | null => {
+    const asset = photo ? usable.find((a) => a.ref === photo.asset && a !== person) : undefined;
+    if (!photo || !asset || (asset.kind !== "video" && asset.kind !== "photo")) return null;
+    return {
+      kind: asset.kind,
+      src: src(asset),
+      source: asset.kind === "video" ? Math.round(photo.second * EDIT_FPS) : 0,
+      x: FOCUS_X[photo.focus],
+    };
+  };
   const texts = cameraTexts(
     plan,
     transcript,
     pieces,
     logo?.preparedFile ? src(logo) : input.brandLogo,
+    cardImage,
   );
   const words = cameraCaptionWords(plan, transcript, pieces);
   const sound = cameraSoundOf(plan);
@@ -179,6 +208,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     covers,
     signs: texts.signs,
     steps: texts.steps,
+    compare: texts.compare,
     closing: texts.closing,
     strong: words.filter((w) => w.strong).map((w) => w.start),
     frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
@@ -237,49 +267,105 @@ function placedAt<T extends { at: number }>(
     .sort((a, b) => a.from - b.from);
 }
 
+/** How long the comparison stays after its last word (the second thing or the «≠»). */
+export const CAMERA_COMPARE_HOLD_SECONDS = 1.6;
+
+/** A span of the timeline that can be cut short. */
+type Span = { from: number; until: number };
+
 /**
- * The texts over the video, on the timeline of the cut. The steps and the signs go in the same
- * place: while the list is on screen there are no signs, a sign before it leaves when it comes, and
- * so does the big text at the start.
+ * The texts over the video, on the timeline of the cut. The graphics (the steps and the
+ * comparison), the signs and the big text at the start go in the same place, up: a graphic that is
+ * on screen leaves when the next one comes; a sign while a graphic is there is not drawn, and one
+ * before it leaves when it comes, like the big text at the start.
  */
 function cameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "closing">,
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "compare" | "closing">,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
   logo: string | null,
-): Pick<CameraVideoProps, "hook" | "signs" | "steps" | "closing"> {
+  image: (photo: CameraCardPhoto | null) => CameraCardImage | null,
+): Pick<CameraVideoProps, "hook" | "signs" | "steps" | "compare" | "closing"> {
   const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
+  const hold = (seconds: number) => Math.round(seconds * EDIT_FPS);
+  const frameOf = (id: number) =>
+    keptWord(plan, id) ? wordFrame(transcript, pieces, id, "start") : null;
+
   const named = placedAt(plan.steps ?? [], plan, transcript, pieces);
-  const firstStep = named[0]?.from ?? talk;
-  const lastStep = named.at(-1)?.from ?? talk;
-  const stepsUntil = Math.min(talk, lastStep + Math.round(CAMERA_STEPS_HOLD_SECONDS * EDIT_FPS));
+  const first = named[0];
+  const last = named.at(-1);
   const steps =
-    named.length > 0 && stepsUntil > firstStep
+    first && last
       ? {
-          from: firstStep,
-          frames: stepsUntil - firstStep,
+          from: first.from,
+          until: Math.min(talk, last.from + hold(CAMERA_STEPS_HOLD_SECONDS)),
           items: named.map((step) => ({ text: step.text, at: step.from })),
         }
       : null;
+
+  let compare: (Span & { cards: CameraCompareProps["cards"]; versusAt: number | null }) | null =
+    null;
+  if (plan.compare) {
+    const { a, b, versus } = plan.compare;
+    const [atA, atB] = [frameOf(a.at), frameOf(b.at)];
+    const atVersus = versus === null ? null : frameOf(versus);
+    if (atA !== null && atB !== null && atB > atA) {
+      const versusAt = atVersus !== null && atVersus > atB ? atVersus : null;
+      compare = {
+        from: atA,
+        until: Math.min(talk, Math.max(atB, versusAt ?? 0) + hold(CAMERA_COMPARE_HOLD_SECONDS)),
+        cards: [
+          { text: a.text, at: atA, image: image(a.photo) },
+          { text: b.text, at: atB, image: image(b.photo) },
+        ],
+        versusAt,
+      };
+    }
+  }
+
+  // The graphics share the place: the one that comes first leaves when the next one comes.
+  const graphics: Span[] = [steps, compare]
+    .filter((g): g is NonNullable<typeof g> => g !== null)
+    .sort((x, y) => x.from - y.from);
+  for (const [i, graphic] of graphics.entries()) {
+    const next = graphics[i + 1];
+    if (next) graphic.until = Math.min(graphic.until, next.from);
+  }
+  const shows = (g: Span | null) => g !== null && g.until - g.from >= EDIT_FPS / 2;
+  const shown = graphics.filter(shows);
+  const graphicAfter = (frame: number) => shown.find((g) => g.from >= frame)?.from ?? talk;
+  const covered = (frame: number) => shown.some((g) => frame >= g.from && frame < g.until);
+
   const placed = placedAt(plan.signs ?? [], plan, transcript, pieces)
-    .filter((sign) => !steps || sign.from < steps.from || sign.from >= stepsUntil)
+    .filter((sign) => !covered(sign.from))
     .map(({ text, from }) => ({ text, from }));
   const signs = placed
     .map((sign, i) => {
-      // A sign leaves before the next one or the steps come, and before the talk ends.
-      const list = sign.from < firstStep ? firstStep : talk;
-      const until = Math.min(placed[i + 1]?.from ?? talk, list, talk);
+      // A sign leaves before the next one or a graphic come, and before the talk ends.
+      const until = Math.min(placed[i + 1]?.from ?? talk, graphicAfter(sign.from + 1), talk);
       return {
         ...sign,
         frames: Math.min(Math.round(CAMERA_SIGN_SECONDS * EDIT_FPS), until - sign.from),
       };
     })
     .filter((sign) => sign.frames >= EDIT_FPS / 2);
-  const hookFrames = Math.min(talk, firstStep, Math.round(CAMERA_HOOK_SECONDS * EDIT_FPS));
+  const hookFrames = Math.min(talk, graphicAfter(0), hold(CAMERA_HOOK_SECONDS));
   return {
     hook: plan.hook && hookFrames >= EDIT_FPS / 2 ? { text: plan.hook, frames: hookFrames } : null,
     signs,
-    steps,
+    steps:
+      steps && shows(steps)
+        ? { from: steps.from, frames: steps.until - steps.from, items: steps.items }
+        : null,
+    compare:
+      compare && shows(compare)
+        ? {
+            from: compare.from,
+            frames: compare.until - compare.from,
+            cards: compare.cards,
+            versusAt: compare.versusAt,
+          }
+        : null,
     closing: plan.closing
       ? {
           from: talk,

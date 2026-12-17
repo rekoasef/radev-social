@@ -83,6 +83,22 @@ export function mergeCatalog(
   return { clips: [...clips], moments };
 }
 
+/**
+ * The photo of a card: the middle of a moment of the catalog (a photo is the photo), or null if
+ * the moment is not there.
+ */
+export function cardPhoto(catalog: CameraCatalog, momentId: string | null): CameraCardPhoto | null {
+  const moment = catalog.moments.find((m) => m.id === momentId);
+  if (!moment) return null;
+  return {
+    moment: moment.id,
+    asset: moment.clip,
+    second: (moment.from + moment.to) / 2,
+    focus: moment.focus,
+    shows: moment.shows,
+  };
+}
+
 /** The takes nobody looked at yet. */
 export const uncataloguedClips = (
   before: CameraCatalog | null,
@@ -120,6 +136,42 @@ const stepSchema = z.object({
   text: z.string().trim().min(1).max(CAMERA_STEP_MAX),
 });
 export type CameraStep = z.infer<typeof stepSchema>;
+
+/** The most a card of the comparison can say. */
+export const CAMERA_CARD_MAX = 20;
+/** A card of the comparison as the AI answers it: the word, what it says and the moment it shows. */
+const answerCardSchema = z.object({
+  /** The word where the thing is named. */
+  at: z.number().int().min(0),
+  text: z.string().trim().min(1).max(CAMERA_CARD_MAX),
+  /** The moment of the catalog where it is seen; null: no photo. */
+  moment: z.string().max(16).nullable(),
+});
+/** The photo of a card: a still of a moment of the catalog (C6b). */
+const cardPhotoSchema = z.object({
+  moment: z.string().min(1),
+  /** The take's short name. */
+  asset: z.string().min(1),
+  /** The second of the take that is shown (0 in a photo). */
+  second: z.number().min(0),
+  focus: focusSchema,
+  shows: z.string(),
+});
+export type CameraCardPhoto = z.infer<typeof cardPhotoSchema>;
+const cardSchema = z.object({
+  at: z.number().int().min(0),
+  /** Empty: only the photo. */
+  text: z.string().max(CAMERA_CARD_MAX),
+  photo: cardPhotoSchema.nullable(),
+});
+export type CameraCard = z.infer<typeof cardSchema>;
+/** Two things side by side (C6b); `versus`: the word that says they are different, or null. */
+const compareSchema = z.object({
+  a: cardSchema,
+  b: cardSchema,
+  versus: z.number().int().min(0).nullable(),
+});
+export type CameraCompare = z.infer<typeof compareSchema>;
 const spellingSchema = z.object({ id: z.number().int().min(0), word: z.string().min(1).max(40) });
 
 /** What the AI answers. */
@@ -155,6 +207,14 @@ export const cameraPlanAnswerSchema = z.object({
   signs: z.array(signSchema).max(10),
   /** The steps ticked as they are named (C6a); empty: none. */
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX),
+  /** Two things side by side, each with a photo (C6b); null: none. */
+  compare: z
+    .object({
+      a: answerCardSchema,
+      b: answerCardSchema,
+      versus: z.number().int().min(0).nullable(),
+    })
+    .nullable(),
   /** The phrase that stays with the brand's logo at the end; empty: no end card. */
   closing: z.string().trim().max(CAMERA_TEXT_MAX),
   /**
@@ -193,6 +253,8 @@ export const cameraPlanDocSchema = z.object({
   signs: z.array(signSchema).optional(),
   /** The steps (C6a); cuts made before have none. */
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX).optional(),
+  /** The comparison (C6b); cuts made before have none. null: none. */
+  compare: compareSchema.nullable().optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
   sound: z
@@ -335,6 +397,13 @@ export function cameraPlanDoc(
     hook: answer.hook || null,
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     steps: [...answer.steps].sort((a, b) => a.at - b.at),
+    compare: answer.compare
+      ? {
+          a: { ...answer.compare.a, photo: cardPhoto(catalog, answer.compare.a.moment) },
+          b: { ...answer.compare.b, photo: cardPhoto(catalog, answer.compare.b.moment) },
+          versus: answer.compare.versus,
+        }
+      : null,
     closing: answer.closing || null,
     sound: {
       ...DEFAULT_CAMERA_SOUND,
@@ -361,6 +430,8 @@ export type CameraPlanProblem = {
   text?: "hook" | "closing";
   /** The list of steps, whole: half a list tells nothing. */
   steps?: true;
+  /** The comparison, whole. */
+  compare?: true;
 };
 
 /**
@@ -456,9 +527,9 @@ export function withoutBadParts(
   plan: CameraPlanDoc,
   problems: readonly CameraPlanProblem[],
 ): CameraPlanDoc | null {
-  if (problems.some((p) => p.cover === null && p.sign === undefined && !p.text && !p.steps)) {
-    return null;
-  }
+  const part = (p: CameraPlanProblem) =>
+    p.cover !== null || p.sign !== undefined || p.text || p.steps || p.compare;
+  if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
   const signs = new Set(problems.map((p) => p.sign));
   const texts = new Set(problems.map((p) => p.text));
@@ -467,6 +538,7 @@ export function withoutBadParts(
     covers: plan.covers.filter((_, i) => !covers.has(i)),
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
+    compare: problems.some((p) => p.compare) ? null : plan.compare,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
   };
@@ -538,7 +610,7 @@ function numbersIn(text: string, articles: boolean): Set<string> {
  * checked: they are theirs.
  */
 export function checkCameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "closing">,
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "compare" | "closing">,
   transcript: Transcript,
 ): CameraPlanProblem[] {
   const problems: CameraPlanProblem[] = [];
@@ -573,7 +645,56 @@ export function checkCameraTexts(
     if (why) problems.push({ message: `${name}: ${why}`, cover: null, sign: i });
   }
   problems.push(...checkCameraSteps(plan, invented));
+  problems.push(...checkCameraCompare(plan, invented));
   return problems;
+}
+
+/** The words a comparison is over: from the first thing to the «≠», or to the second thing. */
+export function compareSpan(compare: CameraCompare): { first: number; last: number } {
+  return { first: compare.a.at, last: Math.max(compare.b.at, compare.versus ?? -1) };
+}
+
+/**
+ * The comparison (C6b): both things named on words that stayed, the first before the second, the
+ * «≠» after both, no numbers nobody said, and not over the same words as the steps or the signs
+ * (they go in the same place).
+ */
+function checkCameraCompare(
+  plan: Pick<CameraPlanDoc, "pieces" | "signs" | "steps" | "compare">,
+  invented: (text: string) => string | undefined,
+): CameraPlanProblem[] {
+  const { compare } = plan;
+  if (!compare) return [];
+  const why: string[] = [];
+  for (const card of [compare.a, compare.b]) {
+    const name = `«${card.text}» (palabra ${card.at})`;
+    const number = invented(card.text);
+    if (!keptWord(plan, card.at))
+      why.push(`${name} va sobre una palabra que no quedó en el video.`);
+    else if (number !== undefined) why.push(`${name} dice ${number}, y no se dice en el video.`);
+  }
+  if (compare.b.at <= compare.a.at) why.push("la segunda cosa va después de la primera.");
+  if (compare.versus !== null) {
+    if (!keptWord(plan, compare.versus)) {
+      why.push("el «≠» va sobre una palabra que no quedó en el video.");
+    } else if (compare.versus <= compare.b.at) {
+      why.push("el «≠» va después de nombrar las dos cosas.");
+    }
+  }
+  const span = compareSpan(compare);
+  const inside = (at: number) => at >= span.first && at <= span.last;
+  const steps = plan.steps ?? [];
+  const stepsFirst = steps[0]?.at;
+  const stepsLast = steps.at(-1)?.at;
+  const overSteps =
+    stepsFirst !== undefined &&
+    stepsLast !== undefined &&
+    stepsFirst <= span.last &&
+    stepsLast >= span.first;
+  if (overSteps || (plan.signs ?? []).some((s) => inside(s.at))) {
+    why.push("se pisa con los pasos o los carteles: van en el mismo lugar. Elegí uno.");
+  }
+  return why.map((w) => ({ message: `La comparación: ${w}`, cover: null, compare: true }));
 }
 
 /**
