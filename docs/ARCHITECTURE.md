@@ -653,7 +653,7 @@ El operador sube su material y explica qué quiere. La IA arma un primer corte q
   - El control de la IA mira los cuadros como los dejó el editor: con la velocidad (`checkFrameTimes`), el recorte movido (`checkFrameArgs`) y el encuadre elegido (`sceneFraming`). Al rehacer el corte, la IA recibe los cambios a mano en `plan-actual.json` y la regla de copiarlos en las escenas que no cambian.
 - **Límites**: 500 MB por archivo, 2 GB por edición; los originales se borran 7 días después de aprobar y el video final queda. Con menos de 15 GB libres en el disco de `media/`, `/edits` y sus páginas recomiendan borrar media vieja o sin uso, sin borrar nada solo.
 
-### 15.x El color del material (ADR 0043, K1)
+### 15.1 El color del material (ADR 0043, K1)
 - **Dónde:** `color` en el plan (a cámara, `cameraPlanDocSchema`; de tomas, `editPlanDocSchema`), opcional: sin elegir, como se filmó. Lo elige el operador; un corte nuevo de la IA lo conserva y la IA no lo ve (`plan-actual.json` lo saca).
 - **Cómo:** `packages/video/src/color.ts` arma con los cuatro controles (temperatura, intensidad, contraste y brillo, de −100 a +100) **una sola matriz** de `feColorMatrix` (en ese orden; `applyColorMatrix` la prueba en los tests). Las props llevan `color` (null si es Natural) y `render/color.tsx` define el filtro una vez (`FootageColor`) y lo pone en el estilo de cada foto y toma del material (`useFootageStyle`: en `Framed` y las fotos de las tarjetas a cámara, en `Footage` de tomas), antes del desenfoque del fondo. Los textos, gráficos, el círculo y el logo no lo usan.
 - **Panel:** «Color» en el editor a cámara y en la herramienta «Color» del de tomas (`color-panel.tsx`): estilos listos, los cuatro controles y «Ver sin color», que solo cambia el reproductor.
