@@ -6,10 +6,11 @@ import {
   useId,
   useMemo,
 } from "react";
-import { type ColorSettings, colorMatrix } from "../color";
+import { type ColorSettings, type ColorStep, colorFilterSteps } from "../color";
 
-// The footage's color (K1) in a composition: one SVG filter, defined once, used by every photo
-// and take of the operator's material through its style. Texts, graphics and logos never use it.
+// The footage's color (ADR 0043) in a composition: one SVG filter, defined once, used by every
+// photo and take of the operator's material through its style. Texts, graphics and logos never use
+// it. Its primitives are `colorFilterSteps`, the same list the tests run pixel by pixel.
 
 const FootageFilter = createContext<string | undefined>(undefined);
 
@@ -23,13 +24,15 @@ export function FootageColor({
 }) {
   // An id per player: the panel can show more than one composition.
   const id = `footage-color-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const values = useMemo(() => (color ? colorMatrix(color).join(" ") : null), [color]);
-  if (!values) return <>{children}</>;
+  const steps = useMemo(() => (color ? colorFilterSteps(color) : []), [color]);
+  if (steps.length === 0) return <>{children}</>;
   return (
     <FootageFilter.Provider value={`url(#${id})`}>
       <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
         <filter id={id} colorInterpolationFilters="sRGB">
-          <feColorMatrix type="matrix" values={values} />
+          {steps.map((step) => (
+            <Primitive key={step.result} step={step} />
+          ))}
         </filter>
       </svg>
       {children}
@@ -42,4 +45,26 @@ export function useFootageStyle(): (style: CSSProperties) => CSSProperties {
   const filter = useContext(FootageFilter);
   return (style) =>
     filter ? { ...style, filter: style.filter ? `${filter} ${style.filter}` : filter } : style;
+}
+
+function Primitive({ step }: { step: ColorStep }) {
+  if (step.kind === "matrix") {
+    return (
+      <feColorMatrix
+        in={step.in}
+        type="matrix"
+        values={step.values.join(" ")}
+        result={step.result}
+      />
+    );
+  }
+  if (step.kind === "within") {
+    return <feComposite in={step.in} in2={step.in2} operator="in" result={step.result} />;
+  }
+  return (
+    <feMerge result={step.result}>
+      <feMergeNode in={step.under} />
+      <feMergeNode in={step.top} />
+    </feMerge>
+  );
 }

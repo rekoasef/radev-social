@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applyColorMatrix,
+  applyColorSteps,
   COLOR_LOOKS,
+  colorFilterSteps,
   colorLookOf,
   colorMatrix,
   colorSchema,
@@ -62,5 +64,61 @@ describe("the color of the footage (K1)", () => {
     expect(colorLookOf({ ...COLOR_LOOKS.warm.color, brightness: 3 })).toBeNull();
     expect(colorSchema.safeParse({ ...NATURAL_COLOR, saturation: 101 }).success).toBe(false);
     expect(colorMatrix(NATURAL_COLOR)).toHaveLength(20);
+  });
+});
+
+const seen = (color: Partial<typeof NATURAL_COLOR>, rgb: [number, number, number]) =>
+  applyColorSteps(colorFilterSteps({ ...NATURAL_COLOR, ...color }), rgb);
+
+describe("one color on its own and the whites (K2)", () => {
+  const grass: [number, number, number] = [0.35, 0.6, 0.25];
+  const sky: [number, number, number] = [0.45, 0.65, 0.9];
+  const skin: [number, number, number] = [0.85, 0.65, 0.55];
+  const grey: [number, number, number] = [0.5, 0.5, 0.5];
+  const shirt: [number, number, number] = [0.95, 0.93, 0.85];
+  const near = (a: readonly number[], b: readonly number[]) =>
+    a.forEach((v, i) => expect(v).toBeCloseTo(b[i] ?? 0, 3));
+  const vividness = ([r, g, b]: readonly number[]) =>
+    Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0);
+
+  it("draws nothing when nothing moved, and K1 alone is one matrix", () => {
+    expect(colorFilterSteps(NATURAL_COLOR)).toEqual([]);
+    const k1 = colorFilterSteps({ ...NATURAL_COLOR, temperature: 30 });
+    expect(k1.map((s) => s.kind)).toEqual(["matrix"]);
+    near(
+      seen({ temperature: 30 }, grey),
+      applyColorMatrix(colorMatrix({ ...NATURAL_COLOR, temperature: 30 }), grey),
+    );
+  });
+
+  it("makes the greens greener and leaves the skin, the sky and the greys", () => {
+    expect(vividness(seen({ greens: 80 }, grass))).toBeGreaterThan(vividness(grass) + 0.1);
+    near(seen({ greens: 80 }, skin), skin);
+    near(seen({ greens: 80 }, sky), sky);
+    near(seen({ greens: 80 }, grey), grey);
+    expect(vividness(seen({ greens: -100 }, grass))).toBeLessThan(0.02);
+  });
+
+  it("does the same with the blues and the reds", () => {
+    expect(vividness(seen({ blues: 80 }, sky))).toBeGreaterThan(vividness(sky) + 0.1);
+    near(seen({ blues: 80 }, grass), grass);
+    expect(vividness(seen({ reds: 60 }, skin))).toBeGreaterThan(vividness(skin) + 0.05);
+    near(seen({ reds: 60 }, grass), grass);
+  });
+
+  it("whitens only what is near white, and creams it the other way", () => {
+    const whiter = seen({ whites: 100 }, shirt);
+    expect(whiter[2]).toBeGreaterThan(shirt[2] + 0.05);
+    expect(whiter[2] - whiter[0]).toBeGreaterThan(shirt[2] - shirt[0]);
+    near(seen({ whites: 100 }, grey), grey);
+    near(seen({ whites: 100 }, grass), grass);
+    const cream = seen({ whites: -100 }, shirt);
+    expect(cream[2]).toBeLessThan(shirt[2]);
+  });
+
+  it("keeps a color saved before K2 valid, with its colors untouched", () => {
+    const old = colorSchema.parse({ temperature: 40, saturation: 10, contrast: 5, brightness: 0 });
+    expect(old).toEqual({ ...COLOR_LOOKS.warm.color });
+    expect(colorLookOf(old)).toBe("warm");
   });
 });

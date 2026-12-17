@@ -39,10 +39,28 @@ const input = (over: Partial<Parameters<typeof editVideoProps>[0]> = {}) =>
 
 describe("editVideoProps", () => {
   it("carries the footage's color, and nothing when natural (K1)", () => {
-    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    const warm = {
+      temperature: 40,
+      saturation: 10,
+      contrast: 5,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     expect(input({ plan: { ...plan, color: warm } }).plan.color).toEqual(warm);
     expect(input().plan.color).toBeNull();
-    const natural = { temperature: 0, saturation: 0, contrast: 0, brightness: 0 };
+    const natural = {
+      temperature: 0,
+      saturation: 0,
+      contrast: 0,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     expect(input({ plan: { ...plan, color: natural } }).plan.color).toBeNull();
   });
 

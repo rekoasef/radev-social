@@ -1,10 +1,13 @@
 import { z } from "zod";
 
-// The color of the operator's footage (K1): warmer or colder, more or less vivid, contrast and
-// brightness. Applied in the composition as one SVG color matrix over the footage only (never the
-// texts, graphics or logo), so the panel's player and the render (both Chrome) show the same.
+// The color of the operator's footage (ADR 0043): warmer or colder, more or less vivid, contrast
+// and brightness (K1); the greens, blues and reds on their own, and the whites (K2). Applied in the
+// composition as an SVG filter over the footage only (never the texts, graphics or logo), so the
+// panel's player and the render (both Chrome) show the same.
 
 const amount = z.number().int().min(-100).max(100);
+// K2's controls came later: a color saved before them has none (0).
+const later = amount.default(0);
 
 export const colorSchema = z.object({
   /** Warmer (+, yellowish) or colder (−, bluish). */
@@ -13,6 +16,14 @@ export const colorSchema = z.object({
   saturation: amount,
   contrast: amount,
   brightness: amount,
+  /** Only the greens (grass, plants): more (+) or less (−) intense. */
+  greens: later,
+  /** Only the blues (sky, water). */
+  blues: later,
+  /** Only the reds and oranges (skin, wood). */
+  reds: later,
+  /** Only the brightest, near white: whiter and cleaner (+) or warmer, cream (−). */
+  whites: later,
 });
 export type ColorSettings = z.infer<typeof colorSchema>;
 
@@ -21,33 +32,39 @@ export const NATURAL_COLOR: ColorSettings = {
   saturation: 0,
   contrast: 0,
   brightness: 0,
+  greens: 0,
+  blues: 0,
+  reds: 0,
+  whites: 0,
 };
+
+const look = (over: Partial<ColorSettings>): ColorSettings => ({ ...NATURAL_COLOR, ...over });
 
 /** Ready looks: a start, then each control can be moved. */
 export const COLOR_LOOKS = {
   natural: { label: "Natural", color: NATURAL_COLOR },
-  warm: { label: "Cálido", color: { temperature: 40, saturation: 10, contrast: 5, brightness: 0 } },
-  cold: { label: "Frío", color: { temperature: -35, saturation: -5, contrast: 5, brightness: 0 } },
-  vivid: { label: "Vivo", color: { temperature: 5, saturation: 35, contrast: 15, brightness: 0 } },
+  warm: { label: "Cálido", color: look({ temperature: 40, saturation: 10, contrast: 5 }) },
+  cold: {
+    label: "Frío",
+    color: look({ temperature: -35, saturation: -5, contrast: 5, whites: 20 }),
+  },
+  vivid: {
+    label: "Vivo",
+    color: look({ temperature: 5, saturation: 25, contrast: 15, greens: 20, blues: 20 }),
+  },
   soft: {
     label: "Suave",
-    color: { temperature: 5, saturation: -25, contrast: -20, brightness: 5 },
+    color: look({ temperature: 5, saturation: -25, contrast: -20, brightness: 5 }),
   },
 } as const satisfies Record<string, { label: string; color: ColorSettings }>;
 export type ColorLook = keyof typeof COLOR_LOOKS;
 
 /** The look these settings are exactly, or null if they were moved by hand. */
 export function colorLookOf(color: ColorSettings | null | undefined): ColorLook | null {
-  const c = color ?? NATURAL_COLOR;
-  for (const [look, { color: l }] of Object.entries(COLOR_LOOKS)) {
-    if (
-      l.temperature === c.temperature &&
-      l.saturation === c.saturation &&
-      l.contrast === c.contrast &&
-      l.brightness === c.brightness
-    ) {
-      return look as ColorLook;
-    }
+  const c = { ...NATURAL_COLOR, ...color };
+  const keys = Object.keys(NATURAL_COLOR) as (keyof ColorSettings)[];
+  for (const [name, { color: l }] of Object.entries(COLOR_LOOKS)) {
+    if (keys.every((k) => l[k] === c[k])) return name as ColorLook;
   }
   return null;
 }
@@ -82,7 +99,9 @@ const LUMA = [0.2126, 0.7152, 0.0722] as const;
  * The color matrix of these settings, as `feColorMatrix` takes it (4 × 5, values from 0 to 1),
  * in this order: temperature, saturation, brightness, contrast.
  */
-export function colorMatrix(color: ColorSettings): number[] {
+export function colorMatrix(
+  color: Pick<ColorSettings, "temperature" | "saturation" | "contrast" | "brightness">,
+): number[] {
   const t = color.temperature / 100;
   const warm: Affine = [
     [1 + 0.14 * t, 0, 0, 0],
@@ -111,10 +130,144 @@ export function applyColorMatrix(
   matrix: readonly number[],
   rgb: readonly [number, number, number],
 ) {
-  const out = [0, 1, 2].map((i) => {
+  const [r, g, b] = applyMatrix4(matrix, [rgb[0], rgb[1], rgb[2], 1]);
+  return [r, g, b] as [number, number, number];
+}
+
+type Rgba = [number, number, number, number];
+
+function applyMatrix4(matrix: readonly number[], [r, g, b, a]: Rgba): Rgba {
+  return [0, 1, 2, 3].map((i) => {
     const m = (j: number) => matrix[i * 5 + j] ?? 0;
-    const v = m(0) * rgb[0] + m(1) * rgb[1] + m(2) * rgb[2] + m(4);
+    const v = m(0) * r + m(1) * g + m(2) * b + m(3) * a + m(4);
     return Math.min(1, Math.max(0, v));
+  }) as Rgba;
+}
+
+/** The saturation matrix alone (1: no change, 0: grey), for one color's own intensity. */
+const saturationMatrix = (s: number) =>
+  colorMatrix({
+    temperature: 0,
+    saturation: Math.round((s - 1) * 100),
+    contrast: 0,
+    brightness: 0,
   });
-  return out as [number, number, number];
+
+/**
+ * One color on its own (K2): a mask whose alpha is 1 where the pixel is clearly of that color
+ * (its channel wins over the other two, `c − ½·others`, times 4) and fades to 0 where it is not.
+ */
+const BANDS = {
+  greens: [-0.5, 1, -0.5],
+  blues: [-0.5, -0.5, 1],
+  reds: [1, -0.5, -0.5],
+} as const;
+const BAND_GAIN = 4;
+
+/** The whites: the brightest pixels, from a luminance of 0.7 (none) to 0.95 (all). */
+const WHITE_FROM = 0.7;
+const WHITE_SPAN = 0.25;
+
+/** A matrix that writes only the alpha: `weights · rgb + offset`. */
+const maskMatrix = (weights: readonly number[], offset: number) => [
+  ...[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  weights[0] ?? 0,
+  weights[1] ?? 0,
+  weights[2] ?? 0,
+  0,
+  offset,
+];
+
+/**
+ * Whiter and cleaner (+: pulled toward pure white, which takes their tint away) or cream (−: a
+ * little more red and yellow, less blue).
+ */
+function whitesMatrix(amount: number): number[] {
+  const w = amount / 100;
+  const row = (i: number, scale: number, offset: number) => [
+    ...[0, 1, 2, 3].map((j) => (i === j ? scale : 0)),
+    offset,
+  ];
+  if (w >= 0) {
+    const k = 0.6 * w;
+    return [...row(0, 1 - k, k), ...row(1, 1 - k, k), ...row(2, 1 - k, k), ...row(3, 1, 0)];
+  }
+  const c = -w;
+  return [
+    ...row(0, 1, 0.03 * c),
+    ...row(1, 1, 0.01 * c),
+    ...row(2, 1 - 0.14 * c, 0),
+    ...row(3, 1, 0),
+  ];
+}
+
+/** One primitive of the footage's SVG filter: it reads `in` (and `in2`) and writes `result`. */
+export type ColorStep =
+  | { kind: "matrix"; in: string; values: number[]; result: string }
+  /** `in`, kept only where `in2` has alpha (`feComposite operator="in"`). */
+  | { kind: "within"; in: string; in2: string; result: string }
+  /** `top` over `under` (`feMerge`). */
+  | { kind: "over"; under: string; top: string; result: string };
+
+/**
+ * The footage's filter as a list of steps, in the browser's order: K1's matrix, then each color
+ * that was moved (its own intensity, only within its mask) and the whites. The last result is
+ * what is seen. Empty when nothing changes.
+ */
+export function colorFilterSteps(color: ColorSettings): ColorStep[] {
+  const c = { ...NATURAL_COLOR, ...color };
+  const steps: ColorStep[] = [];
+  let last = "SourceGraphic";
+  if (c.temperature !== 0 || c.saturation !== 0 || c.contrast !== 0 || c.brightness !== 0) {
+    steps.push({ kind: "matrix", in: last, values: colorMatrix(c), result: "graded" });
+    last = "graded";
+  }
+  const only = (name: string, values: number[], mask: number[]) => {
+    steps.push(
+      { kind: "matrix", in: last, values, result: `${name}-changed` },
+      { kind: "matrix", in: last, values: mask, result: `${name}-mask` },
+      { kind: "within", in: `${name}-changed`, in2: `${name}-mask`, result: `${name}-only` },
+      { kind: "over", under: last, top: `${name}-only`, result: name },
+    );
+    last = name;
+  };
+  for (const band of ["greens", "blues", "reds"] as const) {
+    if (c[band] === 0) continue;
+    const weights = BANDS[band].map((w) => w * BAND_GAIN);
+    only(band, saturationMatrix(1 + c[band] / 100), maskMatrix(weights, 0));
+  }
+  if (c.whites !== 0) {
+    const weights = LUMA.map((w) => w / WHITE_SPAN);
+    only("whites", whitesMatrix(c.whites), maskMatrix(weights, -WHITE_FROM / WHITE_SPAN));
+  }
+  return steps;
+}
+
+/** A pixel through the steps, as the browser does it: how the tests see what the filter does. */
+export function applyColorSteps(
+  steps: readonly ColorStep[],
+  rgb: readonly [number, number, number],
+): [number, number, number] {
+  // Straight (not premultiplied) colors with their alpha.
+  const results = new Map<string, Rgba>([["SourceGraphic", [rgb[0], rgb[1], rgb[2], 1]]]);
+  const get = (name: string): Rgba => results.get(name) ?? [0, 0, 0, 0];
+  let last = "SourceGraphic";
+  for (const step of steps) {
+    if (step.kind === "matrix") {
+      results.set(step.result, applyMatrix4(step.values, get(step.in)));
+    } else if (step.kind === "within") {
+      const [r, g, b, a] = get(step.in);
+      results.set(step.result, [r, g, b, a * get(step.in2)[3]]);
+    } else {
+      const top = get(step.top);
+      const under = get(step.under);
+      const a = top[3] + under[3] * (1 - top[3]);
+      const mix = (i: number) =>
+        a === 0 ? 0 : ((top[i] ?? 0) * top[3] + (under[i] ?? 0) * under[3] * (1 - top[3])) / a;
+      results.set(step.result, [mix(0), mix(1), mix(2), a]);
+    }
+    last = step.result;
+  }
+  const [r, g, b] = get(last);
+  return [r, g, b];
 }

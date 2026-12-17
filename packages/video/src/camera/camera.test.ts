@@ -1309,10 +1309,28 @@ describe("a circle by hand over something seen in a take (C6c)", () => {
   });
 
   it("carries the footage's color to the player, and nothing when natural (K1)", () => {
-    const cold = { temperature: -35, saturation: -5, contrast: 5, brightness: 0 };
+    const cold = {
+      temperature: -35,
+      saturation: -5,
+      contrast: 5,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     expect(props({ ...marked(), color: cold })?.color).toEqual(cold);
     expect(props(marked())?.color).toBeNull();
-    const natural = { temperature: 0, saturation: 0, contrast: 0, brightness: 0 };
+    const natural = {
+      temperature: 0,
+      saturation: 0,
+      contrast: 0,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     expect(props({ ...marked(), color: natural })?.color).toBeNull();
     expect(cameraPlanDocSchema.safeParse({ ...marked(), color: cold }).success).toBe(true);
     expect(

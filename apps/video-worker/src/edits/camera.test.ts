@@ -286,7 +286,16 @@ describe("planCameraEdit", () => {
   it("keeps the operator's color when the cut is made again (K1)", async () => {
     const first = setup([seen, cut()]);
     await first.run();
-    const cold = { temperature: -35, saturation: -5, contrast: 5, brightness: 0 };
+    const cold = {
+      temperature: -35,
+      saturation: -5,
+      contrast: 5,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     const before = { ...(planOf(first.calls)?.data as object), color: cold };
     const t = setup([cut()], {
       edit: edit({ note: "Más corto" }),

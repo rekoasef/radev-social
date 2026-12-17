@@ -231,7 +231,16 @@ describe("the AI's cut", () => {
   });
 
   it("redoes the current plan with the operator's request, and keeps the request", async () => {
-    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    const warm = {
+      temperature: 40,
+      saturation: 10,
+      contrast: 5,
+      brightness: 0,
+      greens: 0,
+      blues: 0,
+      reds: 0,
+      whites: 0,
+    };
     const current = { ...plan(), request: null, color: warm };
     const { deps, calls, requests } = setup(
       [
