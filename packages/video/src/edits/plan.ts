@@ -6,6 +6,7 @@ import {
   isSceneAssetKind,
 } from "@radev/core";
 import { z } from "zod";
+import { colorSchema } from "../color";
 import { narrationWords, numbersIn } from "../text";
 
 // El plan de una edición con material propio (ADR 0037): qué toma va en cada escena, desde qué
@@ -113,6 +114,8 @@ export type EditPlan = z.infer<typeof editPlanSchema>;
 /** El documento `plan`: el plan más el pedido de cambio del operador que lo originó (si hubo). */
 export const editPlanDocSchema = editPlanSchema.extend({
   request: z.string().max(2000).nullable(),
+  /** El color del material (K1), elegido por el operador; sin elegir: como se filmó. */
+  color: colorSchema.optional(),
 });
 export type EditPlanDoc = z.infer<typeof editPlanDocSchema>;
 

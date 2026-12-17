@@ -1,4 +1,5 @@
 import type { EditAssetKind, EditFormat, EditVoiceSource } from "@radev/core";
+import { type ColorSettings, isNaturalColor } from "../color";
 import type { EditVideoAsset, EditVideoProps } from "../render/EditVideo";
 import type { EditPlan } from "./plan";
 import { proxyPath } from "./prepare";
@@ -27,7 +28,9 @@ export type EditPropsAsset = {
 
 export type EditVideoPropsInput = {
   edit: { id: string; format: EditFormat; voiceSource: EditVoiceSource };
-  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio" | "captions">;
+  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio" | "captions"> & {
+    color?: ColorSettings | null;
+  };
   assets: readonly EditPropsAsset[];
   /** El documento `voice` (sin validar), o null. */
   voice: unknown;
@@ -96,6 +99,7 @@ export function editVideoProps(input: EditVideoPropsInput): EditVideoProps {
       music: plan.music,
       audio: plan.audio,
       captions: plan.captions,
+      color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
     },
     assets,
     music:

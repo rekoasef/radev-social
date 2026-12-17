@@ -10,6 +10,7 @@ import {
   Redo2,
   RotateCcw,
   Sparkles,
+  SunMedium,
   TriangleAlert,
   Type,
   Undo2,
@@ -17,6 +18,7 @@ import {
 import Link from "next/link";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ColorPanel } from "./color-panel";
 import { DiscardEditButton } from "./edit-controls";
 import { EditInspector } from "./edit-inspector";
 import {
@@ -38,12 +40,13 @@ import { clock, type Editor, VOICE_LINE } from "./editor-model";
 // tools in tabs; in the middle, the player; on the right, what is selected; underneath, the
 // timeline across the whole width. It covers the panel's own bar and navigation while it is open.
 
-type Tool = "material" | "texts" | "audio" | "captions" | "end" | "ai" | "versions";
+type Tool = "material" | "texts" | "audio" | "captions" | "color" | "end" | "ai" | "versions";
 const TOOLS: { id: Tool; label: string; icon: LucideIcon }[] = [
   { id: "material", label: "Material", icon: Film },
   { id: "texts", label: "Texto", icon: Type },
   { id: "audio", label: "Audio", icon: Music },
   { id: "captions", label: "Subtítulos", icon: Captions },
+  { id: "color", label: "Color", icon: SunMedium },
   { id: "end", label: "Placa", icon: Flag },
   { id: "ai", label: "IA", icon: Sparkles },
   { id: "versions", label: "Versiones", icon: RotateCcw },
@@ -103,6 +106,7 @@ export function EditWorkspace({ editor }: { editor: Editor }) {
         {tool === "texts" && <TextsPanel editor={editor} />}
         {tool === "audio" && <AudioPanel editor={editor} />}
         {tool === "captions" && <CaptionsPanel editor={editor} />}
+        {tool === "color" && <ColorPanel editor={editor} />}
         {tool === "end" && <EndPanel editor={editor} />}
         {tool === "ai" && <AiPanel editor={editor} />}
         {tool === "versions" && (

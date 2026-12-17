@@ -283,6 +283,20 @@ describe("planCameraEdit", () => {
     expect(planOf(failed.calls)?.data).toMatchObject({ mark: { box: null } });
   });
 
+  it("keeps the operator's color when the cut is made again (K1)", async () => {
+    const first = setup([seen, cut()]);
+    await first.run();
+    const cold = { temperature: -35, saturation: -5, contrast: 5, brightness: 0 };
+    const before = { ...(planOf(first.calls)?.data as object), color: cold };
+    const t = setup([cut()], {
+      edit: edit({ note: "Más corto" }),
+      documents: { catalog: first.calls.saved[0]?.data, plan: before },
+    });
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[0]?.files["plan-actual.json"]).not.toContain("temperature");
+    expect(planOf(t.calls)?.data).toMatchObject({ color: cold });
+  });
+
   it("keeps the place of the circle on the same word when the cut is made again", async () => {
     const circled = cut({ mark: { at: 4, what: "la tela" } });
     const box = { x: 0.4, y: 0.5, w: 0.2, h: 0.1 };

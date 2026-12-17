@@ -62,6 +62,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
+import { ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
 import type { EditorMessage } from "./editor-model";
@@ -94,9 +95,18 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
   const bare = useMemo(() => cameraCutView(source, plan), [source, plan]);
   // The music and the effects, made in the browser from the cut (C4c).
   const sound = useCameraSound(bare?.player.sound.make ?? SILENT);
+  // «Ver sin color» (K1): the footage as it was filmed, only on the player.
+  const [colorOff, setColorOff] = useState(false);
   const view = useMemo(
-    () => bare && { ...bare, player: withCameraSound(bare.player, sound) },
-    [bare, sound],
+    () =>
+      bare && {
+        ...bare,
+        player: {
+          ...withCameraSound(bare.player, sound),
+          ...(colorOff ? { color: null } : {}),
+        },
+      },
+    [bare, sound, colorOff],
   );
   const wide = useWide();
   const playerRef = useRef<PlayerRef>(null);
@@ -360,6 +370,17 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
               onChange={(next, merge) => change((p) => ({ ...p, captions: next }), merge)}
             />
           )}
+        </PanelSection>
+        <PanelSection title="Color">
+          <ColorControls
+            color={plan.color}
+            onChange={(color, merge) => {
+              setColorOff(false);
+              change((p) => ({ ...p, color }), merge);
+            }}
+            comparing={colorOff}
+            onCompare={setColorOff}
+          />
         </PanelSection>
         <PanelSection title="Encuadre">
           {view.player.person.face ? (

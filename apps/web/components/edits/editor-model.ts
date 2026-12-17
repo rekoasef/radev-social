@@ -32,6 +32,9 @@ export type Editor = {
   voiceState: VoiceState;
   player: EditVideoProps;
   playerRef: RefObject<PlayerRef | null>;
+  /** «Ver sin color» (K1): the player shows the footage as it was filmed. */
+  colorOff: boolean;
+  setColorOff: (off: boolean) => void;
   canUndo: boolean;
   canRedo: boolean;
   /** The check looked at another version of the plan. */

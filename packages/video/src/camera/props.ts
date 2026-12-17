@@ -1,4 +1,5 @@
 import type { EditFormat } from "@radev/core";
+import { type ColorSettings, isNaturalColor } from "../color";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming, editFraming } from "../edits/framing";
 import { proxyPath } from "../edits/prepare";
 import type { EditPropsAsset } from "../edits/props";
@@ -25,6 +26,8 @@ import {
 
 export type CameraVideoProps = {
   format: EditFormat;
+  /** The footage's color (K1); null: as it was filmed. */
+  color: ColorSettings | null;
   /**
    * `face`: where the face is in the frame (0 to 1), for the camera to move in on it; null when the
    * recording does not fill the frame (then it does not move).
@@ -132,6 +135,7 @@ export type CameraVideoPropsInput = {
     | "mark"
     | "closing"
     | "sound"
+    | "color"
   >;
   transcript: Transcript;
   brand: { accent: string | null; font: EditFont };
@@ -241,6 +245,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   });
   return {
     format: edit.format,
+    color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
     person: { src: src(person), framing, face, voice: null },
     shots: face ? cameraShots(plan, transcript, pieces, covers) : [],
     ...texts,

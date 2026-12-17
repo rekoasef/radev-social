@@ -231,7 +231,8 @@ describe("the AI's cut", () => {
   });
 
   it("redoes the current plan with the operator's request, and keeps the request", async () => {
-    const current = { ...plan(), request: null };
+    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    const current = { ...plan(), request: null, color: warm };
     const { deps, calls, requests } = setup(
       [
         { ok: true, data: plan() },
@@ -243,6 +244,9 @@ describe("the AI's cut", () => {
     expect(requests[0]?.prompt).toContain("«Más corto»");
     expect(Object.keys(requests[0]?.files ?? {})).toContain("plan-actual.json");
     expect(requests[0]?.files["plan-actual.json"]).not.toContain("request");
+    // The color is the operator's (K1): the AI does not see it and the new cut keeps it.
+    expect(requests[0]?.files["plan-actual.json"]).not.toContain("temperature");
+    expect(calls.completed[0]?.[0]?.data.color).toEqual(warm);
     expect(requests[0]?.files["marca.md"]).toBe("Hablamos de vos.");
     expect(calls.completed[0]?.[0]?.data.request).toBe("Más corto");
     expect(calls.completed[0]?.[1]?.data.planVersion).toBe(2);

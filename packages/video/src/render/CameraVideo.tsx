@@ -26,6 +26,7 @@ import {
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
+import { FootageColor, useFootageStyle } from "./color";
 import {
   Captions,
   FontGate,
@@ -61,12 +62,13 @@ function Framed({
   x: number;
   media: (style: CSSProperties, copy: boolean) => React.ReactNode;
 }) {
-  const fill: CSSProperties = {
+  const footage = useFootageStyle();
+  const fill: CSSProperties = footage({
     width: "100%",
     height: "100%",
     objectFit: "cover",
     objectPosition: `${x * 100}% 50%`,
-  };
+  });
   if (framing === "cover") return <AbsoluteFill>{media(fill, false)}</AbsoluteFill>;
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
@@ -456,13 +458,13 @@ function Card({
 /** The photo of a card: a photo, or the take stopped on its frame. */
 function CardPhoto({ image, base }: { image: CameraCardImage; base: string }) {
   const unit = useUnit();
-  const style: CSSProperties = {
+  const style: CSSProperties = useFootageStyle()({
     display: "block",
     width: "100%",
     height: 290 * unit,
     objectFit: "cover",
     objectPosition: `${image.x * 100}% 50%`,
-  };
+  });
   const src = resolve(base, image.src);
   return image.kind === "photo" ? (
     <Img src={src} style={style} />
@@ -681,139 +683,143 @@ export function CameraVideo(props: CameraVideoProps) {
   const { music, effects, takes } = props.sound;
   return (
     <LookContext.Provider value={look}>
-      <AbsoluteFill style={{ backgroundColor: "black" }}>
-        {props.font ? <FontGate look={look} /> : null}
-        <Camera props={props}>
-          {props.pieces.map((piece) => (
-            <Sequence
-              key={piece.from}
-              from={piece.from}
-              durationInFrames={piece.frames}
-              premountFor={EDIT_FPS}
-            >
-              <Framed
-                framing={props.person.framing}
-                x={0.5}
-                media={(style, copy) => (
-                  <OffthreadVideo
-                    src={person}
-                    trimBefore={piece.source}
-                    muted={copy || voice !== null}
-                    style={style}
-                  />
-                )}
-              />
-              {voice ? <Audio src={voice} trimBefore={piece.source} /> : null}
-            </Sequence>
-          ))}
-        </Camera>
-        {props.covers.map((cover) => (
-          <Sequence
-            key={cover.from}
-            from={cover.from}
-            durationInFrames={cover.frames}
-            premountFor={EDIT_FPS}
-          >
-            <Entering enter={cover.enter} frames={cover.frames}>
-              <Framed
-                framing={cover.framing}
-                x={cover.x}
-                media={(style, copy) =>
-                  cover.kind === "photo" ? (
-                    <Img src={resolve(props.base, cover.src)} style={style} />
-                  ) : (
+      <FootageColor color={props.color}>
+        <AbsoluteFill style={{ backgroundColor: "black" }}>
+          {props.font ? <FontGate look={look} /> : null}
+          <Camera props={props}>
+            {props.pieces.map((piece) => (
+              <Sequence
+                key={piece.from}
+                from={piece.from}
+                durationInFrames={piece.frames}
+                premountFor={EDIT_FPS}
+              >
+                <Framed
+                  framing={props.person.framing}
+                  x={0.5}
+                  media={(style, copy) => (
                     <OffthreadVideo
-                      src={resolve(props.base, cover.src)}
-                      trimBefore={cover.source}
-                      muted={takes === 0 || copy}
-                      // Low, coming in and leaving softly: the voice goes on over it.
-                      volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
+                      src={person}
+                      trimBefore={piece.source}
+                      muted={copy || voice !== null}
                       style={style}
                     />
-                  )
-                }
+                  )}
+                />
+                {voice ? <Audio src={voice} trimBefore={piece.source} /> : null}
+              </Sequence>
+            ))}
+          </Camera>
+          {props.covers.map((cover) => (
+            <Sequence
+              key={cover.from}
+              from={cover.from}
+              durationInFrames={cover.frames}
+              premountFor={EDIT_FPS}
+            >
+              <Entering enter={cover.enter} frames={cover.frames}>
+                <Framed
+                  framing={cover.framing}
+                  x={cover.x}
+                  media={(style, copy) =>
+                    cover.kind === "photo" ? (
+                      <Img src={resolve(props.base, cover.src)} style={style} />
+                    ) : (
+                      <OffthreadVideo
+                        src={resolve(props.base, cover.src)}
+                        trimBefore={cover.source}
+                        muted={takes === 0 || copy}
+                        // Low, coming in and leaving softly: the voice goes on over it.
+                        volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
+                        style={style}
+                      />
+                    )
+                  }
+                />
+                {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
+              </Entering>
+            </Sequence>
+          ))}
+          <AbsoluteFill
+            style={{
+              background:
+                "linear-gradient(to bottom, rgba(0,0,0,.34), transparent 24%, transparent 55%, rgba(0,0,0,.42))",
+            }}
+          />
+          {props.hook ? (
+            <Sequence durationInFrames={props.hook.frames}>
+              <Hook {...props.hook} />
+            </Sequence>
+          ) : null}
+          {props.signs.map((sign) => (
+            <Sequence key={sign.from} from={sign.from} durationInFrames={sign.frames}>
+              <Sign text={sign.text} frames={sign.frames} accent={props.accent ?? WARM} />
+            </Sequence>
+          ))}
+          {props.steps ? (
+            <Sequence from={props.steps.from} durationInFrames={props.steps.frames}>
+              <StepList
+                items={props.steps.items.map((item) => ({
+                  text: item.text,
+                  at: item.at - (props.steps?.from ?? 0),
+                }))}
+                frames={props.steps.frames}
+                accent={props.accent ?? WARM}
               />
-              {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
-            </Entering>
-          </Sequence>
-        ))}
-        <AbsoluteFill
-          style={{
-            background:
-              "linear-gradient(to bottom, rgba(0,0,0,.34), transparent 24%, transparent 55%, rgba(0,0,0,.42))",
-          }}
-        />
-        {props.hook ? (
-          <Sequence durationInFrames={props.hook.frames}>
-            <Hook {...props.hook} />
-          </Sequence>
-        ) : null}
-        {props.signs.map((sign) => (
-          <Sequence key={sign.from} from={sign.from} durationInFrames={sign.frames}>
-            <Sign text={sign.text} frames={sign.frames} accent={props.accent ?? WARM} />
-          </Sequence>
-        ))}
-        {props.steps ? (
-          <Sequence from={props.steps.from} durationInFrames={props.steps.frames}>
-            <StepList
-              items={props.steps.items.map((item) => ({
-                text: item.text,
-                at: item.at - (props.steps?.from ?? 0),
-              }))}
-              frames={props.steps.frames}
+            </Sequence>
+          ) : null}
+          {props.compare ? (
+            <Sequence
+              from={props.compare.from}
+              durationInFrames={props.compare.frames}
+              premountFor={EDIT_FPS}
+            >
+              <CompareCards
+                cards={props.compare.cards.map((card) => ({
+                  ...card,
+                  at: card.at - (props.compare?.from ?? 0),
+                }))}
+                versusAt={
+                  props.compare.versusAt === null
+                    ? null
+                    : props.compare.versusAt - props.compare.from
+                }
+                frames={props.compare.frames}
+                accent={props.accent ?? WARM}
+                base={props.base}
+              />
+            </Sequence>
+          ) : null}
+          {props.captions.settings.show && groups.length > 0 ? (
+            <Captions
+              groups={groups}
+              settings={props.captions.settings}
               accent={props.accent ?? WARM}
             />
-          </Sequence>
-        ) : null}
-        {props.compare ? (
-          <Sequence
-            from={props.compare.from}
-            durationInFrames={props.compare.frames}
-            premountFor={EDIT_FPS}
-          >
-            <CompareCards
-              cards={props.compare.cards.map((card) => ({
-                ...card,
-                at: card.at - (props.compare?.from ?? 0),
-              }))}
-              versusAt={
-                props.compare.versusAt === null ? null : props.compare.versusAt - props.compare.from
-              }
-              frames={props.compare.frames}
-              accent={props.accent ?? WARM}
+          ) : null}
+          {music?.src ? (
+            <Music
+              music={{ ...music, src: music.src }}
+              words={props.captions.words}
+              frames={frames}
               base={props.base}
             />
-          </Sequence>
-        ) : null}
-        {props.captions.settings.show && groups.length > 0 ? (
-          <Captions
-            groups={groups}
-            settings={props.captions.settings}
-            accent={props.accent ?? WARM}
-          />
-        ) : null}
-        {music?.src ? (
-          <Music
-            music={{ ...music, src: music.src }}
-            words={props.captions.words}
-            frames={frames}
-            base={props.base}
-          />
-        ) : null}
-        {effects ? (
-          <Audio src={resolve(props.base, effects)} volume={CAMERA_EFFECTS_VOLUME} />
-        ) : null}
-        {props.closing ? (
-          <Sequence from={Math.max(0, props.closing.from - CLOSING_LEAD)}>
-            <ClosingCard
-              text={props.closing.text}
-              logo={props.closing.logo ? resolve(props.base, props.closing.logo) : null}
-              accent={props.accent ?? WARM}
-              lead={Math.min(CLOSING_LEAD, props.closing.from)}
-            />
-          </Sequence>
-        ) : null}
-      </AbsoluteFill>
+          ) : null}
+          {effects ? (
+            <Audio src={resolve(props.base, effects)} volume={CAMERA_EFFECTS_VOLUME} />
+          ) : null}
+          {props.closing ? (
+            <Sequence from={Math.max(0, props.closing.from - CLOSING_LEAD)}>
+              <ClosingCard
+                text={props.closing.text}
+                logo={props.closing.logo ? resolve(props.base, props.closing.logo) : null}
+                accent={props.accent ?? WARM}
+                lead={Math.min(CLOSING_LEAD, props.closing.from)}
+              />
+            </Sequence>
+          ) : null}
+        </AbsoluteFill>
+      </FootageColor>
     </LookContext.Provider>
   );
 }

@@ -38,6 +38,14 @@ const input = (over: Partial<Parameters<typeof editVideoProps>[0]> = {}) =>
   });
 
 describe("editVideoProps", () => {
+  it("carries the footage's color, and nothing when natural (K1)", () => {
+    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    expect(input({ plan: { ...plan, color: warm } }).plan.color).toEqual(warm);
+    expect(input().plan.color).toBeNull();
+    const natural = { temperature: 0, saturation: 0, contrast: 0, brightness: 0 };
+    expect(input({ plan: { ...plan, color: natural } }).plan.color).toBeNull();
+  });
+
   it("the editor plays the light copies; the render, the 1920 px ones", () => {
     expect(input().assets.v1?.src).toBe("proxy/v1.mp4");
     expect(input({ copies: "render", base: "" }).assets.v1?.src).toBe("prepared/v1.mp4");

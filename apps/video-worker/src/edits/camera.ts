@@ -204,6 +204,9 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     transcript: transcript.data,
     filler,
   });
+  // The color is the operator's (K1): a new cut keeps it, even of another recording.
+  const color = previous.success ? previous.data.color : undefined;
+  if (color) plan = { ...plan, color };
 
   const outcome = await deps.complete(edit.id, [
     {

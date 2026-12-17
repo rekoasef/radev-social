@@ -3,6 +3,7 @@
 // anybody's mouth. No I/O: asking and saving is the worker's.
 import { EDIT_MAX_SECONDS, EDIT_MIN_SECONDS } from "@radev/core";
 import { z } from "zod";
+import { colorSchema } from "../color";
 import { EDIT_FPS } from "../edits/framing";
 import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
@@ -272,6 +273,8 @@ export const cameraPlanDocSchema = z.object({
   compare: compareSchema.nullable().optional(),
   /** The circle (C6c); cuts made before have none. null: none. */
   mark: markSchema.nullable().optional(),
+  /** The footage's color (K1), chosen by the operator; none: as it was filmed. */
+  color: colorSchema.optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
   sound: z

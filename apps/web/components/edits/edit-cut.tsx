@@ -92,6 +92,7 @@ export function EditCut({ editId, name, cut }: { editId: string; name: string; c
     () => [...checkEditPlan(plan, cut.context), ...checkEditVoice(plan, cut.voice, voiceSource)],
     [plan, cut.context, cut.voice, voiceSource],
   );
+  const [colorOff, setColorOff] = useState(false);
   const player = useMemo(
     () => ({
       ...cut.player,
@@ -101,9 +102,10 @@ export function EditCut({ editId, name, cut }: { editId: string; name: string; c
         music: plan.music,
         audio: plan.audio,
         captions: plan.captions,
+        color: colorOff ? null : plan.color,
       },
     }),
-    [cut.player, plan],
+    [cut.player, plan, colorOff],
   );
   const voiceState: VoiceState =
     voiceSource === "none"
@@ -253,6 +255,8 @@ export function EditCut({ editId, name, cut }: { editId: string; name: string; c
     voiceState,
     player,
     playerRef,
+    colorOff,
+    setColorOff,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
     staleCheck,

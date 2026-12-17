@@ -13,6 +13,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import type { ColorSettings } from "../color";
 import { CENTER, editSceneFrames, motionZoom, sceneTextsFor } from "../edits/editor";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming, editFraming } from "../edits/framing";
 import {
@@ -33,6 +34,7 @@ import {
   editVoiceTrack,
   voiceWindows,
 } from "../edits/voice";
+import { FootageColor, useFootageStyle } from "./color";
 import {
   Captions,
   type EditFont,
@@ -63,7 +65,10 @@ export type EditVideoAsset = {
 
 export type EditVideoProps = {
   format: EditFormat;
-  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio" | "captions">;
+  plan: Pick<EditPlan, "scenes" | "end" | "music" | "audio" | "captions"> & {
+    /** The footage's color (K1); none or null: as it was filmed. */
+    color?: ColorSettings | null;
+  };
   /** Las tomas y fotos del plan, por su nombre corto (`v1`, `f2`). */
   assets: Record<string, EditVideoAsset>;
   /** La música subida (ruta como `src`), o null. */
@@ -294,8 +299,10 @@ function Footage({
     objectFit: "cover",
     objectPosition: at,
   };
-  const media = (style: CSSProperties, sound: boolean) =>
-    asset.kind === "photo" ? (
+  const footage = useFootageStyle();
+  const media = (own: CSSProperties, sound: boolean) => {
+    const style = footage(own);
+    return asset.kind === "photo" ? (
       <Img src={src} style={style} />
     ) : (
       <OffthreadVideo
@@ -307,6 +314,7 @@ function Footage({
         style={style}
       />
     );
+  };
   if (framing === "cover") {
     return media({ ...cover, transform: `scale(${zoom})`, transformOrigin: at }, scene.keepSound);
   }
@@ -464,41 +472,43 @@ export function EditVideo(props: EditVideoProps) {
   const voiceVolume = props.plan.audio?.voice ?? 1;
   return (
     <LookContext.Provider value={look}>
-      <AbsoluteFill style={{ backgroundColor: "black" }}>
-        {props.font ? <FontGate look={look} /> : null}
-        {props.plan.scenes.map((scene, index) => {
-          const from = at;
-          const frames = editSceneFrames(scene);
-          at += frames;
-          return (
-            <Sequence
-              key={scene.id ?? index}
-              from={from}
-              durationInFrames={frames + (tails[index] ?? 0)}
-              premountFor={EDIT_FPS}
-            >
-              <SceneView scene={scene} index={index} last={index === count - 1} props={props} />
+      <FootageColor color={props.plan.color}>
+        <AbsoluteFill style={{ backgroundColor: "black" }}>
+          {props.font ? <FontGate look={look} /> : null}
+          {props.plan.scenes.map((scene, index) => {
+            const from = at;
+            const frames = editSceneFrames(scene);
+            at += frames;
+            return (
+              <Sequence
+                key={scene.id ?? index}
+                from={from}
+                durationInFrames={frames + (tails[index] ?? 0)}
+                premountFor={EDIT_FPS}
+              >
+                <SceneView scene={scene} index={index} last={index === count - 1} props={props} />
+              </Sequence>
+            );
+          })}
+          {track?.clips.map((clip) => (
+            <Sequence key={`${clip.at}-${clip.src}`} from={clip.at} durationInFrames={clip.frames}>
+              <Audio src={resolve(props.base, clip.src)} volume={voiceVolume} />
             </Sequence>
-          );
-        })}
-        {track?.clips.map((clip) => (
-          <Sequence key={`${clip.at}-${clip.src}`} from={clip.at} durationInFrames={clip.frames}>
-            <Audio src={resolve(props.base, clip.src)} volume={voiceVolume} />
-          </Sequence>
-        ))}
-        {captions.show && groups.length > 0 && lastFrom !== 0 ? (
-          <Sequence durationInFrames={lastFrom ?? undefined}>
-            <Captions groups={groups} settings={captions} accent={props.accent ?? WARM} />
-          </Sequence>
-        ) : null}
-        {props.music ? (
-          <Audio
-            src={resolve(props.base, props.music)}
-            volume={(f) => music * duckFactor(windows, f) * musicFade(f, total)}
-            loop
-          />
-        ) : null}
-      </AbsoluteFill>
+          ))}
+          {captions.show && groups.length > 0 && lastFrom !== 0 ? (
+            <Sequence durationInFrames={lastFrom ?? undefined}>
+              <Captions groups={groups} settings={captions} accent={props.accent ?? WARM} />
+            </Sequence>
+          ) : null}
+          {props.music ? (
+            <Audio
+              src={resolve(props.base, props.music)}
+              volume={(f) => music * duckFactor(windows, f) * musicFade(f, total)}
+              loop
+            />
+          ) : null}
+        </AbsoluteFill>
+      </FootageColor>
     </LookContext.Provider>
   );
 }

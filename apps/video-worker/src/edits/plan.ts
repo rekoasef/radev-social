@@ -99,7 +99,8 @@ export async function planEdit(deps: PlanEditDeps, job: EditPlanJob): Promise<Pl
     ...(notes ? { "marca.md": notes } : {}),
   };
   if (current.success) {
-    const { request: _request, ...plan } = current.data;
+    // The color is the operator's (K1), not the AI's: it does not see it.
+    const { request: _request, color: _color, ...plan } = current.data;
     files["plan-actual.json"] = JSON.stringify(plan, null, 1);
   }
   const context: EditPlanContext = {
@@ -147,7 +148,13 @@ export async function planEdit(deps: PlanEditDeps, job: EditPlanJob): Promise<Pl
   }
 
   const plan = answer.data;
-  const planDoc = editPlanDocSchema.parse({ ...plan, request: edit.note });
+  // The color is the operator's (K1): a new cut keeps it.
+  const color = current.success ? current.data.color : undefined;
+  const planDoc = editPlanDocSchema.parse({
+    ...plan,
+    request: edit.note,
+    ...(color ? { color } : {}),
+  });
   const check = await checkPlan(deps, edit, plan, assets, (previous?.version ?? 0) + 1);
   const documents: EditDocumentOut[] = [
     { kind: "plan", data: planDoc, origin: "office", generationRunId: answer.runId },
