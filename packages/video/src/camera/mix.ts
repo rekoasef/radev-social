@@ -53,6 +53,8 @@ export function cameraSoundMake(input: {
   pieces: readonly CutPiece[];
   covers: readonly (Frames & { enter: "whip" | "zoom" | "flash" | "none" })[];
   signs: readonly Frames[];
+  /** The list of steps (C6a): `at`, where each one is named. */
+  steps: (Frames & { items: readonly { at: number }[] }) | null;
   closing: Frames | null;
   /** The strong words' start, in seconds of the video. */
   strong: readonly number[];
@@ -108,6 +110,13 @@ export function cameraSoundMake(input: {
   if (last && last.from + last.frames < talk)
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
+  if (input.steps) {
+    whoosh(second(input.steps.from) - 0.1, 0.26, -0.5, 0.3);
+    // When its tick is drawn, a little after the word (as in C0).
+    for (const item of input.steps.items) {
+      cues.push({ kind: "tick", at: second(item.at) + 0.2, gain: 0.34, pan: -0.3 });
+    }
+  }
   for (const at of input.strong) cues.push({ kind: "pop", at, gain: 0.2, pan: 0 });
   if (landing !== null) {
     whoosh(second(talk - 12), 0.5, 0, 0.55);

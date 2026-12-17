@@ -87,6 +87,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   strong: [],
   hook: "",
   signs: [],
+  steps: [],
   closing: "",
   music: { beatAt: 14, silence: null },
   removed: [],
@@ -223,6 +224,21 @@ describe("planCameraEdit", () => {
     expect(await t.run()).toBe("planned");
     expect(t.requests[2]?.prompt).toContain("ese número no se dice en el video");
     expect(planOf(t.calls)?.data).toMatchObject({ hook: null, closing: "Hecha a mano" });
+  });
+
+  it("asks again for a list of steps over the signs, and leaves the list out if it stays (C6a)", async () => {
+    const both = cut({
+      signs: [{ at: 4, text: "1. La tela" }],
+      steps: [
+        { at: 2, text: "Tela" },
+        { at: 5, text: "Corte" },
+        { at: 8, text: "Costura" },
+      ],
+    });
+    const t = setup([seen, both, both]);
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[2]?.prompt).toContain("se pisan con los carteles");
+    expect(planOf(t.calls)?.data).toMatchObject({ steps: [], signs: [{ at: 4 }] });
   });
 
   it("says when the use of Claude ran out, keeping the catalog already made", async () => {

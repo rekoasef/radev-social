@@ -33,7 +33,8 @@ import {
 // An on-camera video (ADR 0037): the pieces of the talk that stayed, one after the other with their
 // own sound, the camera closer or farther on each cut (C4a), the takes over them while the voice goes
 // on, the captions word by word (C3), and the texts over it: the big one at the start, the signs and
-// the end card with the logo (C4b). Music and sound come with C4c.
+// the end card with the logo (C4b). Music and sound come with C4c; the animated graphics, with C6
+// (the steps ticked as they are named, C6a).
 
 export { cameraVideoFrames };
 
@@ -251,6 +252,112 @@ function Sign({ text, frames, accent }: { text: string; frames: number; accent: 
   );
 }
 
+/** A line that draws itself, as a hand would. */
+function Draw({ d, p, width, color }: { d: string; p: number; width: number; color: string }) {
+  return (
+    <path
+      d={d}
+      pathLength={1}
+      strokeDasharray="1 2"
+      strokeDashoffset={1 - p}
+      fill="none"
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={p > 0.01 ? 1 : 0}
+    />
+  );
+}
+
+/** A step of the list: it comes in from the left on its word and its tick is drawn. */
+function Step({
+  text,
+  at,
+  current,
+  accent,
+}: {
+  text: string;
+  at: number;
+  current: boolean;
+  accent: string;
+}) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const unit = useUnit();
+  if (frame < at) return null;
+  const p = spring({ frame: frame - at, fps, config: { damping: 14, stiffness: 200 } });
+  const tick = interpolate(frame, [at + 5, at + 13], [0, 1], {
+    ...clamp,
+    easing: Easing.out(Easing.quad),
+  });
+  // The one being named is bigger; the ones before stay, smaller.
+  const box = (current ? 66 : 52) * unit;
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 20 * unit,
+        padding: `${9 * unit}px ${30 * unit}px ${11 * unit}px ${12 * unit}px`,
+        borderRadius: 20 * unit,
+        background: current ? INK : "rgba(13,13,13,.72)",
+        color: current ? "white" : "rgba(255,255,255,.82)",
+        fontSize: (current ? 62 : 48) * unit,
+        transform: `translateX(${(1 - p) * -520 * unit}px)`,
+      }}
+    >
+      <svg width={box} height={box} viewBox="0 0 60 60" aria-hidden="true">
+        <rect x={3} y={3} width={54} height={54} rx={15} fill={accent} />
+        <Draw d="M16 31 L26 42 L45 19" p={tick} width={8} color={readableOn(accent)} />
+      </svg>
+      {text}
+    </div>
+  );
+}
+
+/** The list of steps (C6a), up on the left: each one comes in when it is named and gets ticked. */
+function StepList({
+  items,
+  frames,
+  accent,
+}: {
+  items: { text: string; at: number }[];
+  frames: number;
+  accent: string;
+}) {
+  const frame = useCurrentFrame();
+  const { height } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  const out = interpolate(frame, [frames - 8, frames], [0, 1], {
+    ...clamp,
+    easing: Easing.in(Easing.quad),
+  });
+  const current = items.findLastIndex((item) => item.at <= frame);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 56 * unit,
+        top: height * 0.11,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: 12 * unit,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        letterSpacing: "-0.02em",
+        transform: `translateX(${-760 * unit * out}px)`,
+      }}
+    >
+      {items.map((item, i) => (
+        <Step key={item.at} {...item} current={i === current} accent={accent} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * The end card: two sheets come in from the side (the brand's color, then dark), the logo lands
  * and the phrase rises word by word.
@@ -463,6 +570,18 @@ export function CameraVideo(props: CameraVideoProps) {
             <Sign text={sign.text} frames={sign.frames} accent={props.accent ?? WARM} />
           </Sequence>
         ))}
+        {props.steps ? (
+          <Sequence from={props.steps.from} durationInFrames={props.steps.frames}>
+            <StepList
+              items={props.steps.items.map((item) => ({
+                text: item.text,
+                at: item.at - (props.steps?.from ?? 0),
+              }))}
+              frames={props.steps.frames}
+              accent={props.accent ?? WARM}
+            />
+          </Sequence>
+        ) : null}
         {props.captions.settings.show && groups.length > 0 ? (
           <Captions
             groups={groups}

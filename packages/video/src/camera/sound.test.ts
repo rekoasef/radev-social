@@ -49,6 +49,7 @@ const make = (over: Partial<Parameters<typeof cameraSoundMake>[0]> = {}) =>
     pieces,
     covers: [],
     signs: [],
+    steps: null,
     closing: null,
     strong: [],
     frames: talkFrames,
@@ -115,6 +116,22 @@ describe("the music of an on-camera video", () => {
       "whoosh@6.57",
       "pop@3.20",
     ]);
+  });
+
+  it("puts a whoosh when the list of steps comes in and a tick when each one is ticked", () => {
+    const cues = make({
+      plan: plan({ ...settings, music: false }),
+      steps: { from: 60, frames: 120, items: [{ at: 60 }, { at: 90 }, { at: 120 }] },
+    }).effects;
+    expect(cues?.map((c) => `${c.kind}@${c.at.toFixed(2)}`)).toEqual([
+      "hit@0.00",
+      "whoosh@1.90",
+      "tick@2.20",
+      "tick@3.20",
+      "tick@4.20",
+    ]);
+    const wav = makeEffects([{ kind: "tick", at: 0.1, gain: 0.34, pan: -0.3 }], 1);
+    expect(wav.left.some((v) => v !== 0)).toBe(true);
   });
 
   it("lowers the music while somebody talks and brings it back in the pauses, smoothly", () => {

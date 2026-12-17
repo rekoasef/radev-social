@@ -2,8 +2,11 @@
 
 import {
   addSign,
+  addStep,
   beatWord,
   CAMERA_SIGN_MAX,
+  CAMERA_STEP_MAX,
+  CAMERA_STEPS_MAX,
   CAMERA_TEXT_MAX,
   type CameraFace,
   type CameraPlanDoc,
@@ -15,6 +18,7 @@ import {
   phraseRange,
   removeCovers,
   removeSign,
+  removeStep,
   SPELLING_MAX,
   setBeat,
   setCameraSound,
@@ -22,6 +26,7 @@ import {
   setCover,
   setSignText,
   setSilence,
+  setStepText,
   setWordsKept,
   spellWord,
   tidyCameraTexts,
@@ -339,6 +344,8 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
           onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
           onRemoveSign={(at) => change((p) => removeSign(p, at))}
+          onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
+          onRemoveStep={(at) => change((p) => removeStep(p, at))}
         />
         <SoundPanel
           view={view}
@@ -369,6 +376,7 @@ export function CameraCut({ editId, source }: { editId: string; source: CameraCu
           }}
           onUncover={(r) => change((p) => removeCovers(p, r))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
+          onStep={(at, text) => change((p) => addStep(p, at, text))}
           onBeat={(id) => change((p) => setBeat(p, id))}
           onSilence={(r) => change((p) => setSilence(p, r))}
         />
@@ -628,7 +636,8 @@ function SoundPanel({
         </>
       )}
       <Toggle checked={sound.effects} onChange={(effects) => onChange({ effects })}>
-        Efectos: un golpe cuando entra el ritmo, un barrido en cada toma y cartel, y el cierre
+        Efectos: un golpe cuando entra el ritmo, un barrido en cada toma y cartel, un tilde en cada
+        paso, y el cierre
       </Toggle>
       <Toggle checked={sound.takes} onChange={(takes) => onChange({ takes })}>
         El sonido de las tomas de apoyo, bajito
@@ -641,8 +650,12 @@ function SoundPanel({
 }
 
 const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at === id);
+const stepAt = (plan: CameraPlanDoc, id: number) => plan.steps?.find((s) => s.at === id);
 
-/** The texts over the video: the big one at the start, the signs and the end card (C4b). */
+/**
+ * The texts over the video: the big one at the start, the signs and the end card (C4b), and the
+ * list of steps (C6a).
+ */
 function Texts({
   view,
   plan,
@@ -651,6 +664,8 @@ function Texts({
   onText,
   onSign,
   onRemoveSign,
+  onStep,
+  onRemoveStep,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -659,6 +674,8 @@ function Texts({
   onText: (text: "hook" | "closing", value: string) => void;
   onSign: (at: number, value: string) => void;
   onRemoveSign: (at: number) => void;
+  onStep: (at: number, value: string) => void;
+  onRemoveStep: (at: number) => void;
 }) {
   const hookId = useId();
   const closingId = useId();
@@ -746,6 +763,59 @@ function Texts({
       </div>
 
       <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink">Pasos</span>
+        {(plan.steps ?? []).length === 0 ? (
+          <p className="text-xs text-ink-faint">
+            Ninguno. Si nombra partes o acciones una atrás de la otra sin contarlas, elegí en el
+            texto la palabra de cada una y tocá «Poner un paso».
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {(plan.steps ?? []).map((step) => {
+              const word = words.get(step.at);
+              return (
+                <li key={step.at} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="w-28 shrink-0 truncate text-left text-xs text-ink-dim hover:text-ink"
+                    onClick={() => seek(word?.frame)}
+                    title="Ver dónde aparece"
+                  >
+                    en «{word?.text ?? "?"}»
+                  </button>
+                  <label className="sr-only" htmlFor={`step-${step.at}`}>
+                    Qué dice el paso en «{word?.text}»
+                  </label>
+                  <input
+                    id={`step-${step.at}`}
+                    value={step.text}
+                    maxLength={CAMERA_STEP_MAX}
+                    lang="es"
+                    onChange={(e) => onStep(step.at, e.currentTarget.value)}
+                    onFocus={() => seek(word?.frame === null ? null : (word?.frame ?? 0) + 15)}
+                    className="studio-field h-8 min-w-0 flex-1 text-sm"
+                  />
+                  <button
+                    type="button"
+                    className="studio-secondary h-8"
+                    onClick={() => onRemoveStep(step.at)}
+                    title="Sacar el paso"
+                  >
+                    <X size={14} aria-hidden />
+                    <span className="sr-only">Sacar el paso</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-ink-faint">
+          Una lista arriba a la izquierda que se tilda a medida que los nombra: de 3 a{" "}
+          {CAMERA_STEPS_MAX}, una o dos palabras cada uno. Mientras está, no se ven los carteles.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
         <label htmlFor={closingId} className="text-sm text-ink">
           Placa final
         </label>
@@ -782,6 +852,7 @@ function TranscriptEditor({
   onCover,
   onUncover,
   onSign,
+  onStep,
   onBeat,
   onSilence,
 }: {
@@ -797,6 +868,7 @@ function TranscriptEditor({
   onCover: (range: { first: number; last: number }, momentId: string) => void;
   onUncover: (range: { first: number; last: number }) => void;
   onSign: (at: number, text: string) => void;
+  onStep: (at: number, text: string) => void;
   onBeat: (id: number) => void;
   onSilence: (range: { first: number; last: number }) => void;
 }) {
@@ -959,6 +1031,24 @@ function TranscriptEditor({
                 {signAt(plan, range.first) ? "Rehacer el cartel" : "Poner un cartel"}
               </button>
             )}
+            {selected[0]?.kept &&
+              (stepAt(plan, range.first) || (plan.steps ?? []).length < CAMERA_STEPS_MAX) && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="Un paso de la lista que se tilda, cuando nombra partes o acciones seguidas"
+                  onClick={() => {
+                    const said = selected
+                      .filter((w) => w.kept)
+                      .slice(0, 2)
+                      .map((w) => w.text.replace(/[.,;:!?¿¡]+/g, ""))
+                      .join(" ");
+                    onStep(range.first, said.charAt(0).toUpperCase() + said.slice(1));
+                  }}
+                >
+                  {stepAt(plan, range.first) ? "Rehacer el paso" : "Poner un paso"}
+                </button>
+              )}
             <button
               type="button"
               className="ml-auto text-xs text-ink-dim hover:text-ink"
@@ -1061,6 +1151,14 @@ function TranscriptEditor({
                           title={`Cartel: ${signAt(plan, word.id)?.text}`}
                         >
                           cartel
+                        </span>
+                      )}
+                      {stepAt(plan, word.id) && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title={`Paso: ${stepAt(plan, word.id)?.text}`}
+                        >
+                          paso
                         </span>
                       )}
                       {cover?.first === word.id && (

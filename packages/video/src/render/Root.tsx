@@ -67,6 +67,7 @@ export const Root = () => (
           pieces: [],
           hook: null,
           signs: [],
+          steps: null,
           closing: null,
           sound: {
             make: { seconds: 0, music: null, effects: null },

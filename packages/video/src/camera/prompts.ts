@@ -65,6 +65,8 @@ ${covers}
 ## Los textos sobre el video
 - \`hook\`: el texto grande del comienzo, hasta 6 palabras, sacado de lo que dice en los primeros segundos: lo que hace que alguien se quede a mirar. Sin punto. Vacío si no hay uno que funcione.
 - \`signs\`: si enumera («primero», «segundo», «tres cosas»), un cartel corto por CADA punto, el primero incluido, en la palabra donde empieza ese punto (\`at\`, una palabra que queda): «1. Las costuras». Hasta 5 palabras después del número. Si no enumera, vacío.
+- \`steps\`: si cuenta cómo se hace algo o de qué está hecho nombrando partes o acciones una atrás de la otra, SIN contarlas en voz alta («se amasa, se hornea, la salsa y el queso», aunque sea en varias frases), una lista que se va tildando a medida que las nombra. \`at\`: la palabra que nombra cada una (una que queda), en orden. \`text\`: una o dos palabras, sin repetir y sin número («Masa», «Horno», «Salsa», «Queso»). Poné todas las que nombra, sin saltear ninguna (acciones seguidas sobre lo mismo van en un solo paso): entre 3 y 6. **Pasos o carteles, nunca los dos sobre las mismas palabras**: si cuenta en voz alta («primero», «segundo», «tres cosas») van carteles. Si no hay, vacío.
+- Poco y justo: si todo se mueve, nada se destaca.
 - \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
 
@@ -100,7 +102,12 @@ export const cameraCatalogJson = (catalog: CameraCatalog) =>
 export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): string {
   const { idea, pieces, spelling, removed, doubts } = plan;
   const strong = plan.strong ?? [];
-  const texts = { hook: plan.hook ?? "", signs: plan.signs ?? [], closing: plan.closing ?? "" };
+  const texts = {
+    hook: plan.hook ?? "",
+    signs: plan.signs ?? [],
+    steps: plan.steps ?? [],
+    closing: plan.closing ?? "",
+  };
   const music = {
     beatAt: plan.sound?.beatAt ?? cameraBeatWord(plan),
     silence: plan.sound?.silence ?? null,

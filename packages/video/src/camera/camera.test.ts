@@ -4,17 +4,20 @@ import type { Transcript } from "../transcript";
 import { cutCovers, cutPieces, cutSeconds, wordFrame } from "./cut";
 import {
   addSign,
+  addStep,
   cameraCaptionsOf,
   cameraCaptionWords,
   phraseRange,
   removeCovers,
   removeSign,
+  removeStep,
   setBeat,
   setCameraSound,
   setCameraText,
   setCover,
   setSignText,
   setSilence,
+  setStepText,
   setWordsKept,
   spelledWord,
   spellWord,
@@ -123,6 +126,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   strong: [],
   hook: "",
   signs: [],
+  steps: [],
   closing: "",
   music: { beatAt: 14, silence: null },
   removed: [],
@@ -832,5 +836,158 @@ describe("the sound of the cut", () => {
       null,
       0,
     ]);
+  });
+});
+
+describe("the steps ticked as they are named (C6a)", () => {
+  // «se corta», «se cose», «se plancha», «no se tira»: words 6, 12, 16 and 21.
+  const listed = (over: Partial<CameraPlanAnswer> = {}) =>
+    doc({
+      steps: [
+        { at: 16, text: "Plancha" },
+        { at: 6, text: "Corte" },
+        { at: 12, text: "Costura" },
+      ],
+      ...over,
+    });
+
+  it("keeps the AI's list in the order it is said, and a cut without one has none", () => {
+    expect(listed().steps?.map((s) => s.at)).toEqual([6, 12, 16]);
+    expect(checkCameraTexts(listed(), said)).toEqual([]);
+    expect(doc().steps).toEqual([]);
+    const old = cameraPlanDocSchema.parse({ ...doc(), steps: undefined });
+    expect(old.steps).toBeUndefined();
+  });
+
+  it("goes back to the AI with the steps it chose", () => {
+    expect(JSON.parse(cameraPlanJson(listed(), catalog)).steps).toEqual([
+      { at: 6, text: "Corte" },
+      { at: 12, text: "Costura" },
+      { at: 16, text: "Plancha" },
+    ]);
+  });
+
+  it("drops the whole list if it is too short, over a word that left, says a number or the same word twice", () => {
+    const short = listed({
+      steps: [
+        { at: 6, text: "Corte" },
+        { at: 12, text: "Costura" },
+      ],
+    });
+    const gone = listed({
+      pieces: [
+        { first: 4, last: 13, why: "" },
+        { first: 24, last: 33, why: "" },
+      ],
+    });
+    const number = listed({
+      steps: [
+        { at: 6, text: "Corte" },
+        { at: 12, text: "2 costuras" },
+        { at: 16, text: "Plancha" },
+      ],
+    });
+    const twice = listed({
+      steps: [
+        { at: 6, text: "Corte" },
+        { at: 6, text: "Tela" },
+        { at: 16, text: "Plancha" },
+      ],
+    });
+    for (const plan of [short, gone, number, twice]) {
+      const found = checkCameraTexts(plan, said);
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.every((p) => p.steps)).toBe(true);
+      const kept = withoutBadParts(plan, found);
+      expect(kept?.steps).toEqual([]);
+      expect(kept?.pieces).toEqual(plan.pieces);
+    }
+  });
+
+  it("never goes over the same words as the signs: the signs stay", () => {
+    const both = listed({ signs: [{ at: 14, text: "2. Se plancha" }] });
+    const found = checkCameraTexts(both, said);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain("carteles");
+    const kept = withoutBadParts(both, found);
+    expect(kept?.steps).toEqual([]);
+    expect(kept?.signs).toHaveLength(1);
+    // A sign before the list or after it is fine.
+    expect(checkCameraTexts(listed({ signs: [{ at: 4, text: "Así se hace" }] }), said)).toEqual([]);
+  });
+
+  it("puts, changes and takes out steps by hand, and a step goes with its word", () => {
+    let plan = addStep(doc(), 12, "  Costura  ");
+    expect(plan.steps).toEqual([{ at: 12, text: "Costura" }]);
+    plan = addStep(plan, 6, "Corte");
+    expect(plan.steps?.map((s) => s.at)).toEqual([6, 12]);
+    expect(addStep(plan, 2, "Hola")).toBe(plan);
+    expect(addStep(plan, 12, "Cosido").steps?.map((s) => s.text)).toEqual(["Corte", "Cosido"]);
+    plan = setStepText(plan, 12, "Cosido ");
+    expect(tidyCameraTexts(plan).steps?.[1]?.text).toBe("Cosido");
+    expect(setStepText(plan, 12, " ").steps?.map((s) => s.at)).toEqual([6]);
+    expect(removeStep(plan, 6).steps?.map((s) => s.at)).toEqual([12]);
+    const full = [16, 18, 20, 21].reduce((p, at) => addStep(p, at, "Paso"), plan);
+    expect(full.steps).toHaveLength(6);
+    expect(addStep(full, 25, "Otro")).toBe(full);
+    const result = setWordsKept(plan, said, { first: 4, last: 8 }, false);
+    expect(result.ok && result.plan.steps?.map((s) => s.at)).toEqual([12]);
+    expect(cameraPlanDocSchema.safeParse(tidyCameraTexts(plan)).success).toBe(true);
+  });
+
+  it("puts the list on the timeline, and makes room for it: the hook and a sign before it leave", () => {
+    const props = (plan: ReturnType<typeof doc>) =>
+      cameraVideoProps({
+        edit: { id: "e1", format: "9x16" },
+        plan,
+        transcript: said,
+        assets: [
+          {
+            id: "rec",
+            ref: "v1",
+            kind: "video",
+            preparedFile: "edits/e1/prepared/v1.mp4",
+            width: 1920,
+            height: 1080,
+            seconds: 30,
+            preparedAt: new Date(),
+            problem: null,
+          },
+        ],
+        brand: { accent: null, font: null },
+        brandLogo: null,
+        copies: "render",
+        base: "",
+      });
+    const plan = listed({
+      hook: "Así se hace",
+      signs: [
+        { at: 4, text: "Mirá" },
+        { at: 14, text: "En el medio" },
+        { at: 30, text: "Al final" },
+      ],
+    });
+    const pieces = cutPieces(said, plan.pieces);
+    const at = (id: number) => wordFrame(said, pieces, id, "start") ?? -1;
+    const found = props(plan);
+    expect(found?.steps).toEqual({
+      from: at(6),
+      frames: at(16) + 60 - at(6),
+      items: [
+        { text: "Corte", at: at(6) },
+        { text: "Costura", at: at(12) },
+        { text: "Plancha", at: at(16) },
+      ],
+    });
+    // The hook leaves when the list comes; a sign while it is on screen is not drawn.
+    expect(found?.hook?.frames).toBe(Math.min(72, at(6)));
+    // A sign before it leaves when it comes.
+    expect(found?.signs.map((s) => [s.text, s.from, s.frames])).toEqual([
+      ["Mirá", at(4), at(6) - at(4)],
+      ["Al final", at(30), 69],
+    ]);
+    // Without steps, the same as before.
+    expect(props(doc({ hook: "Así se hace" }))?.steps).toBeNull();
+    expect(props(doc({ hook: "Así se hace" }))?.hook?.frames).toBe(72);
   });
 });

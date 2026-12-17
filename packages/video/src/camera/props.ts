@@ -58,6 +58,11 @@ export type CameraVideoProps = {
   /** The signs when the talk counts things, from the word where each point starts. */
   signs: { text: string; from: number; frames: number }[];
   /**
+   * The list of steps (C6a): it comes in with the first one named and leaves a while after the
+   * last; `at`, the frame of the video where each one is named.
+   */
+  steps: { from: number; frames: number; items: { text: string; at: number }[] } | null;
+  /**
    * The end card, after the talk: the phrase and the logo (the edit's, or else the brand's; a
    * path inside the folder, or a URL starting with `/`).
    */
@@ -97,6 +102,7 @@ export type CameraVideoPropsInput = {
     | "face"
     | "hook"
     | "signs"
+    | "steps"
     | "closing"
     | "sound"
   >;
@@ -172,6 +178,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     pieces,
     covers,
     signs: texts.signs,
+    steps: texts.steps,
     closing: texts.closing,
     strong: words.filter((w) => w.strong).map((w) => w.start),
     frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
@@ -211,37 +218,68 @@ export type { EditFont } from "../render/edit-text";
 export const CAMERA_HOOK_SECONDS = 2.4;
 export const CAMERA_SIGN_SECONDS = 2.3;
 export const CAMERA_CLOSING_SECONDS = 2.7;
+/** How long the list of steps stays after the last one is named. */
+export const CAMERA_STEPS_HOLD_SECONDS = 2;
 
-/** The texts over the video, on the timeline of the cut. */
+/** Where some words are said, on the timeline of the cut, in order; those that went out, not. */
+function placedAt<T extends { at: number }>(
+  items: readonly T[],
+  plan: Pick<CameraPlanDoc, "pieces">,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+): (T & { from: number })[] {
+  return items
+    .filter((item) => keptWord(plan, item.at))
+    .flatMap((item) => {
+      const from = wordFrame(transcript, pieces, item.at, "start");
+      return from === null ? [] : [{ ...item, from }];
+    })
+    .sort((a, b) => a.from - b.from);
+}
+
+/**
+ * The texts over the video, on the timeline of the cut. The steps and the signs go in the same
+ * place: while the list is on screen there are no signs, a sign before it leaves when it comes, and
+ * so does the big text at the start.
+ */
 function cameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "closing">,
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "closing">,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
   logo: string | null,
-): Pick<CameraVideoProps, "hook" | "signs" | "closing"> {
+): Pick<CameraVideoProps, "hook" | "signs" | "steps" | "closing"> {
   const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
-  const placed = (plan.signs ?? [])
-    .filter((sign) => keptWord(plan, sign.at))
-    .flatMap((sign) => {
-      const from = wordFrame(transcript, pieces, sign.at, "start");
-      return from === null ? [] : [{ text: sign.text, from }];
-    })
-    .sort((a, b) => a.from - b.from);
+  const named = placedAt(plan.steps ?? [], plan, transcript, pieces);
+  const firstStep = named[0]?.from ?? talk;
+  const lastStep = named.at(-1)?.from ?? talk;
+  const stepsUntil = Math.min(talk, lastStep + Math.round(CAMERA_STEPS_HOLD_SECONDS * EDIT_FPS));
+  const steps =
+    named.length > 0 && stepsUntil > firstStep
+      ? {
+          from: firstStep,
+          frames: stepsUntil - firstStep,
+          items: named.map((step) => ({ text: step.text, at: step.from })),
+        }
+      : null;
+  const placed = placedAt(plan.signs ?? [], plan, transcript, pieces)
+    .filter((sign) => !steps || sign.from < steps.from || sign.from >= stepsUntil)
+    .map(({ text, from }) => ({ text, from }));
   const signs = placed
     .map((sign, i) => {
-      // A sign leaves before the next one comes, and before the talk ends.
-      const until = Math.min(placed[i + 1]?.from ?? talk, talk);
+      // A sign leaves before the next one or the steps come, and before the talk ends.
+      const list = sign.from < firstStep ? firstStep : talk;
+      const until = Math.min(placed[i + 1]?.from ?? talk, list, talk);
       return {
         ...sign,
         frames: Math.min(Math.round(CAMERA_SIGN_SECONDS * EDIT_FPS), until - sign.from),
       };
     })
     .filter((sign) => sign.frames >= EDIT_FPS / 2);
+  const hookFrames = Math.min(talk, firstStep, Math.round(CAMERA_HOOK_SECONDS * EDIT_FPS));
   return {
-    hook: plan.hook
-      ? { text: plan.hook, frames: Math.min(talk, Math.round(CAMERA_HOOK_SECONDS * EDIT_FPS)) }
-      : null,
+    hook: plan.hook && hookFrames >= EDIT_FPS / 2 ? { text: plan.hook, frames: hookFrames } : null,
     signs,
+    steps,
     closing: plan.closing
       ? {
           from: talk,

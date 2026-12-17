@@ -9,6 +9,8 @@ import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import { cameraSoundOf } from "./mix";
 import {
   CAMERA_SIGN_MAX,
+  CAMERA_STEP_MAX,
+  CAMERA_STEPS_MAX,
   CAMERA_TEXT_MAX,
   type CameraCatalog,
   type CameraPlanDoc,
@@ -89,7 +91,14 @@ export function setWordsKept(
   const pieces = piecesFromKept(transcript, kept, plan.pieces);
   const covers = plan.covers.filter((c) => kept.has(c.first) && kept.has(c.last));
   const signs = plan.signs?.filter((s) => kept.has(s.at));
-  const next = { ...plan, pieces, covers, ...(signs ? { signs } : {}) };
+  const steps = plan.steps?.filter((s) => kept.has(s.at));
+  const next = {
+    ...plan,
+    pieces,
+    covers,
+    ...(signs ? { signs } : {}),
+    ...(steps ? { steps } : {}),
+  };
   return {
     ok: true,
     plan: { ...next, strong: [...strongWords(next, transcript)] },
@@ -122,6 +131,31 @@ export function removeSign(plan: CameraPlanDoc, at: number): CameraPlanDoc {
   return { ...plan, signs: (plan.signs ?? []).filter((s) => s.at !== at) };
 }
 
+/**
+ * Puts a step on a word that stayed, saying `text` (cut to fit), instead of a step that was there
+ * (C6a). Unchanged if the word is not in the video or the list is full.
+ */
+export function addStep(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.trim().replace(/\s+/g, " ").slice(0, CAMERA_STEP_MAX).trim();
+  const others = (plan.steps ?? []).filter((s) => s.at !== at);
+  if (!clean || !keptWord(plan, at) || others.length >= CAMERA_STEPS_MAX) return plan;
+  return { ...plan, steps: [...others, { at, text: clean }].sort((a, b) => a.at - b.at) };
+}
+
+/** Changes what the step on a word says; empty takes the step out. */
+export function setStepText(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.replace(/\s+/g, " ").slice(0, CAMERA_STEP_MAX);
+  if (!clean.trim()) return removeStep(plan, at);
+  return {
+    ...plan,
+    steps: (plan.steps ?? []).map((s) => (s.at === at ? { ...s, text: clean } : s)),
+  };
+}
+
+export function removeStep(plan: CameraPlanDoc, at: number): CameraPlanDoc {
+  return { ...plan, steps: (plan.steps ?? []).filter((s) => s.at !== at) };
+}
+
 /** The big text at the start or the end card's phrase, as the operator writes it; empty: none. */
 export function setCameraText(
   plan: CameraPlanDoc,
@@ -146,6 +180,13 @@ export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
     ...(plan.signs
       ? {
           signs: plan.signs
+            .map((s) => ({ ...s, text: s.text.trim() }))
+            .filter((s) => s.text.length > 0),
+        }
+      : {}),
+    ...(plan.steps
+      ? {
+          steps: plan.steps
             .map((s) => ({ ...s, text: s.text.trim() }))
             .filter((s) => s.text.length > 0),
         }

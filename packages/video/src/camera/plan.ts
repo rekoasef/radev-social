@@ -104,6 +104,22 @@ const signSchema = z.object({
   text: z.string().trim().min(1).max(CAMERA_SIGN_MAX),
 });
 export type CameraSign = z.infer<typeof signSchema>;
+
+/** The most a step can have: one or two words. */
+export const CAMERA_STEP_MAX = 20;
+/** A list of steps has between 3 and 6 (C6a). */
+export const CAMERA_STEPS_MIN = 3;
+export const CAMERA_STEPS_MAX = 6;
+/**
+ * A step of a list ticked as it is named (C6a): the parts or actions of something, named one after
+ * the other without counting them («la masa, el horno, la salsa»).
+ */
+const stepSchema = z.object({
+  /** The word that names it. */
+  at: z.number().int().min(0),
+  text: z.string().trim().min(1).max(CAMERA_STEP_MAX),
+});
+export type CameraStep = z.infer<typeof stepSchema>;
 const spellingSchema = z.object({ id: z.number().int().min(0), word: z.string().min(1).max(40) });
 
 /** What the AI answers. */
@@ -137,6 +153,8 @@ export const cameraPlanAnswerSchema = z.object({
   hook: z.string().trim().max(CAMERA_TEXT_MAX),
   /** One sign for each thing counted, if the talk counts things. */
   signs: z.array(signSchema).max(10),
+  /** The steps ticked as they are named (C6a); empty: none. */
+  steps: z.array(stepSchema).max(CAMERA_STEPS_MAX),
   /** The phrase that stays with the brand's logo at the end; empty: no end card. */
   closing: z.string().trim().max(CAMERA_TEXT_MAX),
   /**
@@ -173,6 +191,8 @@ export const cameraPlanDocSchema = z.object({
   /** The texts over the video (C4b); cuts made before have none. null: the operator took it out. */
   hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   signs: z.array(signSchema).optional(),
+  /** The steps (C6a); cuts made before have none. */
+  steps: z.array(stepSchema).max(CAMERA_STEPS_MAX).optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
   sound: z
@@ -314,6 +334,7 @@ export function cameraPlanDoc(
     strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
     hook: answer.hook || null,
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
+    steps: [...answer.steps].sort((a, b) => a.at - b.at),
     closing: answer.closing || null,
     sound: {
       ...DEFAULT_CAMERA_SOUND,
@@ -330,14 +351,16 @@ const coverName = (cover: { first: number; last: number }, index: number) =>
   `Toma ${index + 1} (palabras ${cover.first} a ${cover.last})`;
 
 /**
- * What is wrong with a cut. `cover`, `sign` or `text`: only that part is, and without it the cut is
- * still good; none of them: the talk itself.
+ * What is wrong with a cut. `cover`, `sign`, `text` or `steps`: only that part is, and without it
+ * the cut is still good; none of them: the talk itself.
  */
 export type CameraPlanProblem = {
   message: string;
   cover: number | null;
   sign?: number;
   text?: "hook" | "closing";
+  /** The list of steps, whole: half a list tells nothing. */
+  steps?: true;
 };
 
 /**
@@ -433,7 +456,9 @@ export function withoutBadParts(
   plan: CameraPlanDoc,
   problems: readonly CameraPlanProblem[],
 ): CameraPlanDoc | null {
-  if (problems.some((p) => p.cover === null && p.sign === undefined && !p.text)) return null;
+  if (problems.some((p) => p.cover === null && p.sign === undefined && !p.text && !p.steps)) {
+    return null;
+  }
   const covers = new Set(problems.map((p) => p.cover));
   const signs = new Set(problems.map((p) => p.sign));
   const texts = new Set(problems.map((p) => p.text));
@@ -441,6 +466,7 @@ export function withoutBadParts(
     ...plan,
     covers: plan.covers.filter((_, i) => !covers.has(i)),
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
+    steps: problems.some((p) => p.steps) ? [] : plan.steps,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
   };
@@ -512,7 +538,7 @@ function numbersIn(text: string, articles: boolean): Set<string> {
  * checked: they are theirs.
  */
 export function checkCameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "closing">,
+  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "closing">,
   transcript: Transcript,
 ): CameraPlanProblem[] {
   const problems: CameraPlanProblem[] = [];
@@ -546,5 +572,43 @@ export function checkCameraTexts(
     else before = sign.at;
     if (why) problems.push({ message: `${name}: ${why}`, cover: null, sign: i });
   }
+  problems.push(...checkCameraSteps(plan, invented));
   return problems;
+}
+
+/**
+ * The list of steps (C6a): between 3 and 6, each on its own word that stayed, without numbers
+ * nobody said, and not over the same words as the signs (they would say the same twice).
+ */
+function checkCameraSteps(
+  plan: Pick<CameraPlanDoc, "pieces" | "signs" | "steps">,
+  invented: (text: string) => string | undefined,
+): CameraPlanProblem[] {
+  const steps = plan.steps ?? [];
+  if (steps.length === 0) return [];
+  const why: string[] = [];
+  if (steps.length < CAMERA_STEPS_MIN) {
+    why.push(
+      `son ${steps.length}; una lista va de ${CAMERA_STEPS_MIN} a ${CAMERA_STEPS_MAX}. Si no nombra tantos, dejala vacía.`,
+    );
+  }
+  let before = -1;
+  for (const step of steps) {
+    const name = `«${step.text}» (palabra ${step.at})`;
+    const number = invented(step.text);
+    if (!keptWord(plan, step.at))
+      why.push(`${name} va sobre una palabra que no quedó en el video.`);
+    else if (step.at <= before)
+      why.push(`${name} no va en orden o repite la palabra del anterior.`);
+    else if (number !== undefined) why.push(`${name} dice ${number}, y no se dice en el video.`);
+    before = Math.max(before, step.at);
+  }
+  const first = steps[0]?.at ?? 0;
+  const last = steps.at(-1)?.at ?? 0;
+  if ((plan.signs ?? []).some((s) => s.at >= first && s.at <= last)) {
+    why.push(
+      "se pisan con los carteles. Si cuenta en voz alta («primero», «tres cosas») van carteles; si nombra partes o acciones seguidas sin contarlas, pasos. Nunca los dos.",
+    );
+  }
+  return why.map((w) => ({ message: `Los pasos: ${w}`, cover: null, steps: true }));
 }
