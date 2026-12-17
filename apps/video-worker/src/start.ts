@@ -21,6 +21,7 @@ import {
   type EditPlanJob,
   type EditPrepareJob,
   type EditRenderJob,
+  type EditScriptJob,
   type EditTranscribeJob,
   type EditVoiceJob,
   editJobKey,
@@ -48,6 +49,7 @@ import {
   createDb,
   type Database,
   type EditDocumentOut,
+  finishEditScript,
   finishVideoIdeaRequest,
   getBrandById,
   getCurrentEditDocument,
@@ -104,6 +106,7 @@ import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
 import { renderEdit } from "./edits/render";
+import { writeEditScript } from "./edits/script";
 import { transcribeEdit } from "./edits/transcribe";
 import { voiceEdit } from "./edits/voice";
 import { drawFrames } from "./frames";
@@ -585,6 +588,41 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             message: "No se pudo armar el corte. Probá de nuevo.",
             retryable: true,
             at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // «Guion para grabar» (ADR 0044): on camera, before recording. A failure on the last try is left
+  // on the request, for the operator to read and ask again.
+  const scriptOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.script];
+  await ensureQueue(boss, EDIT_JOBS.script, scriptOptions);
+  await boss.work(
+    EDIT_JOBS.script,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditScriptJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.script, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await writeEditScript(
+          {
+            getEdit: (id) => getEdit(db, id),
+            currentScript: (id) => getCurrentEditDocument(db, id, "script"),
+            brandNotes,
+            ai: editAi,
+            finish: (id, at, result) => finishEditScript(db, id, at, result),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit script finished", { outcome });
+      } catch (error) {
+        if (job.retryCount >= scriptOptions.retryLimit) {
+          await finishEditScript(db, job.data.editId, job.data.at, {
+            ok: false,
+            message: "No se pudo escribir el guion. Probá de nuevo.",
           });
         }
         throw error;

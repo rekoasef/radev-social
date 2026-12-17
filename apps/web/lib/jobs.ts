@@ -9,6 +9,7 @@ import {
   EDIT_QUEUE_OPTIONS,
   EDIT_STAGE_JOB,
   type EditJob,
+  type EditScriptJob,
   type EditStage,
   editJobKey,
   IDEA_REQUEST_TASKS,
@@ -82,6 +83,7 @@ function boss(): Promise<PgBoss> {
     await client.createQueue(VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
     await client.createQueue(EDIT_JOBS.prepare, EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare]);
     await client.createQueue(EDIT_JOBS.plan, EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan]);
+    await client.createQueue(EDIT_JOBS.script, EDIT_QUEUE_OPTIONS[EDIT_JOBS.script]);
     return client;
   })();
   return globalForBoss.radevBoss;
@@ -289,6 +291,13 @@ export async function pinStatus(
  * Queues the job of an edit's working stage (preparing: the copies; planning: the AI's cut). A
  * stage without a job queues nothing. Twice is harmless: one waiting job per edit and job.
  */
+/** «Guion para grabar» (ADR 0044): one job per request (its `at`), so asking again queues again. */
+export async function queueEditScript(job: EditScriptJob): Promise<void> {
+  await (await boss()).send(EDIT_JOBS.script, job, {
+    singletonKey: `${editJobKey(EDIT_JOBS.script, job)}:${job.at}`,
+  });
+}
+
 export async function queueEditJob(editId: string, stage: EditStage): Promise<void> {
   const name = EDIT_STAGE_JOB[stage];
   if (!name) return;

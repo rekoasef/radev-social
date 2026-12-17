@@ -47,3 +47,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0041 | Skills por marca, como texto (programadas como «Guías») | aceptada |
 | 0042 | Dos espacios en el panel: Carruseles y Estudio | aceptada |
 | 0043 | El color del material, en el navegador | aceptada |
+| 0044 | Guion para grabar (videos a cámara) | aceptada |

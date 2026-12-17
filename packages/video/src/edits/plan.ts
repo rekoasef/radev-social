@@ -141,7 +141,7 @@ const MAX_WORDS_PER_SECOND = 3.5;
 const END_TOLERANCE = 0.05;
 
 /** Números escritos con letras que se comparan como cifras («dos habitaciones» = «2»). */
-const NUMBER_WORDS: Record<string, string> = {
+export const NUMBER_WORDS: Record<string, string> = {
   dos: "2",
   tres: "3",
   cuatro: "4",
@@ -163,7 +163,7 @@ const NUMBER_WORDS: Record<string, string> = {
 };
 
 /** Las cifras de un texto, también las escritas con letras. */
-function figures(text: string): string[] {
+export function figuresIn(text: string): string[] {
   const words = narrationWords(text)
     .map((word) => NUMBER_WORDS[word])
     .filter((n): n is string => n !== undefined);
@@ -191,7 +191,7 @@ export const sceneSpan = (scene: Pick<EditPlanScene, "seconds" | "speed">) =>
 export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[] {
   const errors: string[] = [];
   const assets = new Map(context.assets.map((asset) => [asset.ref, asset]));
-  const known = new Set(figures(`${context.brief}\n${context.facts}`));
+  const known = new Set(figuresIn(`${context.brief}\n${context.facts}`));
 
   plan.scenes.forEach((scene, index) => {
     const at = `Escena ${index + 1}`;
@@ -230,7 +230,7 @@ export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[
       errors.push(`${at}: el relato (${words} palabras) no entra en ${fmt(scene.seconds)} s.`);
     }
     const invented = sceneTexts(scene)
-      .flatMap(figures)
+      .flatMap(figuresIn)
       .filter((n) => !known.has(n));
     if (invented.length > 0) {
       errors.push(`${at}: ${unknownNumbers(invented)}`);
@@ -255,7 +255,7 @@ export function checkEditPlan(plan: EditPlan, context: EditPlanContext): string[
         `Escena ${plan.scenes.length}: la placa final la tapa y no se lee ${hidden.map((t) => `«${t}»`).join(", ")}. Pasalo a otra escena o a la placa.`,
       );
     }
-    const invented = [plan.end.title, plan.end.cta].flatMap(figures).filter((n) => !known.has(n));
+    const invented = [plan.end.title, plan.end.cta].flatMap(figuresIn).filter((n) => !known.has(n));
     if (invented.length > 0) errors.push(`Placa final: ${unknownNumbers(invented)}`);
   }
   if (plan.music.asset !== null && assets.get(plan.music.asset)?.kind !== "music") {

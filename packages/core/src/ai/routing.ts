@@ -21,6 +21,7 @@ export const AI_TASK_LABELS: Record<AiTask, string> = {
   "video.ideas.research": "Video: investigar temas actuales",
   "edit.plan": "Edición: armar el corte",
   "edit.check": "Edición: controlar el corte",
+  "edit.script": "Edición: escribir el guion para grabar",
 };
 
 export const AI_PROVIDER_LABELS: Record<AiProviderId, string> = {

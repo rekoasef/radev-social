@@ -16,6 +16,12 @@ export async function seed(pool: pg.Pool, { media }: { media: Media }) {
   );
   await cameraEdit(pool, media);
   await takesEdit(pool, media);
+  await pool.query(
+    `insert into edits (id, brand_id, kind, name, brief, facts, format, voice_source, stage)
+     values ($1, $2, 'camera', 'Prueba de guion', 'Por qué nuestras remeras duran más.',
+       'Desde $12.500 la unidad, entrega en 15 días.', '9x16', 'none', 'uploading')`,
+    [IDS.scriptEdit, IDS.brand],
+  );
 }
 
 async function edit(

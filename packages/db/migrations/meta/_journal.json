@@ -351,6 +351,13 @@
       "when": 1797520111378,
       "tag": "0049_fuzzy_wind_dancer",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797530728249,
+      "tag": "0050_great_living_lightning",
+      "breakpoints": true
     }
   ]
 }

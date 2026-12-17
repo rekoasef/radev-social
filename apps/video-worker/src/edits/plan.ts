@@ -272,12 +272,12 @@ async function checkPlan(
   }
 }
 
-export function aiMessage(error: AIError): string {
+export function aiMessage(error: AIError, what = "un corte"): string {
   if (error.kind === "rate_limited") {
     return "Se terminó el uso de Claude por ahora. Probá de nuevo en un rato.";
   }
   if (error.kind === "validation") {
-    return "La IA no devolvió un corte con el formato pedido. Probá de nuevo.";
+    return `La IA no devolvió ${what} con el formato pedido. Probá de nuevo.`;
   }
   return `La IA no respondió: ${error.message} Probá de nuevo.`;
 }

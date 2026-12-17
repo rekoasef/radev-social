@@ -219,6 +219,10 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] C6a Pasos que se tildan a medida que los nombra. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
   - [ ] C6b Comparación: dos tarjetas con foto del catálogo y un «≠». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
   - [ ] C6c Círculo a mano sobre algo que se ve en una toma quieta o una foto. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
+- [ ] G Guion para grabar (ADR 0044), en los videos a cámara
+  - [ ] G1 La IA escribe el guion (largo, nota, voz de la marca, guías «Guion para grabar»), con control de forma y números; se edita, se piden cambios y tiene versiones. Programado el 2026-12-17 (migración `0050`); probado con el recorrido de Playwright y con dos corridas reales de la IA
+  - [ ] G2 Teleprompter en el celular (pantalla completa, velocidad, pausa, pantalla siempre prendida)
+  - [ ] G3 El corte usa el guion como «lo que pensaba decir»
 - [ ] K Color del material (ADR 0043), elegido por el operador
   - [ ] K1 Temperatura, intensidad, contraste y brillo, con estilos listos y «Ver sin color». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, en producción; panel probado con el recorrido de Playwright (2026-12-17)
   - [ ] K2 Por color (verdes, azules, rojos) y los blancos. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion; en producción; falta mover sus controles con login

@@ -21,6 +21,8 @@ import {
   EDIT_MUSIC_BED,
   editRenderDocSchema,
   editTranscriptDocSchema,
+  type RecordingScriptDoc,
+  recordingScriptDocSchema,
 } from "@radev/video";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -42,6 +44,7 @@ import {
 import { EditCut } from "@/components/edits/edit-cut";
 import { AskAi } from "@/components/edits/edit-panels";
 import { EditUploader } from "@/components/edits/edit-uploader";
+import { RecordingScript } from "@/components/edits/recording-script";
 import { TranscriptView } from "@/components/edits/transcript-view";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { buildCameraCut } from "@/lib/camera-cut";
@@ -94,6 +97,23 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     watching ? getCurrentEditDocument(db, edit.id, "transcript") : null,
     watching ? getCurrentEditDocument(db, edit.id, "catalog") : null,
   ]);
+  // «Guion para grabar» (ADR 0044): on camera, before the recording is in.
+  const scripting = onCamera && edit.stage === "uploading";
+  const scriptVersions = scripting
+    ? (await listEditDocumentVersions(db, edit.id, "script")).flatMap((doc) => {
+        const parsed = recordingScriptDocSchema.safeParse(doc.data);
+        return parsed.success
+          ? [
+              {
+                version: doc.version,
+                byHand: doc.origin === "operator",
+                when: formatDateTime(doc.createdAt, STUDIO_TIME_ZONE),
+                doc: parsed.data as RecordingScriptDoc,
+              },
+            ]
+          : [];
+      })
+    : [];
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
@@ -139,7 +159,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
   return (
     <section aria-labelledby="edit-heading" className="flex flex-col gap-6">
-      {view.working && <AutoRefresh seconds={4} />}
+      {(view.working || edit.scriptRequest?.status === "writing") && <AutoRefresh seconds={4} />}
       <Link href="/edits" className="back-link">
         ← Editar mi material
       </Link>
@@ -172,6 +192,16 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
             )}
           </div>
         </div>
+      )}
+
+      {scripting && (
+        <RecordingScript
+          key={scriptVersions.at(-1)?.version ?? 0}
+          editId={edit.id}
+          versions={scriptVersions}
+          request={edit.scriptRequest}
+          context={{ brief: edit.brief, facts: edit.facts }}
+        />
       )}
 
       {edit.stage === "uploading" && (

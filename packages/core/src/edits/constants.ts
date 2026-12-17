@@ -85,6 +85,8 @@ export const EDIT_DOCUMENT_KINDS = [
   "check",
   "voice",
   "render",
+  // On camera, before recording: the script to read (ADR 0044).
+  "script",
 ] as const;
 export type EditDocumentKind = (typeof EDIT_DOCUMENT_KINDS)[number];
 

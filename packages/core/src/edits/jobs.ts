@@ -14,6 +14,8 @@ export const EDIT_JOBS = {
   voice: "edit.voice",
   /** «Exportar»: the final MP4 with the same composition as the editor's player. */
   render: "edit.render",
+  /** On camera, before recording: the AI writes the script to read (ADR 0044). */
+  script: "edit.script",
 } as const;
 
 export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
@@ -24,6 +26,8 @@ export type EditTranscribeJob = EditJob;
 export type EditPlanJob = EditJob;
 export type EditVoiceJob = EditJob;
 export type EditRenderJob = EditJob;
+/** `at`: the request it answers (edits.script_request.at); an older one is skipped. */
+export type EditScriptJob = EditJob & { at: string };
 
 /** The job that works an edit at each of its working stages (the rest wait for the operator). */
 export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
@@ -78,5 +82,11 @@ export const EDIT_QUEUE_OPTIONS = {
     retryDelay: 60,
     retryBackoff: true,
     expireInSeconds: 3 * 60 * 60,
+  },
+  // Up to two short AI calls (the script and its correction), waiting their turn for the lock.
+  [EDIT_JOBS.script]: {
+    retryLimit: 1,
+    retryDelay: 30,
+    expireInSeconds: 30 * 60,
   },
 } as const;

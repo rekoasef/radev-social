@@ -11,12 +11,14 @@ import {
   type EditFailure,
   type EditFormat,
   type EditKind,
+  type EditScriptRequest,
   type EditStage,
   type EditVoiceSource,
   editEventNeedsNote,
   nextAssetRef,
   nextEditStage,
   type PauseReason,
+  type RecordingScriptSeconds,
 } from "@radev/core";
 import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
@@ -578,4 +580,144 @@ export function listEditDocumentVersions(
     .from(editDocuments)
     .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, kind)))
     .orderBy(asc(editDocuments.version));
+}
+
+// ───────────── «Guion para grabar» (ADR 0044) ─────────────
+
+export type RequestScriptOutcome =
+  | { ok: true; request: EditScriptRequest }
+  | { ok: false; reason: string };
+
+/**
+ * Asks the AI for a script (a new one, or a change to the current one with `note`): only on camera,
+ * before the recording is in, and one at a time. The caller queues the job with `request.at`.
+ */
+export function requestEditScript(
+  db: Executor,
+  editId: string,
+  ask: { seconds: RecordingScriptSeconds; note: string | null; now: Date },
+): Promise<RequestScriptOutcome> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx.select().from(edits).where(eq(edits.id, editId)).for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe." };
+    if (edit.kind !== "camera")
+      return { ok: false, reason: "El guion es para los videos a cámara." };
+    if (edit.stage !== "uploading") {
+      return { ok: false, reason: "El guion se escribe antes de subir la grabación." };
+    }
+    if (edit.scriptRequest?.status === "writing") {
+      return { ok: false, reason: "La IA ya está escribiendo el guion." };
+    }
+    const request: EditScriptRequest = {
+      status: "writing",
+      at: ask.now.toISOString(),
+      seconds: ask.seconds,
+      note: ask.note,
+    };
+    await tx
+      .update(edits)
+      .set({ scriptRequest: request, updatedAt: ask.now })
+      .where(eq(edits.id, editId));
+    return { ok: true, request };
+  });
+}
+
+/**
+ * The worker's answer to a request: the new version of the script, or why it could not write it.
+ * Only for the request it was asked for (`at`): an older job changes nothing (rule 8).
+ */
+export function finishEditScript(
+  db: Executor,
+  editId: string,
+  at: string,
+  outcome:
+    | { ok: true; data: Record<string, unknown>; generationRunId: string | null }
+    | { ok: false; message: string },
+): Promise<boolean> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ request: edits.scriptRequest })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    const request = edit?.request;
+    if (request?.status !== "writing" || request.at !== at) return false;
+    if (!outcome.ok) {
+      await tx
+        .update(edits)
+        .set({ scriptRequest: { ...request, status: "failed", message: outcome.message } })
+        .where(eq(edits.id, editId));
+      return true;
+    }
+    const [last] = await tx
+      .select({ version: sql<number>`max(${editDocuments.version})` })
+      .from(editDocuments)
+      .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, "script")));
+    await tx.insert(editDocuments).values({
+      editId,
+      kind: "script",
+      version: Number(last?.version ?? 0) + 1,
+      data: outcome.data,
+      origin: "office",
+      generationRunId: outcome.generationRunId,
+    });
+    await tx.update(edits).set({ scriptRequest: null }).where(eq(edits.id, editId));
+    return true;
+  });
+}
+
+/** Forgets a failed request (the operator read why and closes it). */
+export async function dismissEditScriptFailure(db: Executor, editId: string): Promise<void> {
+  await db
+    .update(edits)
+    .set({ scriptRequest: null })
+    .where(and(eq(edits.id, editId), sql`${edits.scriptRequest}->>'status' = 'failed'`));
+}
+
+/**
+ * The script changed by hand (or an older version brought back) as a new version, only on top of
+ * the version the operator was looking at and while the AI is not writing one.
+ */
+export function saveEditScriptByHand(
+  db: Executor,
+  editId: string,
+  baseVersion: number,
+  data: Record<string, unknown>,
+): Promise<SavePlanOutcome> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ stage: edits.stage, request: edits.scriptRequest })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe.", conflict: false };
+    if (edit.stage !== "uploading") {
+      return {
+        ok: false,
+        reason: "La grabación ya se subió: el guion no cambia más.",
+        conflict: true,
+      };
+    }
+    if (edit.request?.status === "writing") {
+      return { ok: false, reason: "La IA está escribiendo un guion nuevo.", conflict: true };
+    }
+    const [last] = await tx
+      .select({ version: sql<number>`max(${editDocuments.version})` })
+      .from(editDocuments)
+      .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, "script")));
+    const current = Number(last?.version ?? 0);
+    if (current !== baseVersion) {
+      return {
+        ok: false,
+        reason: `Mientras lo editabas se guardó la versión ${current}. Recargá la página para verla.`,
+        conflict: true,
+      };
+    }
+    const [doc] = await tx
+      .insert(editDocuments)
+      .values({ editId, kind: "script", version: current + 1, data, origin: "operator" })
+      .returning();
+    if (!doc) throw new Error("No se pudo guardar el guion.");
+    return { ok: true, doc };
+  });
 }

@@ -21,6 +21,8 @@ export const AI_TASKS = [
   // Edits with the operator's own footage (ADR 0037): the first cut and its check.
   "edit.plan",
   "edit.check",
+  // On camera: the script to read while recording (ADR 0044).
+  "edit.script",
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];

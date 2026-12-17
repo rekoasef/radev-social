@@ -1,0 +1,73 @@
+// «Guion para grabar» (ADR 0044): asked of the AI (queued: there is no worker here), changed by
+// hand with the code's warnings, saved as a version and asked to change again.
+import { IDS } from "./env";
+import { expect, latestDocument, test } from "./test";
+
+const words = (n: number) => Array.from({ length: n }, () => "remera").join(" ");
+const written = {
+  seconds: 30,
+  request: "Que arranque con el precio.",
+  parts: [
+    { kind: "hook", text: `Desde 12.500 tenés remeras que no se deforman. ${words(10)}` },
+    { kind: "point", text: `La tela es más gruesa y la costura es doble. ${words(20)}` },
+    { kind: "point", text: `Te llegan en 15 días a tu casa. ${words(10)}` },
+    { kind: "close", text: `Escribinos y te mandamos muestras. ${words(6)}` },
+  ],
+};
+
+test("el guion se pide, se edita, se guarda y se le piden cambios", async ({ page, db }) => {
+  const page_ = `/edits/${IDS.scriptEdit}`;
+  await page.goto(page_);
+  await expect(page.locator("#script-heading")).toContainText("Guion para grabar");
+
+  const thirty = page.getByRole("radio", { name: "30 s" });
+  await page.locator("label", { has: thirty }).click();
+  await expect(thirty).toBeChecked();
+  await page
+    .getByLabel("Algo que quieras que tenga (opcional)")
+    .fill("Que arranque con el precio.");
+  await page.getByRole("button", { name: "Escribir el guion" }).click();
+  await expect(page.getByText(/La IA está escribiendo el guion de unos 30 s/)).toBeVisible();
+
+  const asked = await db.query("select script_request from edits where id = $1", [IDS.scriptEdit]);
+  const request = asked.rows[0].script_request;
+  expect(request).toMatchObject({
+    status: "writing",
+    seconds: 30,
+    note: "Que arranque con el precio.",
+  });
+  const jobs = await db.query(
+    "select data from pgboss.job where name = 'edit.script' and data->>'editId' = $1",
+    [IDS.scriptEdit],
+  );
+  expect(jobs.rows.map((r) => r.data)).toEqual([{ editId: IDS.scriptEdit, at: request.at }]);
+
+  // What the worker saves when it is done (finishEditScript), straight into the database.
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin) values ($1, 'script', 1, $2, 'office')`,
+    [IDS.scriptEdit, JSON.stringify(written)],
+  );
+  await db.query("update edits set script_request = null where id = $1", [IDS.scriptEdit]);
+  await page.reload();
+  await expect(page.getByLabel("Gancho")).toHaveValue(/^Desde 12\.500 tenés remeras/);
+  await expect(page.getByText(/^Unos \d+ s de 30 s/)).toBeVisible();
+
+  // A number that is not in the data: the panel warns, and it can still be saved.
+  await page.getByLabel("Punto 1").fill(`El 80 % de las remeras se deforman. ${words(22)}`);
+  await expect(page.getByText(/Dice «80», y no está en el pedido/)).toBeVisible();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Guardado como versión 2.")).toBeVisible();
+  const saved = await latestDocument(db, IDS.scriptEdit, "script");
+  expect(saved.version).toBe(2);
+  expect(saved.data).toMatchObject({ seconds: 30, request: null });
+  expect((saved.data.parts as { text: string }[])[1]?.text).toMatch(/^El 80 %/);
+
+  await page.getByLabel(/Qué cambiarle/).fill("Más directo, sin el envío.");
+  await page.getByRole("button", { name: "Pedir el cambio" }).click();
+  await expect(page.getByText(/La IA está escribiendo el guion/)).toBeVisible();
+  const again = await db.query(
+    "select count(*)::int as n from pgboss.job where name = 'edit.script' and data->>'editId' = $1",
+    [IDS.scriptEdit],
+  );
+  expect(again.rows[0].n).toBe(2);
+});

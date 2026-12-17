@@ -5,7 +5,15 @@ import { normalizeBrandDocument } from "../brands/documents";
 // plain text: nothing is run. A guide is for one brand or, without one, for all of them.
 
 /** The works a guide can be for: each one is one or more requests to the AI. */
-export const GUIDE_WORKS = ["ideas", "script", "images", "package", "camera", "takes"] as const;
+export const GUIDE_WORKS = [
+  "ideas",
+  "script",
+  "images",
+  "package",
+  "recording",
+  "camera",
+  "takes",
+] as const;
 export type GuideWork = (typeof GUIDE_WORKS)[number];
 
 export const GUIDE_WORK_INFO: Record<GuideWork, { label: string; hint: string }> = {
@@ -24,6 +32,10 @@ export const GUIDE_WORK_INFO: Record<GuideWork, { label: string; hint: string }>
   package: {
     label: "Título y descripción",
     hint: "Cómo son los títulos, la descripción, los capítulos y el texto de la miniatura.",
+  },
+  recording: {
+    label: "Guion para grabar",
+    hint: "Lo que decís a cámara antes de grabar: cómo arrancar, el tono, qué decir y qué no, cómo cerrar.",
   },
   camera: {
     label: "Corte a cámara",

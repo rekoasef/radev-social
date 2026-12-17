@@ -11,6 +11,7 @@ const PAGES = [
   ["/guides/new", "Nueva guía"],
   [`/edits/${IDS.cameraEdit}`, "Prueba a cámara"],
   [`/edits/${IDS.takesEdit}`, "Prueba de tomas"],
+  [`/edits/${IDS.scriptEdit}`, "Prueba de guion"],
   [`/brands/${BRAND_SLUG}/identity`, "Identidad visual"],
 ] as const;
 

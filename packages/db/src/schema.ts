@@ -14,6 +14,7 @@ import {
   EDIT_KINDS,
   EDIT_STAGES,
   EDIT_VOICE_SOURCES,
+  type EditScriptRequest,
   GENERATION_RUN_STATUSES,
   type GenerationRequest,
   GUIDE_WORKS,
@@ -1109,6 +1110,11 @@ export const edits = pgTable(
     failure: jsonb("failure").$type<EditFailureRecord>(),
     /** The operator's last request to the AI (a change to the plan or a correction). */
     note: text("note"),
+    /**
+     * On camera, «Guion para grabar» (ADR 0044): the script being written or why it failed; null
+     * when nothing is pending. The script itself is the `script` document.
+     */
+    scriptRequest: jsonb("script_request").$type<EditScriptRequest>(),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     /** When the originals were deleted (7 days after the approval); the final video stays. */
     originalsDeletedAt: timestamp("originals_deleted_at", { withTimezone: true }),
