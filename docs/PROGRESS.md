@@ -10,6 +10,9 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-17)
 >
+> **▶ `deploy.sh` corre suelto (rama `chore/deploy-detached`, 2026-12-17).** El deploy de verdad corre aparte en el servidor (`nohup setsid`, log en `~/deploy-<fecha>.log`) y se muestra en vivo; si se corta la conexión sigue, y `deploy.sh --log` lo vuelve a mostrar. Uno a la vez. Todo adentro de funciones (el `git pull` que cambia el script no lo rompe) y el final con `trap` (dentro de un `||`, bash ignora `set -e`). Probado en local con `docker` y `curl` falsos (infra/server/README.md). Llega al servidor con el próximo deploy (ese todavía corre con el script viejo).
+> - Pausadas a pedido del operador: varios Shorts de una grabación (prefiere de a un video), los avisos (no los mira) y las analíticas de YouTube en el panel (las mira en YouTube).
+>
 > **▶ Recorrido del panel con Playwright (rama `test/e2e-panel`, 2026-12-17).** `pnpm --filter @radev/web e2e`: un Chrome sin ventana recorre el estudio con login, contra una base propia en memoria (PGlite), sin worker y sin tocar la base local ni el `.env` (ARCHITECTURE §13.1). 15 recorridos en ~1 minuto: las 9 páginas del estudio abren sin errores; una guía se crea, cambia (versión 2), se pausa y se borra; en el editor a cámara el reproductor carga la grabación, el color «Cálido» se guarda y queda al recargar, pasa a ser el de la marca y se saca desde Identidad, y pedirle un cambio a la IA deja el trabajo en la cola; en el de tomas, la herramienta Color guarda «Frío».
 > - Con eso quedan **probados con login** el panel de las Guías y el color (K1 y K3, y K2 por los mismos controles); lo demás del estudio sigue con «falta probarlo con login» hasta sumarle su recorrido.
 > - Encontró al armarlo: el editor reproduce la copia liviana (`proxy/`), no la preparada (era un dato de prueba incompleto, no un error del panel).

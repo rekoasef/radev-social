@@ -54,6 +54,8 @@ Todo en `~/radev-social` del servidor. Producción usa `compose.yaml` + `compose
 
 **Cada actualización**: `ssh radev-oracle '~/radev-social/infra/server/deploy.sh'` — `git pull`, build en el servidor, `up -d` (las migraciones corren solas), limpia imágenes viejas y verifica que el panel responda. No arranca si el `.env` tiene valores sin completar.
 
+**Corre suelto en el servidor** (2026-12-17): `deploy.sh` lanza el deploy de verdad aparte (`nohup setsid`), con todo en `~/deploy-<fecha>.log`, y lo muestra en vivo hasta que termina; devuelve su resultado. Si se corta la conexión, el deploy sigue y solo se deja de mirar: `ssh radev-oracle '~/radev-social/infra/server/deploy.sh --log'` lo vuelve a mostrar (corriendo o terminado; la última línea dice «Terminó bien» o «Terminó con error»). Uno a la vez: si ya hay uno, el segundo avisa y no arranca. Probado en local con un `docker` falso: deploy normal, build que falla (frena ahí, sin seguir), el mirador matado a mitad del build (el deploy siguió y terminó bien), un segundo deploy mientras corre y `--log`.
+
 **Probado en local** (2026-09-28) con otro nombre de proyecto, base y media aparte, y `app.localhost` / `media.localhost`: el panel responde, HTTP redirige a HTTPS, `/render` da 404 desde afuera aun con el token y 200 desde el worker, la media sale con sus cabeceras y rechaza rutas inexistentes, carpetas y `..`.
 
 ## Mudanza: de la compu al servidor (T13)
