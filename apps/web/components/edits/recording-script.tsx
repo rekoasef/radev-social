@@ -25,6 +25,7 @@ import {
   writeScriptAction,
 } from "@/app/(panel)/(studio)/edits/script-actions";
 import { Plate } from "@/components/console/plate";
+import { Teleprompter } from "./teleprompter";
 
 export type ScriptVersion = {
   version: number;
@@ -55,7 +56,25 @@ export function RecordingScript({
   const [parts, setParts] = useState<ScriptPart[]>(latest?.doc.parts ?? []);
   const [seconds, setSeconds] = useState(latest?.doc.seconds ?? 45);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  // A new version from the server (saved here or written by the AI) is shown without remounting:
+  // the «Guardado» message stays. Nothing is lost: while the AI writes, the text cannot change.
+  const [shown, setShown] = useState(latest?.version ?? 0);
+  if ((latest?.version ?? 0) !== shown) {
+    setShown(latest?.version ?? 0);
+    setParts(latest?.doc.parts ?? []);
+    setSeconds(latest?.doc.seconds ?? 45);
+  }
   const [saving, startSaving] = useTransition();
+  const [reading, setReading] = useState(false);
+  // Full screen where the browser lets (Android); on the iPhone the dialog covers the page anyway.
+  const openPrompter = () => {
+    setReading(true);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  const closePrompter = () => {
+    setReading(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
   const dirty =
     latest !== null && (!same(parts, latest.doc.parts) || seconds !== latest.doc.seconds);
 
@@ -120,6 +139,13 @@ export function RecordingScript({
           <button
             type="button"
             className="console-button console-button-primary"
+            onClick={openPrompter}
+          >
+            Leer mientras grabo
+          </button>
+          <button
+            type="button"
+            className="console-button"
             disabled={!dirty || saving || writing}
             onClick={save}
           >
@@ -158,6 +184,8 @@ export function RecordingScript({
           )}
         </div>
       )}
+
+      {reading && <Teleprompter parts={parts} onClose={closePrompter} />}
 
       {!writing && (
         <AskScript editId={editId} hasScript={latest !== null} seconds={seconds} dirty={dirty} />

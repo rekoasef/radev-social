@@ -71,3 +71,31 @@ test("el guion se pide, se edita, se guarda y se le piden cambios", async ({ pag
   );
   expect(again.rows[0].n).toBe(2);
 });
+
+test("el teleprompter pasa el guion solo, se pausa, se cierra y recuerda la velocidad", async ({
+  page,
+}) => {
+  await page.goto(`/edits/${IDS.scriptEdit}`);
+  await page.getByRole("button", { name: "Leer mientras grabo" }).click();
+  const prompter = page.getByRole("dialog", { name: "Teleprompter" });
+  await expect(prompter).toContainText("Desde 12.500 tenés remeras");
+  const text = page.getByTestId("prompter-text");
+  const top = () => text.evaluate((element) => element.scrollTop);
+  expect(await top()).toBe(0);
+
+  await prompter.getByRole("button", { name: "Más rápido" }).click();
+  await expect(page.getByTestId("prompter-speed")).toContainText("×1,1");
+  await prompter.getByRole("button", { name: "Empezar" }).click();
+  await expect(prompter.getByText("3", { exact: true })).toBeVisible();
+  await expect.poll(top, { timeout: 10_000 }).toBeGreaterThan(20);
+
+  await prompter.getByRole("button", { name: "Pausa" }).click();
+  const paused = await top();
+  await page.waitForTimeout(800);
+  expect(await top()).toBe(paused);
+
+  await page.keyboard.press("Escape");
+  await expect(prompter).toHaveCount(0);
+  await page.getByRole("button", { name: "Leer mientras grabo" }).click();
+  await expect(page.getByTestId("prompter-speed")).toContainText("×1,1");
+});

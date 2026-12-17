@@ -266,6 +266,31 @@
     border-color: #ffffff;
   }
 
+  /* The teleprompter (ADR 0044): on black, big enough for a finger, never brighter than the text. */
+  .prompter-button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border: 1px solid rgb(255 255 255 / 0.2);
+    border-radius: 6px;
+    color: rgb(255 255 255 / 0.85);
+    background: rgb(255 255 255 / 0.06);
+    transition: background-color 160ms ease-out;
+  }
+  .prompter-button:hover,
+  .prompter-button[aria-pressed="true"] {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .prompter-button-main {
+    min-width: 110px;
+    color: #000;
+    background: #fff;
+    font-weight: 600;
+  }
+  .prompter-button-main:hover {
+    background: rgb(255 255 255 / 0.85);
+  }
+
   /* Login: an idle studio wall, faint scanlines and a single cold key light. */
   .login-field {
     position: absolute;

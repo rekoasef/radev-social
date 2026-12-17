@@ -196,7 +196,6 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
       {scripting && (
         <RecordingScript
-          key={scriptVersions.at(-1)?.version ?? 0}
           editId={edit.id}
           versions={scriptVersions}
           request={edit.scriptRequest}
