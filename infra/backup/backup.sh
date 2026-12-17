@@ -34,8 +34,11 @@ if [ -d "$MEDIA_DIR" ]; then
   log "Media (solo lo nuevo)…"
   # copy, no sync: lo borrado en el servidor sigue en el backup (los nombres nunca se repiten).
   # Sin videos/ (ADR 0035): ~100 MB por video llenarían la capa gratis; su backup es el paquete
-  # que el operador descarga y sube a Drive.
+  # que el operador descarga y sube a Drive. Sin edits/ (2026-12-17): los originales en 4K, sus
+  # copias y los renders de «Editar mi material» pesan cientos de MB por edición, y con `copy`
+  # quedarían para siempre; los originales los tiene el operador y el video final, su descarga.
   rclone copy "$MEDIA_DIR" "$MEDIA_REMOTE" --quiet --exclude '.*' --exclude 'videos/**' \
+    --exclude 'edits/**' \
     || fail "no se pudo subir media/"
 fi
 

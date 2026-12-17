@@ -10,6 +10,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-17)
 >
+> **▶ El backup no sube `media/edits/` (rama `fix/backup-without-edits`, 2026-12-17).** El material de «Editar mi material» (originales en 4K, copias, cuadros y renders) entraba al backup diario a B2 y, con `rclone copy`, quedaba para siempre: con unas cuantas ediciones pasaba los 10 GB gratis. Ahora queda afuera como `videos/` (ADR 0035, nota del 2026-12-17). B2 tenía ~448 MB (22 MB de base, 426 MB de media), sin nada de `edits/`: no hubo que limpiar. Probado en local con la misma línea de `rclone` sobre una `media/` de prueba: suben solo los archivos de las marcas. Llega al servidor con el próximo deploy (el contenedor `backup` copia el script al construirse).
+>
 > **▶ `deploy.sh` corre suelto (rama `chore/deploy-detached`, 2026-12-17).** El deploy de verdad corre aparte en el servidor (`nohup setsid`, log en `~/deploy-<fecha>.log`) y se muestra en vivo; si se corta la conexión sigue, y `deploy.sh --log` lo vuelve a mostrar. Uno a la vez. Todo adentro de funciones (el `git pull` que cambia el script no lo rompe) y el final con `trap` (dentro de un `||`, bash ignora `set -e`). Probado en local con `docker` y `curl` falsos (infra/server/README.md). Llega al servidor con el próximo deploy (ese todavía corre con el script viejo).
 > - Pausadas a pedido del operador: varios Shorts de una grabación (prefiere de a un video), los avisos (no los mira) y las analíticas de YouTube en el panel (las mira en YouTube).
 >

@@ -33,7 +33,7 @@ La oficina de Render de producción, en el servidor, con los documentos de un vi
 1. **El `video-worker` corre en el servidor**, en `compose.prod.yaml` (sin el perfil `video`, que sigue en local). La notebook queda para desarrollar.
 2. **Baja prioridad, no un tope de CPU:** `cpu_shares: 256` (los demás servicios, 1024). Usa los dos núcleos cuando están libres y cede ante la web, el worker social y Postgres.
 3. **Tope de memoria de 6 GB** (sin swap): si el render se pasa, muere solo el `video-worker`, no Postgres.
-4. **El backup a B2 no sube `media/videos/`.** Con ~100 MB por video, la capa gratis (10 GB) se llenaba en meses. El backup de un video sigue siendo el paquete que el operador descarga y sube a Drive (ADR 0029).
+4. **El backup a B2 no sube `media/videos/`.** Con ~100 MB por video, la capa gratis (10 GB) se llenaba en meses. El backup de un video sigue siendo el paquete que el operador descarga y sube a Drive (ADR 0029). *(2026-12-17: tampoco sube `media/edits/`, el material de «Editar mi material» (ADR 0037): originales en 4K, copias preparadas y livianas, cuadros y renders, cientos de MB por edición que con `rclone copy` quedarían en B2 para siempre aunque se borren del panel. Los originales los tiene el operador y el video final es su descarga. B2 tenía entonces ~448 MB de 10 GB, sin nada de `edits/`.)*
 5. **`deploy.sh` limita la caché de construcción a 10 GB**: en el servidor había llegado a 68 GB.
 6. Los videos de la base de la notebook no se migran (están publicados o eran pruebas).
 
