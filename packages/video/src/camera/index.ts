@@ -11,3 +11,4 @@ export * from "./script";
 export * from "./shots";
 export * from "./sound";
 export * from "./split";
+export * from "./style";

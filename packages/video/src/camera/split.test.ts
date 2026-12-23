@@ -64,6 +64,7 @@ const doc = (over: Partial<CameraPlanAnswer> = {}) =>
       compare: null,
       mark: null,
       closing: "",
+      logoAt: null,
       music: { beatAt: 4, silence: null },
       removed: [],
       doubts: [],

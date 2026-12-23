@@ -221,6 +221,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] C6c Círculo a mano sobre algo que se ve en una toma quieta o una foto. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, falta probarlo con login y una corrida de la IA
 - [ ] C7 Palabras gigantes detrás de la persona (aprobada el 2026-12-23). Programada el 2026-12-23 (sin migración); falta construir la imagen, una corrida de la IA y una grabación del operador
 - [ ] C8 Pantalla partida: la toma en una parte y la persona en la otra (aprobada el 2026-12-23). Programada el 2026-12-23 (sin migración); falta una corrida de la IA y una grabación del operador
+- [ ] C9 Estilo sobrio por edición: cámara casi quieta, subtítulos chicos, cortes secos y el logo al lado de la cara (aprobado el 2026-12-23). Programado el 2026-12-23 (sin migración); falta una corrida de la IA y una grabación del operador
 - [ ] G Guion para grabar (ADR 0044), en los videos a cámara
   - [ ] G1 La IA escribe el guion (largo, nota, voz de la marca, guías «Guion para grabar»), con control de forma y números; se edita, se piden cambios y tiene versiones. Programado el 2026-12-17 (migración `0050`); probado con el recorrido de Playwright y con dos corridas reales de la IA
   - [ ] G2 Teleprompter en el celular (pantalla completa, velocidad, pausa, pantalla siempre prendida). Programado el 2026-12-17; probado con el recorrido de Playwright y en tamaño de celular

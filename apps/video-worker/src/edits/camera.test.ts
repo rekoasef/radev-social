@@ -93,6 +93,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   compare: null,
   mark: null,
   closing: "",
+  logoAt: null,
   music: { beatAt: 14, silence: null },
   removed: [],
   doubts: [],
@@ -328,7 +329,7 @@ describe("planCameraEdit", () => {
     expect(planOf(without.calls)?.data).not.toHaveProperty("color");
   });
 
-  it("keeps the operator's color when the cut is made again (K1)", async () => {
+  it("keeps the operator's color and style when the cut is made again (K1, C9)", async () => {
     const first = setup([seen, cut()]);
     await first.run();
     const cold = {
@@ -341,14 +342,14 @@ describe("planCameraEdit", () => {
       reds: 0,
       whites: 0,
     };
-    const before = { ...(planOf(first.calls)?.data as object), color: cold };
+    const before = { ...(planOf(first.calls)?.data as object), color: cold, style: "sober" };
     const t = setup([cut()], {
       edit: edit({ note: "Más corto" }),
       documents: { catalog: first.calls.saved[0]?.data, plan: before },
     });
     expect(await t.run()).toBe("planned");
     expect(t.requests[0]?.files["plan-actual.json"]).not.toContain("temperature");
-    expect(planOf(t.calls)?.data).toMatchObject({ color: cold });
+    expect(planOf(t.calls)?.data).toMatchObject({ color: cold, style: "sober" });
   });
 
   it("keeps the place of the circle on the same word when the cut is made again", async () => {

@@ -25,6 +25,7 @@ import {
   keptWord,
   strongWords,
 } from "./plan";
+import type { CameraStyle } from "./style";
 
 type Piece = CameraPlanDoc["pieces"][number];
 
@@ -176,6 +177,16 @@ export function setBigText(plan: CameraPlanDoc, at: number, text: string): Camer
 export function removeBig(plan: CameraPlanDoc, at: number): CameraPlanDoc {
   return { ...plan, big: (plan.big ?? []).filter((b) => b.at !== at) };
 }
+
+/** How the video looks (C9): with movement, or sober. */
+export const setCameraStyle = (plan: CameraPlanDoc, style: CameraStyle): CameraPlanDoc => ({
+  ...plan,
+  style,
+});
+
+/** The word where the logo comes in beside the face, or null: none. */
+export const setLogoAt = (plan: CameraPlanDoc, logoAt: number | null): CameraPlanDoc =>
+  logoAt === null || keptWord(plan, logoAt) ? { ...plan, logoAt } : plan;
 
 /** The text at the start behind the person, like the big words, or in front. */
 export const setHookBehind = (plan: CameraPlanDoc, hookBehind: boolean): CameraPlanDoc => ({
@@ -514,8 +525,14 @@ export function cameraCaptionWords(
   return words;
 }
 
-/** The captions of an on-camera video: on by default, because the voice is the recording's. */
+/**
+ * The captions of an on-camera video: on by default, because the voice is the recording's. The sober
+ * style (C9) starts with them small, a bit higher.
+ */
 export const cameraCaptionsOf = (
-  plan: Pick<CameraPlanDoc, "captions">,
+  plan: Pick<CameraPlanDoc, "captions" | "style">,
   format: EditFormat,
-): EditCaptions => captionsOf(plan, format, "uploaded");
+): EditCaptions =>
+  plan.style === "sober" && !plan.captions
+    ? { show: true, y: format === "9x16" ? 0.65 : 0.84, size: "small" }
+    : captionsOf(plan, format, "uploaded");

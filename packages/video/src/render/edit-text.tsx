@@ -83,6 +83,8 @@ export const isDark = (hex: string): boolean => (luminance(hex) ?? 1) < 0.1;
 
 /** How much bigger the strong word of a phrase is (C3). */
 const STRONG_SCALE = 1.3;
+/** How much smaller the captions are in the sober style (C9). */
+const PLAIN_SCALE = 0.8;
 
 /**
  * Subtítulos palabra por palabra, como en la prueba de la casa: grupos de hasta 3 palabras, blancos
@@ -93,10 +95,13 @@ export function Captions<W extends EditVoiceSpoken & { strong?: boolean }>({
   groups,
   settings,
   accent,
+  plain = false,
 }: {
   groups: readonly EditCaptionGroup<W>[];
   settings: EditCaptions;
   accent: string;
+  /** Small and white, without the word being said in color (the sober style, C9). */
+  plain?: boolean;
 }) {
   const look = useLook();
   const frame = useCurrentFrame();
@@ -105,7 +110,7 @@ export function Captions<W extends EditVoiceSpoken & { strong?: boolean }>({
   const t = frame / fps;
   const group = captionAt(groups, t);
   if (!group) return null;
-  const size = CAPTION_FONT_SIZE[settings.size] * unit;
+  const size = CAPTION_FONT_SIZE[settings.size] * unit * (plain ? PLAIN_SCALE : 1);
   return (
     <div
       style={{
@@ -117,9 +122,10 @@ export function Captions<W extends EditVoiceSpoken & { strong?: boolean }>({
         display: "flex",
         justifyContent: "center",
         flexWrap: "wrap",
-        gap: `0 ${20 * unit}px`,
+        gap: plain ? "0 0.26em" : `0 ${20 * unit}px`,
         fontFamily: look.family,
-        fontWeight: look.weight,
+        // The brand's type comes in one weight.
+        fontWeight: plain && look.family === FONT ? 700 : look.weight,
         fontSize: size,
         lineHeight: 1.15,
         textAlign: "center",
@@ -145,7 +151,7 @@ export function Captions<W extends EditVoiceSpoken & { strong?: boolean }>({
         ) : (
           <span
             key={`${w.start}-${w.word}`}
-            style={{ color: t >= w.start && t < w.end + 0.08 ? accent : "white" }}
+            style={{ color: !plain && t >= w.start && t < w.end + 0.08 ? accent : "white" }}
           >
             {w.word}
           </span>

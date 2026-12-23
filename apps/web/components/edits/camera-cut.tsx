@@ -16,6 +16,7 @@ import {
   type CameraFace,
   type CameraPlanDoc,
   type CameraSoundMake,
+  type CameraStyle,
   cameraCaptionsOf,
   cameraSoundOf,
   coverDrift,
@@ -34,6 +35,7 @@ import {
   setBeat,
   setBigText,
   setCameraSound,
+  setCameraStyle,
   setCameraText,
   setCardPhoto,
   setCardText,
@@ -41,6 +43,7 @@ import {
   setCover,
   setCoverSplit,
   setHookBehind,
+  setLogoAt,
   setMark,
   setMarkBox,
   setSignText,
@@ -373,12 +376,20 @@ export function CameraCut({
             ))}
           </ul>
         )}
+        <PanelSection title="Estilo">
+          <StyleChoice
+            style={view.player.style}
+            onChange={(style) => change((p) => setCameraStyle(p, style))}
+          />
+        </PanelSection>
         <PanelSection title="Subtítulos">
           <Toggle
             checked={captions.show}
             onChange={(show) => change((p) => ({ ...p, captions: { ...captions, show } }))}
           >
-            Palabra por palabra; la que se dice, en el color de la marca, y la fuerte en caja
+            {view.player.style === "sober"
+              ? "Chicos y blancos, de a pocas palabras"
+              : "Palabra por palabra; la que se dice, en el color de la marca, y la fuerte en caja"}
           </Toggle>
           {captions.show && (
             <CaptionControls
@@ -404,8 +415,9 @@ export function CameraCut({
           {view.player.person.face ? (
             <>
               <p className="text-sm text-ink-dim">
-                En cada corte la cámara se acerca o se aleja, y se acerca un poco más en la palabra
-                fuerte, apuntando a la cara.
+                {view.player.style === "sober"
+                  ? "La cámara casi no se mueve: se acerca apenas en un corte sí y otro no."
+                  : "En cada corte la cámara se acerca o se aleja, y se acerca un poco más en la palabra fuerte, apuntando a la cara."}
                 {plan.face ? "" : " Todavía no marcaste dónde está: se toma arriba y al centro."}
               </p>
               <button
@@ -453,6 +465,7 @@ export function CameraCut({
           onBig={(at, value) => change((p) => setBigText(p, at, value), `big-${at}`)}
           onRemoveBig={(at) => change((p) => removeBig(p, at))}
           onHookBehind={(on) => change((p) => setHookBehind(p, on))}
+          onRemoveLogo={() => change((p) => setLogoAt(p, null))}
           onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
           onRemoveStep={(at) => change((p) => removeStep(p, at))}
           onCardText={(side, value) => change((p) => setCardText(p, side, value), `card-${side}`)}
@@ -505,6 +518,7 @@ export function CameraCut({
           onSplit={(at, split) => change((p) => setCoverSplit(p, at, split))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
           onBig={(at, text) => change((p) => addBig(p, at, text))}
+          onLogo={(at) => change((p) => setLogoAt(p, at))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
           onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
           onMark={(at, what) => change((p) => setMark(p, at, what))}
@@ -557,6 +571,7 @@ function CameraPlayer({
                 ...view.player.captions,
                 settings: { ...view.player.captions.settings, show: false },
               },
+              sideLogo: null,
             }
           : view.player,
     [view.player, kind],
@@ -803,6 +818,103 @@ const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at
 const bigAt = (plan: CameraPlanDoc, id: number) => plan.big?.find((b) => b.at === id);
 const stepAt = (plan: CameraPlanDoc, id: number) => plan.steps?.find((s) => s.at === id);
 
+const STYLES: { value: CameraStyle; name: string; hint: string }[] = [
+  {
+    value: "lively",
+    name: "Con movimiento",
+    hint: "Acercamientos marcados, tomas que entran de costado y la palabra que se dice, en color.",
+  },
+  {
+    value: "sober",
+    name: "Sobrio",
+    hint: "Cámara casi quieta, subtítulos chicos, cortes secos y el logo un momento al lado de la cara.",
+  },
+];
+
+/** How the video looks (C9). */
+function StyleChoice({
+  style,
+  onChange,
+}: {
+  style: CameraStyle;
+  onChange: (style: CameraStyle) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="sr-only">Estilo del video</legend>
+      {STYLES.map((option) => (
+        <label key={option.value} className="flex items-start gap-2 text-sm text-ink">
+          <input
+            type="radio"
+            name={name}
+            checked={style === option.value}
+            onChange={() => onChange(option.value)}
+            className="mt-0.5 accent-[var(--color-ink)]"
+          />
+          <span>
+            {option.name}
+            <span className="block text-xs text-ink-dim">{option.hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The logo beside the face (C9): from which word, or how to put it. */
+function SideLogoRow({
+  word,
+  shown,
+  hasLogo,
+  onSeek,
+  onRemove,
+}: {
+  word: { text: string; kept: boolean; frame: number | null } | null | undefined;
+  shown: boolean;
+  hasLogo: boolean;
+  onSeek: (frame: number | null | undefined) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-ink">Logo al lado de la cara</span>
+      {word ? (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="min-w-0 flex-1 truncate text-left text-xs text-ink-dim hover:text-ink"
+            onClick={() => onSeek(word.frame === null ? null : word.frame + 15)}
+            title="Ver dónde aparece"
+          >
+            desde «{word.text}»
+          </button>
+          <button
+            type="button"
+            className="studio-secondary h-8"
+            onClick={onRemove}
+            title="Sacar el logo de al lado de la cara"
+          >
+            <X size={14} aria-hidden />
+            <span className="sr-only">Sacar el logo de al lado de la cara</span>
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-ink-faint">
+          No aparece. Elegí en el texto la palabra donde hablás de la marca y tocá «Logo acá».
+        </p>
+      )}
+      {word && !shown && (
+        <p className="text-xs text-tally-amber">
+          {hasLogo
+            ? "No se ve: esa palabra no quedó, o ahí hay una toma u otro texto."
+            : "No se ve: la marca no tiene un logo cargado."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * The texts over the video: the big one at the start, the signs and the end card (C4b), and the
  * list of steps (C6a).
@@ -818,6 +930,7 @@ function Texts({
   onBig,
   onRemoveBig,
   onHookBehind,
+  onRemoveLogo,
   onStep,
   onRemoveStep,
   onCardText,
@@ -839,6 +952,7 @@ function Texts({
   onBig: (at: number, value: string) => void;
   onRemoveBig: (at: number) => void;
   onHookBehind: (on: boolean) => void;
+  onRemoveLogo: () => void;
   onStep: (at: number, value: string) => void;
   onRemoveStep: (at: number) => void;
   onCardText: (side: "a" | "b", value: string) => void;
@@ -885,6 +999,16 @@ function Texts({
           Detrás de la persona, como las palabras gigantes
         </Toggle>
       </div>
+
+      {view.player.style === "sober" && (
+        <SideLogoRow
+          word={plan.logoAt === null || plan.logoAt === undefined ? null : words.get(plan.logoAt)}
+          shown={view.player.sideLogo !== null}
+          hasLogo={hasLogo}
+          onSeek={seek}
+          onRemove={onRemoveLogo}
+        />
+      )}
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm text-ink">Palabras gigantes</span>
@@ -1352,6 +1476,7 @@ function TranscriptEditor({
   onSplit,
   onSign,
   onBig,
+  onLogo,
   onStep,
   onCompare,
   onVersus,
@@ -1373,6 +1498,7 @@ function TranscriptEditor({
   onSplit: (at: number, split: boolean) => void;
   onSign: (at: number, text: string) => void;
   onBig: (at: number, text: string) => void;
+  onLogo: (at: number) => void;
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
@@ -1575,6 +1701,16 @@ function TranscriptEditor({
                   {bigAt(plan, range.first) ? "Rehacer la palabra gigante" : "Palabra gigante"}
                 </button>
               )}
+            {view.player.style === "sober" && selected[0]?.kept && plan.logoAt !== range.first && (
+              <button
+                type="button"
+                className="studio-secondary h-7 text-xs"
+                title="El logo, un par de segundos al lado de la cara, desde esta palabra"
+                onClick={() => onLogo(range.first)}
+              >
+                Logo acá
+              </button>
+            )}
             {selected[0]?.kept &&
               (stepAt(plan, range.first) || (plan.steps ?? []).length < CAMERA_STEPS_MAX) && (
                 <button
@@ -1745,6 +1881,14 @@ function TranscriptEditor({
                           title={`Palabra gigante: ${bigAt(plan, word.id)?.text}`}
                         >
                           gigante
+                        </span>
+                      )}
+                      {view.player.style === "sober" && plan.logoAt === word.id && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title="El logo aparece al lado de la cara"
+                        >
+                          logo
                         </span>
                       )}
                       {(plan.compare?.a.at === word.id ||

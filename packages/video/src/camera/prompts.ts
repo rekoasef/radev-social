@@ -89,6 +89,7 @@ ${covers}
 - \`mark\`: un círculo a mano sobre algo que SE VE en la toma que tapa esa palabra y que conviene señalar mientras lo dice (un logo, una terminación, un detalle chico). \`at\`: la palabra, que tiene que tener toma encima, de un momento \`steady\` (el círculo no sigue a nada que se mueva). \`what\`: qué se señala, en pocas palabras («el logo estampado»). Uno por video y solo si vale la pena; si no, null.
 - Poco y justo: si todo se mueve, nada se destaca.
 - \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
+- \`logoAt\`: la palabra donde el logo aparece un momento al lado de la cara, con la persona a la vista (sin una toma encima): donde habla de su marca o de lo que hace. Una sola vez, no en el arranque ni en el cierre. null si no hay un momento así.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
 
 ## La música (\`music\`)
@@ -127,6 +128,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     hook: plan.hook ?? "",
     signs: plan.signs ?? [],
     big: plan.big ?? [],
+    logoAt: plan.logoAt ?? null,
     steps: plan.steps ?? [],
     compare: plan.compare ? answerCompare(plan.compare) : null,
     mark: plan.mark ? { at: plan.mark.at, what: plan.mark.what } : null,

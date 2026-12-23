@@ -228,6 +228,8 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       : undefined
     : await firstColor(deps, edit.brandId);
   if (color) plan = { ...plan, color };
+  // So is the style (C9).
+  if (previous.success && previous.data.style) plan = { ...plan, style: previous.data.style };
   // A cut that had the text at the start in front, chosen or from before C7, keeps it there.
   if (previous.success && previous.data.hook) {
     plan = { ...plan, hookBehind: previous.data.hookBehind ?? false };

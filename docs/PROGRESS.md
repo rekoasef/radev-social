@@ -10,6 +10,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ C9 hecha (rama `feat/sober-style`, sale de `feat/split-screen`, 2026-12-23): estilo sobrio (ADR 0037).** En el panel, «Estilo»: «Con movimiento» (el de siempre) o «Sobrio»: cámara casi quieta, subtítulos chicos y blancos, tomas con corte seco y el logo 2 segundos al lado de la cara («Logo acá» en una palabra; la IA propone una). Lo elige el operador y se conserva al rehacer el corte. Sin migración; las ediciones que ya estaban quedan iguales.
+> - Verificado: tipos, 1.909 tests, el recorrido de Playwright (22) y una exportación real por el código del worker con el logo de Lumus, mirando los cuadros.
+> - **No probado:** una corrida real de la IA y una grabación del operador (igual que C7 y C8).
+> - Aprendido: Vitest y Playwright a la vez hacen pasar de 5 s a dos tests que generan música; se corren uno después del otro.
+>
 > **▶ C8 hecha (rama `feat/split-screen`, sale de `feat/words-behind`, 2026-12-23): pantalla partida (ADR 0037).** Una toma puede ir arriba (en horizontal, a un lado) con la persona abajo, que sigue hablando. La IA lo elige por toma; en el panel, «Pantalla partida» al elegir palabras con una toma encima. Sin migración; las tomas de antes siguen a cuadro entero. Una toma con el círculo va siempre entera.
 > - Verificado: tipos, 1.901 tests, el recorrido de Playwright (21) y una exportación real por el código del worker con una toma horizontal y una vertical, mirando los cuadros.
 > - **No probado:** una corrida real de la IA y una grabación del operador (igual que C7).
@@ -19,7 +24,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - **No probado:** construir la imagen del `video-worker` (suma el modelo y `onnxruntime-node`; en esa sesión no había Docker en WSL), una corrida real de la IA eligiendo palabras y una grabación del operador.
 > - Aprendido: el Chrome del render se cayó una vez con otro proceso pesado al lado (tipos de la web); solo, no.
 >
-> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Sigue, en el orden propuesto: estilo sobrio (subtítulos chicos, zoom suave, logo al costado) y varias grabaciones por edición.
+> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Sigue, en el orden propuesto: varias grabaciones por edición.
 >
 > **▶ G1 y G2 en producción (2026-12-17, `6a5588e`, junto con el backup sin `edits/`).** Deploy suelto con el `deploy.sh` nuevo (antes, `git pull` a mano: el servidor tenía el viejo). 51 migraciones, `edits.script_request`, la ruta `edit.script` (Claude, sonnet) y su cola; sin reinicios ni errores; el contenedor `backup` ya excluye `edits/`. Falta que el operador pruebe el teleprompter en su celular.
 >

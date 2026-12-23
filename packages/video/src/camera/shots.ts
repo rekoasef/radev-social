@@ -5,6 +5,7 @@ import { EDIT_FPS } from "../edits/framing";
 import type { Transcript } from "../transcript";
 import { type CutCover, type CutPiece, wordFrame } from "./cut";
 import { strongWords } from "./plan";
+import { CAMERA_MOVES, type CameraStyle } from "./style";
 
 /** Where the face is in the recording, from 0 to 1 across and down. */
 export type CameraFace = { x: number; y: number };
@@ -13,11 +14,8 @@ export type CameraFace = { x: number; y: number };
 export const DEFAULT_FACE: CameraFace = { x: 0.5, y: 0.38 };
 
 /** How close the camera is on the cuts: one farther, the next closer. */
-export const CAMERA_FAR = 1.35;
-export const CAMERA_NEAR = 1.75;
-/** How much closer it gets on a strong word, and the most it gets. */
-const STRONG_STEP = 0.22;
-const MAX_ZOOM = 2;
+export const CAMERA_FAR = CAMERA_MOVES.lively.far;
+export const CAMERA_NEAR = CAMERA_MOVES.lively.near;
 /** A strong word too close to the start of its piece is already a cut: no move. */
 const STRONG_AFTER = 0.7 * EDIT_FPS;
 
@@ -33,13 +31,15 @@ export function cameraShots(
   transcript: Transcript,
   pieces: readonly CutPiece[],
   covers: readonly Pick<CutCover, "from" | "frames">[],
+  style: CameraStyle = "lively",
 ): CameraShot[] {
+  const { far, near, strong: step, most } = CAMERA_MOVES[style];
   const hidden = (frame: number) =>
     covers.some((c) => frame >= c.from && frame < c.from + c.frames);
   const strong = [...strongWords(plan, transcript)];
   const shots: CameraShot[] = [];
   for (const [i, piece] of pieces.entries()) {
-    let zoom = i % 2 ? CAMERA_NEAR : CAMERA_FAR;
+    let zoom = i % 2 ? near : far;
     shots.push({ at: piece.from, zoom, soft: false });
     const moves = strong
       .filter((id) => id >= piece.first && id <= piece.last)
@@ -47,7 +47,7 @@ export function cameraShots(
       .filter((f): f is number => f !== null && f - piece.from > STRONG_AFTER && !hidden(f))
       .sort((a, b) => a - b);
     for (const at of moves) {
-      zoom = Math.min(MAX_ZOOM, zoom + STRONG_STEP);
+      zoom = Math.min(most, zoom + step);
       shots.push({ at, zoom, soft: true });
     }
   }
@@ -68,9 +68,10 @@ export function zoomAt(shots: readonly CameraShot[], frame: number, arrive: numb
 
 /**
  * How a filler take comes in: from the side after the person, a small zoom after another take, a
- * flash after a jump inside the same take, or nothing when it goes on where the take was.
+ * flash after a jump inside the same take, or nothing when it goes on where the take was. `cut`: a
+ * plain cut, as every take in the sober style (C9).
  */
-export type CoverEnter = "whip" | "zoom" | "flash" | "none";
+export type CoverEnter = "whip" | "zoom" | "flash" | "cut" | "none";
 
 /** Going back to the person for less than this between two takes reads as a mistake. */
 const CHAINED = EDIT_FPS;

@@ -114,6 +114,9 @@ Estaba afuera; el operador lo aprobó al ver un video de referencia, si la prueb
 ## Pantalla partida (C8, 2026-12-23)
 Aprobada por el operador, del mismo video de referencia: una toma puede ir en una parte del cuadro con la persona a la vista en la otra, en vez de taparla. La IA lo elige toma por toma y el operador lo cambia con un botón. No es una capa libre: son dos partes fijas por formato.
 
+## Estilo sobrio (C9, 2026-12-23)
+Aprobado por el operador, del mismo video de referencia. Una edición a cámara tiene dos estilos: «Con movimiento» (el de siempre, por defecto) y «Sobrio». Lo elige el operador, no la IA, y no se guarda en la marca: para eso haría falta una migración, y todavía no se sabe si lo va a usar siempre.
+
 ## Queda afuera
 Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; publicar solo en redes; instalaciones para otros clientes (se decide después).
 

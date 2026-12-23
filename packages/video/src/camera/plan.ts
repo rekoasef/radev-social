@@ -16,6 +16,7 @@ import {
   wordFrame,
 } from "./cut";
 import { markBoxSchema } from "./mark";
+import { cameraStyleSchema } from "./style";
 
 const focusSchema = z.enum(["left", "center", "right", "sides"]);
 
@@ -258,6 +259,8 @@ export const cameraPlanAnswerSchema = z.object({
     .nullable(),
   /** A circle by hand over something seen in the take over a word (C6c); null: none. */
   mark: markSchema.omit({ box: true }).nullable(),
+  /** The word where the logo comes in beside the face (C9), only in the sober style; null: none. */
+  logoAt: z.number().int().min(0).nullable(),
   /** The phrase that stays with the brand's logo at the end; empty: no end card. */
   closing: z.string().trim().max(CAMERA_TEXT_MAX),
   /**
@@ -298,6 +301,10 @@ export const cameraPlanDocSchema = z.object({
   big: z.array(bigSchema).max(CAMERA_BIGS_MAX).optional(),
   /** The text at the start goes like the big words, behind; cuts made before: in front. */
   hookBehind: z.boolean().optional(),
+  /** How it looks (C9), chosen by the operator; without it, the lively one. */
+  style: cameraStyleSchema.optional(),
+  /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
+  logoAt: z.number().int().min(0).nullable().optional(),
   /** The steps (C6a); cuts made before have none. */
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX).optional(),
   /** The comparison (C6b); cuts made before have none. null: none. */
@@ -462,6 +469,7 @@ export function cameraPlanDoc(
         }
       : null,
     mark: answer.mark ? { ...answer.mark, box: null } : null,
+    logoAt: answer.logoAt !== null && kept(answer.logoAt) ? answer.logoAt : null,
     closing: answer.closing || null,
     sound: {
       ...DEFAULT_CAMERA_SOUND,

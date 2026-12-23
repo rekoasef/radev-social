@@ -27,12 +27,14 @@ import {
   DEFAULT_FACE,
   faceInFrame,
 } from "./shots";
+import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
 
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
 // the render build it the same way, only with other copies of the files.
 
 export type CameraVideoProps = {
   format: EditFormat;
+  style: CameraStyle;
   /** The footage's color (K1); null: as it was filmed. */
   color: ColorSettings | null;
   /**
@@ -81,6 +83,8 @@ export type CameraVideoProps = {
    * The big words behind the person, and the text at the start if it goes with them (C7).
    */
   behind: CameraBehind[];
+  /** The logo beside the face for a moment (C9), on the side with more room. */
+  sideLogo: { src: string; from: number; frames: number; side: "left" | "right" } | null;
   /** The signs when the talk counts things, from the word where each point starts. */
   signs: { text: string; from: number; frames: number }[];
   /**
@@ -161,6 +165,8 @@ export type CameraVideoPropsInput = {
     | "face"
     | "hook"
     | "hookBehind"
+    | "style"
+    | "logoAt"
     | "signs"
     | "big"
     | "steps"
@@ -182,6 +188,8 @@ export type CameraVideoPropsInput = {
 /** The player's props, or null if the recording of the cut is not there. */
 export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps | null {
   const { edit, plan, transcript } = input;
+  const style = plan.style ?? "lively";
+  const sober = style === "sober";
   const usable = input.assets.filter((a) => a.preparedFile && a.preparedAt && !a.problem);
   const person = usable.find((a) => a.id === plan.assetId);
   if (!person) return null;
@@ -242,7 +250,13 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         framing,
         x,
         // On its part it does not cross the frame: it lands where it is.
-        enter: split && entrances[i] === "whip" ? ("zoom" as const) : (entrances[i] ?? "whip"),
+        enter: sober
+          ? entrances[i] === "none"
+            ? ("none" as const)
+            : ("cut" as const)
+          : split && entrances[i] === "whip"
+            ? ("zoom" as const)
+            : (entrances[i] ?? "whip"),
         split,
         size,
         mark: on && markFrame !== null ? { at: markFrame - placed.from, box: on } : null,
@@ -260,15 +274,16 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       x: FOCUS_X[photo.focus],
     };
   };
-  const texts = cameraTexts(
-    plan,
-    transcript,
-    pieces,
-    logo?.preparedFile ? src(logo) : input.brandLogo,
-    cardImage,
-    { covers, face, format: edit.format },
+  const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;
+  const texts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
+    covers,
+    face,
+    format: edit.format,
+  });
+  // Sober: no word stands out in the captions, nor sounds.
+  const words = cameraCaptionWords(plan, transcript, pieces).map((w) =>
+    sober ? { ...w, strong: false } : w,
   );
-  const words = cameraCaptionWords(plan, transcript, pieces);
   const sound = cameraSoundOf(plan);
   const uploaded = usable.find((a) => a.kind === "music");
   const make = cameraSoundMake({
@@ -287,6 +302,11 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   });
   return {
     format: edit.format,
+    style,
+    sideLogo:
+      sober && face && logoSrc
+        ? sideLogo(plan, transcript, pieces, texts, covers, face, logoSrc)
+        : null,
     color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
     person: {
       src: src(person),
@@ -305,6 +325,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
             transcript,
             pieces,
             covers.filter((c) => !c.split),
+            style,
           ),
           texts.behind,
         )
@@ -358,6 +379,40 @@ function placedAt<T extends { at: number }>(
       return from === null ? [] : [{ ...item, from }];
     })
     .sort((a, b) => a.from - b.from);
+}
+
+/** The logo beside the face: only while the person is seen, without another text over them. */
+function sideLogo(
+  plan: Pick<CameraPlanDoc, "pieces" | "logoAt">,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+  texts: Pick<CameraVideoProps, "hook" | "behind" | "signs" | "steps" | "compare">,
+  covers: readonly { from: number; frames: number }[],
+  face: CameraFace,
+  src: string,
+): CameraVideoProps["sideLogo"] {
+  const at = plan.logoAt ?? null;
+  const from =
+    at !== null && keptWord(plan, at) ? wordFrame(transcript, pieces, at, "start") : null;
+  if (from === null) return null;
+  const busy = [
+    ...covers,
+    ...texts.behind,
+    ...texts.signs,
+    ...(texts.hook ? [{ from: 0, frames: texts.hook.frames }] : []),
+    ...(texts.steps ? [texts.steps] : []),
+    ...(texts.compare ? [texts.compare] : []),
+  ];
+  if (busy.some((b) => from >= b.from && from < b.from + b.frames)) return null;
+  const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
+  const until = Math.min(
+    talk,
+    from + Math.round(CAMERA_LOGO_SECONDS * EDIT_FPS),
+    ...busy.filter((b) => b.from > from).map((b) => b.from),
+  );
+  return until - from < EDIT_FPS / 2
+    ? null
+    : { src, from, frames: until - from, side: logoSide(face) };
 }
 
 /** How long the comparison stays after its last word (the second thing or the «≠»). */

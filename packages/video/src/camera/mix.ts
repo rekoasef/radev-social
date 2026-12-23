@@ -5,6 +5,7 @@ import { EDIT_FPS } from "../edits/framing";
 import type { Transcript } from "../transcript";
 import { type CutPiece, wordFrame } from "./cut";
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
+import type { CoverEnter } from "./shots";
 import type { MusicPlan, SoundCue } from "./sound";
 
 export type CameraSound = NonNullable<CameraPlanDoc["sound"]>;
@@ -52,7 +53,7 @@ export function cameraSoundMake(input: {
   transcript: Transcript;
   pieces: readonly CutPiece[];
   covers: readonly (Frames & {
-    enter: "whip" | "zoom" | "flash" | "none";
+    enter: CoverEnter;
     mark?: { at: number } | null;
   })[];
   signs: readonly Frames[];
@@ -109,7 +110,7 @@ export function cameraSoundMake(input: {
   }
   for (const [i, cover] of input.covers.entries()) {
     const when = second(cover.from);
-    if (cover.enter !== "none")
+    if (cover.enter !== "none" && cover.enter !== "cut")
       whoosh(when - 0.2, cover.enter === "whip" ? 0.42 : 0.2, i % 2 ? 0.4 : -0.4);
     if (cover.enter === "flash") hit(when, 0.45);
     // The marker drawing the circle (C6c).
@@ -124,7 +125,7 @@ export function cameraSoundMake(input: {
     }
   }
   const last = input.covers.at(-1);
-  if (last && last.from + last.frames < talk)
+  if (last && last.enter !== "cut" && last.from + last.frames < talk)
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
   for (const word of input.big ?? []) {

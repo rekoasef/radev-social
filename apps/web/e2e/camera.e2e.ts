@@ -105,6 +105,35 @@ test("una toma se pone sobre una palabra, pasa a pantalla partida y se guarda", 
   ]);
 });
 
+test("el estilo sobrio se elige, el logo se pone en una palabra y se guarda", async ({
+  page,
+  db,
+}) => {
+  await page.goto(EDIT);
+  await expect(page.getByRole("radio", { name: /Con movimiento/ })).toBeChecked();
+  const word = page.getByRole("button", { name: "cortamos", exact: true });
+  await word.click();
+  const logo = page.getByRole("button", { name: "Logo acá", exact: true });
+  await expect(logo).toHaveCount(0);
+  await page.getByRole("radio", { name: /Sobrio/ }).check();
+  await logo.click();
+  await expect(page.getByText("desde «cortamos»")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Guardar", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    style: "sober",
+    logoAt: 2,
+  });
+
+  await page.reload();
+  await expect(page.getByRole("radio", { name: /Sobrio/ })).toBeChecked();
+  await page.getByRole("button", { name: "Sacar el logo de al lado de la cara" }).click();
+  await expect(page.getByText("desde «cortamos»")).toHaveCount(0);
+});
+
 test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   await page.goto(EDIT);
   await page

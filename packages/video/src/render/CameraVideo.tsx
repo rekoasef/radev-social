@@ -27,6 +27,7 @@ import {
 } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
+import { logoPlace } from "../camera/style";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
 import { FootageColor, useFootageStyle } from "./color";
@@ -86,27 +87,27 @@ function Framed({
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-/**
- * The camera on the person (C4a): closer or farther on each cut, moving in on a strong word, and a
- * small push when it comes back from a filler take. Without a face (a recording that does not fill
- * the frame) it stays still.
- */
-function Camera({
-  props,
-  children,
-}: {
-  props: Pick<CameraVideoProps, "format" | "person" | "shots" | "covers">;
-  children: ReactNode;
-}) {
+type CameraProps = Pick<CameraVideoProps, "format" | "style" | "person" | "shots" | "covers">;
+
+/** Where the camera is on this frame; null when it does not move (no face to follow). */
+function useCamera(props: CameraProps) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const face = props.person.face;
-  if (!face || props.shots.length === 0) return <AbsoluteFill>{children}</AbsoluteFill>;
+  if (!face || props.shots.length === 0) return null;
   let shot = props.shots[0];
   for (const s of props.shots) if (s.at <= frame) shot = s;
   const arrive =
     shot?.soft === true
-      ? spring({ frame: frame - shot.at, fps, config: { damping: 17, stiffness: 190 } })
+      ? spring({
+          frame: frame - shot.at,
+          fps,
+          // Sober: it glides there, without a bounce.
+          config:
+            props.style === "sober"
+              ? { damping: 26, stiffness: 70 }
+              : { damping: 17, stiffness: 190 },
+        })
       : 1;
   // The spring goes a bit past where it lands: never so far that the recording leaves an edge.
   const zoom = Math.max(1, zoomAt(props.shots, frame, arrive));
@@ -117,9 +118,24 @@ function Camera({
   const move = split
     ? splitMove(face, close, { width, height }, part)
     : personMove(face, close, { width, height });
-  const back = props.covers.find(
-    (c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8,
-  );
+  return { face, part, close, move };
+}
+
+/**
+ * The camera on the person (C4a): closer or farther on each cut, moving in on a strong word, and a
+ * small push when it comes back from a filler take. Without a face (a recording that does not fill
+ * the frame) it stays still.
+ */
+function Camera({ props, children }: { props: CameraProps; children: ReactNode }) {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const camera = useCamera(props);
+  if (!camera) return <AbsoluteFill>{children}</AbsoluteFill>;
+  const { part, close, move } = camera;
+  const back =
+    props.style === "sober"
+      ? undefined
+      : props.covers.find((c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8);
   const land = back ? interpolate(frame - back.from - back.frames, [0, 8], [1.08, 1], clamp) : 1;
   return (
     <AbsoluteFill style={{ transform: `scale(${land})` }}>
@@ -148,6 +164,40 @@ function Camera({
         </div>
       </div>
     </AbsoluteFill>
+  );
+}
+
+/** The logo beside the face (C9): it follows the camera, so it stays next to the person. */
+function SideLogo({ props }: { props: CameraVideoProps }) {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const camera = useCamera(props);
+  const logo = props.sideLogo;
+  if (!logo || !camera || frame < logo.from || frame >= logo.from + logo.frames) return null;
+  const { face, close, move } = camera;
+  const place = logoPlace(
+    { x: face.x * width * close + move.x, y: face.y * height * close + move.y },
+    close,
+    logo.side,
+    { width, height },
+  );
+  const since = frame - logo.from;
+  const come = interpolate(since, [0, 8], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+  const leave = interpolate(since, [logo.frames - 6, logo.frames], [1, 0], clamp);
+  const from = logo.side === "right" ? -1 : 1;
+  return (
+    <Img
+      src={resolve(props.base, logo.src)}
+      style={{
+        position: "absolute",
+        ...place,
+        objectFit: "contain",
+        objectPosition: logo.side === "right" ? "0% 50%" : "100% 50%",
+        opacity: come * leave,
+        transform: `translateX(${from * (1 - come) * place.width * 0.12}px)`,
+        filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
+      }}
+    />
   );
 }
 
@@ -193,7 +243,10 @@ function Entering({
   const frame = useCurrentFrame();
   const { width } = useVideoConfig();
   if (enter === "none") return <AbsoluteFill>{children}</AbsoluteFill>;
-  const p = interpolate(frame, [0, 7], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+  const p =
+    enter === "cut"
+      ? 1
+      : interpolate(frame, [0, 7], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   const drift = coverDrift(frame, frames);
   const scale = drift * (enter === "whip" ? 1 : 1 + (1 - p) * 0.16);
   return (
@@ -925,6 +978,7 @@ export function CameraVideo(props: CameraVideoProps) {
               background: `linear-gradient(to bottom, rgba(0,0,0,${0.34 * shade}), transparent 24%, transparent 55%, rgba(0,0,0,.42))`,
             }}
           />
+          <SideLogo props={props} />
           {props.hook ? (
             <Sequence durationInFrames={props.hook.frames}>
               <Hook {...props.hook} />
@@ -974,6 +1028,7 @@ export function CameraVideo(props: CameraVideoProps) {
               groups={groups}
               settings={props.captions.settings}
               accent={props.accent ?? WARM}
+              plain={props.style === "sober"}
             />
           ) : null}
           {music?.src ? (

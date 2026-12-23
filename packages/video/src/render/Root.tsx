@@ -62,6 +62,8 @@ export const Root = () => (
       defaultProps={
         {
           format: "9x16",
+          style: "lively",
+          sideLogo: null,
           color: null,
           person: {
             src: "",
