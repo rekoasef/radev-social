@@ -109,6 +109,7 @@ function setup(
     assets?: EditAsset[];
     documents?: Partial<Record<"transcript" | "catalog" | "plan" | "script", unknown>>;
     brandColor?: unknown;
+    brandClosing?: unknown;
   } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
@@ -152,6 +153,7 @@ function setup(
     absolute: (path) => `/media/${path}`,
     readFile: async () => new Uint8Array([1]),
     brandColor: async () => over.brandColor ?? null,
+    brandClosing: async () => over.brandClosing ?? null,
     now: () => at,
     log: createLogger({ service: "test" }, "error"),
   };
@@ -329,6 +331,60 @@ describe("planCameraEdit", () => {
     const without = setup([seen, cut()], { brandColor: warm });
     await without.run();
     expect(planOf(without.calls)?.data).not.toHaveProperty("color");
+  });
+
+  it("ends the first cut with the brand's phrase and keeps the AI's aside (ADR 0046)", async () => {
+    const branded = edit({ brandId: "b1" });
+    const brandClosing = "Escribinos por WhatsApp";
+    const answer = () => cut({ closing: "Se nota la calidad" });
+    const first = setup([seen, answer()], { edit: branded, brandClosing });
+    expect(await first.run()).toBe("planned");
+    const plan = planOf(first.calls)?.data;
+    expect(plan).toMatchObject({
+      closing: brandClosing,
+      brandClosing,
+      aiClosing: "Se nota la calidad",
+    });
+
+    // A new cut keeps the video's phrase, even if the brand's changed since; the AI sees its own.
+    const again = setup([seen, answer()], {
+      edit: branded,
+      brandClosing: "Otra frase",
+      documents: { plan },
+    });
+    await again.run();
+    expect(planOf(again.calls)?.data).toMatchObject({ closing: brandClosing });
+    const seenPlan = again.requests.map((r) => r.files?.["plan-actual.json"]).find(Boolean);
+    expect(seenPlan).toContain("Se nota la calidad");
+    expect(seenPlan).not.toContain(brandClosing);
+
+    const own = setup([seen, answer()], {
+      edit: branded,
+      brandClosing,
+      documents: { plan: { ...(plan as object), closing: "La mía" } },
+    });
+    await own.run();
+    expect(planOf(own.calls)?.data).toMatchObject({ closing: "Se nota la calidad", brandClosing });
+  });
+
+  it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {
+    const branded = edit({ brandId: "b1" });
+    const answer = () => cut({ closing: "Se nota la calidad" });
+    const none = setup([seen, answer()], { edit: branded });
+    await none.run();
+    const plan = planOf(none.calls)?.data;
+    expect(plan).toMatchObject({ closing: "Se nota la calidad" });
+    expect(plan).not.toHaveProperty("brandClosing");
+    const before = setup([seen, answer()], {
+      edit: branded,
+      brandClosing: "Escribinos",
+      documents: { plan },
+    });
+    await before.run();
+    expect(planOf(before.calls)?.data).toMatchObject({ closing: "Se nota la calidad" });
+    const wrong = setup([seen, answer()], { edit: branded, brandClosing: "x".repeat(81) });
+    await wrong.run();
+    expect(planOf(wrong.calls)?.data).toMatchObject({ closing: "Se nota la calidad" });
   });
 
   it("cuts several recordings as one, telling the AI which is which (C10)", async () => {

@@ -126,3 +126,15 @@ export async function setBrandFootageColor(
     .set({ footageColor: color, updatedAt: new Date() })
     .where(eq(brands.id, brandId));
 }
+
+/** The phrase the brand's new on-camera videos end with (ADR 0046, T1); null: the AI's. */
+export async function setBrandVideoClosing(
+  db: Database,
+  brandId: string,
+  closing: string | null,
+): Promise<void> {
+  await db
+    .update(brands)
+    .set({ videoClosing: closing, updatedAt: new Date() })
+    .where(eq(brands.id, brandId));
+}

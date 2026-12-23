@@ -21,6 +21,7 @@ import {
   cameraSoundOf,
   coverDrift,
   DEFAULT_MARK_SIZE,
+  endsWithBrand,
   faceInVideo,
   keptSilence,
   personAt,
@@ -1237,6 +1238,32 @@ function Texts({
           onFocus={() => seek(end === null ? null : end + 40)}
           className="studio-field h-9 text-sm"
         />
+        {plan.brandClosing && (
+          <div className="flex flex-wrap items-center gap-2">
+            {endsWithBrand(plan) ? (
+              <>
+                <span className="text-xs text-ink-dim">Es la frase fija de la marca.</span>
+                {plan.aiClosing && (
+                  <button
+                    type="button"
+                    className="console-button"
+                    onClick={() => onText("closing", plan.aiClosing ?? "")}
+                  >
+                    Usar la de la IA: «{plan.aiClosing}»
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="console-button"
+                onClick={() => onText("closing", plan.brandClosing ?? "")}
+              >
+                Usar la de la marca: «{plan.brandClosing}»
+              </button>
+            )}
+          </div>
+        )}
         <p className="text-xs text-ink-faint">
           Después de que termina de hablar,{" "}
           {hasLogo ? "con el logo de la marca" : "sin logo (la marca no tiene uno cargado)"}. Suma

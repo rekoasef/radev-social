@@ -10,12 +10,20 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ T1 hecho (rama `feat/fixed-parts`, sale de `feat/publish-kit`, 2026-12-23): el cierre fijo de la marca (ADR 0046).** En Identidad, «Cierre de los videos»: la frase de la placa final de los videos a cámara nuevos. La pone el código; la de la IA se guarda aparte y se puede volver a ella en cada video. Migración `0052` (aplicada en la base de la fábrica).
+> - Verificado: tipos, 1.950 tests y el recorrido de Playwright (26). **No probado:** un corte real de la IA con una frase cargada (el `video-worker` local tiene la imagen anterior a T1).
+> - Sigue: que el operador vea T1; T2 (clips fijos) espera sus clips.
+>
+> **▶ Primera pasada completa con la IA de lo nuevo (fábrica, 2026-12-23),** con un video de WhatsApp ya editado (45 s; edición «Video de WhatsApp (prueba técnica)», aprobada solo en la base local). Preparar 21 s, Whisper 162 s, corte de la IA ~3 min sin correcciones, recorte de la persona 155 s (5 textos, los 5 detrás), render 241 s, texto 12 s, portada 33 s.
+> - **A mejorar:** un cartel le tapa la frente a la persona (sin la cara marcada). La descripción dijo «cómo se hace cada prenda» y el video habla de la bolsa.
+> - **No probado:** tomas de apoyo, pantalla partida, estilo sobrio ni varias grabaciones con la IA; y una grabación sin editar del operador.
+>
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
-> - **No probado:** una corrida real de la IA (`edit.publish`) ni la migración `0051` en una base de verdad (solo en la temporal de las pruebas: no había Docker en WSL).
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
 > - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
-> - **Antes de producción (hace falta el operador):** (1) Docker Desktop abierto con la integración de Debian: `pnpm db:migrate`, `pnpm db:seed` (rutas de IA) y construir la imagen del `video-worker`; (2) una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
+> - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
+> - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
 > - Sigue, en el orden del operador: los tramos fijos y las guías desde los pedidos.
 >
 > **▶ Consejos para grabar (misma rama que C10, 2026-12-23):** en «Guion para grabar», una lista plegada con lo que ayuda al corte (aire sobre la cabeza, pared lisa, tomas en horizontal, repetir la frase entera).

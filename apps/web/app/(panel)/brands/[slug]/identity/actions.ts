@@ -5,9 +5,11 @@ import {
   getBrandBySlug,
   listBrandAssets,
   setBrandFootageColor,
+  setBrandVideoClosing,
   updateBrandTheme,
 } from "@radev/db";
 import { type BrandTheme, checkTheme, type StylePreset } from "@radev/slides";
+import { CAMERA_TEXT_MAX } from "@radev/video";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -85,4 +87,38 @@ export async function clearFootageColorAction(form: FormData): Promise<void> {
   if (!brand || brand.archivedAt) throw new Error("Esa marca no existe o está archivada.");
   await setBrandFootageColor(db, brand.id, null);
   revalidatePath(`/brands/${brand.slug}/identity`);
+}
+
+export type VideoClosingState = { status: "idle" | "ok" | "error"; message: string };
+
+const closingInput = z.object({
+  slug: z.string().trim().min(1).max(64),
+  closing: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(CAMERA_TEXT_MAX)),
+});
+
+/** The phrase the brand's new on-camera videos end with (ADR 0046); empty: the AI's. */
+export async function saveVideoClosingAction(
+  _previous: VideoClosingState,
+  form: FormData,
+): Promise<VideoClosingState> {
+  await requireOperator();
+  const parsed = closingInput.safeParse({ slug: form.get("slug"), closing: form.get("closing") });
+  if (!parsed.success) {
+    return { status: "error", message: `La frase puede tener hasta ${CAMERA_TEXT_MAX} letras.` };
+  }
+  const brand = await getBrandBySlug(db, parsed.data.slug);
+  if (!brand || brand.archivedAt) {
+    return { status: "error", message: "Esa marca no existe o está archivada." };
+  }
+  await setBrandVideoClosing(db, brand.id, parsed.data.closing || null);
+  revalidatePath(`/brands/${brand.slug}/identity`);
+  return {
+    status: "ok",
+    message: parsed.data.closing
+      ? "Guardado: los videos nuevos terminan con esta frase."
+      : "Guardado: la frase la propone la IA en cada video.",
+  };
 }

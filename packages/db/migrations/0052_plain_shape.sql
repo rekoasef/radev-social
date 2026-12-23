@@ -1,0 +1,2 @@
+ALTER TABLE "brands" ADD COLUMN "video_closing" text;--> statement-breakpoint
+ALTER TABLE "brands" ADD CONSTRAINT "brands_video_closing_valid" CHECK (char_length("brands"."video_closing") between 1 and 80);

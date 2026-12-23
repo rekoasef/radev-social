@@ -314,6 +314,10 @@ export const cameraPlanDocSchema = z.object({
   /** The footage's color (K1), chosen by the operator; none: as it was filmed. */
   color: colorSchema.optional(),
   closing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
+  /** The brand's phrase this video started with (ADR 0046); none: the brand had none. */
+  brandClosing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).optional(),
+  /** What the AI proposed instead of the brand's phrase, to go back to it; null: nothing. */
+  aiClosing: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   /** The sound (C4c); cuts made before have none: `cameraSoundOf` gives the default. */
   sound: z
     .object({
@@ -626,6 +630,32 @@ export function withoutBadParts(
     mark: problems.some((p) => p.mark) ? null : plan.mark,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
+  };
+}
+
+/** Whether the video ends with the brand's phrase (ADR 0046) and not with its own. */
+export const endsWithBrand = (plan: Pick<CameraPlanDoc, "closing" | "brandClosing">) =>
+  plan.brandClosing !== undefined && plan.closing === plan.brandClosing;
+
+/**
+ * The end of a cut the AI has just made (ADR 0046). The first cut ends with the brand's phrase, if
+ * it has a valid one; the next ones keep the phrase the video had, or leave the AI's if the
+ * operator had changed it. `previous`: the cut before; undefined: there was none.
+ */
+export function withBrandClosing(
+  plan: CameraPlanDoc,
+  brand: unknown,
+  previous: CameraPlanDoc | undefined,
+): CameraPlanDoc {
+  const parsed = cameraPlanDocSchema.shape.brandClosing.safeParse(
+    previous ? previous.brandClosing : (brand ?? undefined),
+  );
+  if (!parsed.success || !parsed.data) return plan;
+  return {
+    ...plan,
+    brandClosing: parsed.data,
+    aiClosing: plan.closing ?? null,
+    closing: !previous || endsWithBrand(previous) ? parsed.data : plan.closing,
   };
 }
 

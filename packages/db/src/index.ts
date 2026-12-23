@@ -54,6 +54,7 @@ export {
   setBrandArchived,
   setBrandContact,
   setBrandFootageColor,
+  setBrandVideoClosing,
   updateBrand,
   updateBrandTheme,
 } from "./queries/brands";

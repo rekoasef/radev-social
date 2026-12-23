@@ -686,3 +686,7 @@ El operador sube su material y explica qué quiere. La IA arma un primer corte q
 ### 15.3 El paquete para publicar (ADR 0045)
 
 Con la edición aprobada, «Para publicar» pide el texto o la portada (`requestEditPublish`, uno por vez, en `edits.publish_request`) y encola `edit.publish` con su `at`: un trabajo de un pedido viejo no hace nada. En el worker, `edits/publish.ts` escribe el texto con la IA desde lo que quedó en el corte (`cameraSpoken` / `takesSpoken`) y lo controla (`checkPublishText`), o dibuja la portada: la composición `cover` monta el mismo video sin nada escrito (`cleanCameraProps` / `cleanEditProps`) en el cuadro elegido, con el título (`coverTitleLayout`), y espera su turno con los renders. La portada queda en `render/`, la carpeta que no se borra. `/edits/<id>/kit` arma el ZIP por streaming.
+
+### 15.4 El cierre fijo de la marca (ADR 0046, T1)
+
+`brands.video_closing` (migración `0052`), cargado en Identidad: la frase de la placa final de los videos a cámara nuevos. La pone el código (`withBrandClosing`, después de los controles): el plan guarda `closing` (la que se ve), `brandClosing` (la de la marca al hacer el primer corte) y `aiClosing` (la que propuso la IA). Un corte rehecho mantiene la del video, y en `plan-actual.json` la IA ve la suya, no la de la marca. En el panel, debajo de «Placa final», un botón pasa de una a otra.

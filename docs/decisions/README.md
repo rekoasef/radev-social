@@ -49,3 +49,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0043 | El color del material, en el navegador | aceptada |
 | 0044 | Guion para grabar (videos a cámara) | aceptada |
 | 0045 | Paquete para publicar una edición | aceptada |
+| 0046 | Tramos fijos de la marca | aceptada |

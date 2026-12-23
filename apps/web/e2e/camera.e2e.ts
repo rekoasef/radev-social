@@ -159,6 +159,43 @@ test("con dos grabaciones, el texto las separa y cada una tiene su cara", async 
   expect(face).toBeUndefined();
 });
 
+test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)", async ({
+  page,
+  db,
+}) => {
+  // As a first cut of a brand with a phrase leaves it.
+  await db.query(
+    `update edit_documents set data = data || $2::jsonb
+     where edit_id = $1 and kind = 'plan'
+       and version = (select max(version) from edit_documents where edit_id = $1 and kind = 'plan')`,
+    [
+      IDS.cameraEdit,
+      JSON.stringify({
+        closing: "Escribinos",
+        brandClosing: "Escribinos",
+        aiClosing: "Se nota la tela",
+      }),
+    ],
+  );
+  await page.goto(EDIT);
+  const field = page.getByLabel("Placa final");
+  await expect(field).toHaveValue("Escribinos");
+  await expect(page.getByText("Es la frase fija de la marca.")).toBeVisible();
+  await page.getByRole("button", { name: "Usar la de la IA: «Se nota la tela»" }).click();
+  await expect(field).toHaveValue("Se nota la tela");
+  await page
+    .getByRole("button", { name: "Guardar", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    closing: "Se nota la tela",
+    brandClosing: "Escribinos",
+  });
+  await page.getByRole("button", { name: "Usar la de la marca: «Escribinos»" }).click();
+  await expect(field).toHaveValue("Escribinos");
+});
+
 test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   await page.goto(EDIT);
   await page
@@ -177,4 +214,24 @@ test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
     stage: "planning",
     note: "Más corto, que arranque con la tela.",
   });
+});
+
+test("la frase fija del cierre se guarda en la marca, y se vacía (ADR 0046)", async ({
+  page,
+  db,
+}) => {
+  const stored = async () =>
+    (await db.query("select video_closing from brands where id = $1", [IDS.brand])).rows[0]
+      .video_closing;
+  await page.goto(`/brands/${BRAND_SLUG}/identity`);
+  const phrase = page.getByLabel("Frase de la placa final");
+  const save = page.getByRole("button", { name: "Guardar la frase" });
+  await phrase.fill("  Escribinos por  WhatsApp ");
+  await save.click();
+  await expect(page.getByText("los videos nuevos terminan con esta frase")).toBeVisible();
+  expect(await stored()).toBe("Escribinos por WhatsApp");
+  await phrase.fill("");
+  await save.click();
+  await expect(page.getByText("la frase la propone la IA en cada video")).toBeVisible();
+  expect(await stored()).toBeNull();
 });

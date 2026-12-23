@@ -120,6 +120,8 @@ export const brands = pgTable(
      * `colorSchema` (packages/video) where it is used; null: as it was filmed.
      */
     footageColor: jsonb("footage_color").$type<Record<string, number>>(),
+    /** The phrase every new on-camera video ends with (ADR 0046, T1); null: the AI's. */
+    videoClosing: text("video_closing"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -130,6 +132,7 @@ export const brands = pgTable(
     check("brands_slug_format", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check("brands_code_prefix_format", sql`${t.codePrefix} ~ '^[A-Z]{2,4}$'`),
     check("brands_posts_per_day_target_non_negative", sql`${t.postsPerDayTarget} >= 0`),
+    check("brands_video_closing_valid", sql`char_length(${t.videoClosing}) between 1 and 80`),
     check("brands_ai_daily_limit_non_negative", sql`${t.aiDailyLimit} >= 0`),
     check("brands_ai_monthly_limit_non_negative", sql`${t.aiMonthlyLimit} >= 0`),
   ],

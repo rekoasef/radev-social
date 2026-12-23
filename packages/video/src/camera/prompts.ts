@@ -1,11 +1,12 @@
 import type { Transcript } from "../transcript";
 import { cameraBeatWord } from "./mix";
-import type {
-  CameraCatalog,
-  CameraClip,
-  CameraCompare,
-  CameraPlanAnswer,
-  CameraPlanDoc,
+import {
+  type CameraCatalog,
+  type CameraClip,
+  type CameraCompare,
+  type CameraPlanAnswer,
+  type CameraPlanDoc,
+  endsWithBrand,
 } from "./plan";
 import { partIndexAt } from "./recordings";
 
@@ -154,7 +155,8 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     steps: plan.steps ?? [],
     compare: plan.compare ? answerCompare(plan.compare) : null,
     mark: plan.mark ? { at: plan.mark.at, what: plan.mark.what } : null,
-    closing: plan.closing ?? "",
+    // The brand's phrase is not the AI's to keep or change (ADR 0046): it sees its own.
+    closing: (endsWithBrand(plan) ? plan.aiClosing : plan.closing) ?? "",
   };
   const music = {
     beatAt: plan.sound?.beatAt ?? cameraBeatWord(plan),

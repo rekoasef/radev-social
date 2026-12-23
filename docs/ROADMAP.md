@@ -228,6 +228,10 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] G2 Teleprompter en el celular (pantalla completa, velocidad, pausa, pantalla siempre prendida). Programado el 2026-12-17; probado con el recorrido de Playwright y en tamaño de celular
   - [ ] G3 El corte usa el guion como «lo que pensaba decir». Programado el 2026-12-17; probado con el recorrido de Playwright y con un corte real de la IA sobre una grabación de prueba
 - [ ] P Paquete para publicar una edición aprobada (ADR 0045): título, descripción, hashtags, portada y ZIP. Programado el 2026-12-23 (migración `0051`); portadas reales con Remotion y panel con el recorrido de Playwright; falta aplicar la migración, una corrida de la IA y el visto bueno del operador
+- [ ] T Tramos fijos de la marca (ADR 0046)
+  - [ ] T1 La frase fija de la placa final, en los videos a cámara. Programada el 2026-12-23 (migración `0052`); falta que la vea el operador
+  - [ ] T2 Clips fijos: intro (apagada por defecto) y cierre en video, de hasta 5 segundos. Esperan los clips del operador
+  - [ ] T3 Lo mismo en las ediciones por tomas
 - [ ] K Color del material (ADR 0043), elegido por el operador
   - [ ] K1 Temperatura, intensidad, contraste y brillo, con estilos listos y «Ver sin color». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, en producción; panel probado con el recorrido de Playwright (2026-12-17)
   - [ ] K2 Por color (verdes, azules, rojos) y los blancos. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion; en producción; falta mover sus controles con login

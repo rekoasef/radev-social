@@ -19,6 +19,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BrandTabs } from "@/components/brands/brand-tabs";
 import { IdentityEditor } from "@/components/brands/identity-editor";
+import { VideoClosingForm } from "@/components/brands/video-closing-form";
 import { Plate } from "@/components/console/plate";
 import { mediaUrl, ROLE_LABELS } from "@/lib/brand-assets";
 import { db } from "@/lib/db";
@@ -93,6 +94,19 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
             </button>
           </form>
         )}
+      </section>
+      <section aria-labelledby="video-closing-heading" className="flex flex-col gap-3">
+        <Plate id="video-closing-heading">Cierre de los videos</Plate>
+        <p className="max-w-[70ch] text-sm text-ink-dim">
+          La frase con la que terminan los videos a cámara nuevos de {brand.name}, junto al logo. La
+          IA no la cambia, y en cada video podés poner otra. Vacía, la IA propone una en cada video.
+          Los videos que ya existen conservan la suya.
+        </p>
+        <VideoClosingForm
+          slug={brand.slug}
+          closing={brand.videoClosing}
+          readOnly={brand.archivedAt !== null}
+        />
       </section>
     </>
   );

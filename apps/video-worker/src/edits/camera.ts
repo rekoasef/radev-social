@@ -47,6 +47,7 @@ import {
   recordingScriptText,
   sameRecordings,
   uncataloguedClips,
+  withBrandClosing,
   withoutBadParts,
   wordFrame,
 } from "@radev/video";
@@ -76,6 +77,8 @@ export type PlanCameraDeps = {
   readFile(absolutePath: string): Promise<Uint8Array>;
   /** The color the brand's new edits start with (ADR 0043, K3), unvalidated, or null. */
   brandColor(brandId: string): Promise<unknown>;
+  /** The phrase the brand's new videos end with (ADR 0046), unvalidated, or null. */
+  brandClosing(brandId: string): Promise<unknown>;
   now(): Date;
   log: Logger;
 };
@@ -246,6 +249,12 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   // A cut that had the text at the start in front, chosen or from before C7, keeps it there.
   if (previous.success && previous.data.hook) {
     plan = { ...plan, hookBehind: previous.data.hookBehind ?? false };
+  }
+
+  // The brand's phrase at the end (ADR 0046): only an edit's first cut looks for it.
+  if (!planDoc || previous.success) {
+    const phrase = !planDoc && edit.brandId ? await deps.brandClosing(edit.brandId) : null;
+    plan = withBrandClosing(plan, phrase, previous.success ? previous.data : undefined);
   }
 
   const outcome = await deps.complete(edit.id, [
