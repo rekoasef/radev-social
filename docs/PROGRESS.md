@@ -8,7 +8,9 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-17)
+> ### ▶ Retomar acá (última sesión: 2026-12-23)
+>
+> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. **Sigue:** aprobar el plan de las palabras gigantes. Orden propuesto: palabras gigantes detrás de la persona, pantalla partida (toma arriba, persona abajo), estilo sobrio (subtítulos chicos, zoom suave, logo al costado) y varias grabaciones por edición.
 >
 > **▶ G1 y G2 en producción (2026-12-17, `6a5588e`, junto con el backup sin `edits/`).** Deploy suelto con el `deploy.sh` nuevo (antes, `git pull` a mano: el servidor tenía el viejo). 51 migraciones, `edits.script_request`, la ruta `edit.script` (Claude, sonnet) y su cola; sin reinicios ni errores; el contenedor `backup` ya excluye `edits/`. Falta que el operador pruebe el teleprompter en su celular.
 >

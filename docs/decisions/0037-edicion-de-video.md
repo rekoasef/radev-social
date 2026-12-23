@@ -1,6 +1,6 @@
 # ADR 0037 — Edición de video con material propio
 
-- Fecha: 2026-12-08 · ampliada el 2026-12-09 (editor de video) y el 2026-12-14 (videos a cámara)
+- Fecha: 2026-12-08 · ampliada el 2026-12-09 (editor de video), el 2026-12-14 (videos a cámara) y el 2026-12-23 (texto detrás de la persona)
 - Estado: **aprobada** (2026-12-09)
 - Amplía el ADR 0029 (RAdev Studio hasta acá solo **crea** videos).
 
@@ -106,8 +106,11 @@ Etapas:
 - Después de borrar los originales, esa edición ya no se puede volver a renderizar ni editar.
 - La calidad depende del material: la IA no puede mostrar lo que no se grabó.
 
+## Texto detrás de la persona (2026-12-23)
+Estaba afuera; el operador lo aprobó al ver un video de referencia, si la prueba del recorte salía bien. `spikes/text-behind`: con **MODNet** (gratis, Apache 2.0, corre en CPU) el pelo y las manos quedan bien. Se recortan solo los segundos con palabra, en el `video-worker`. En el servidor (ARM) tarda 1,03 s por cuadro: ~1 minuto por cada palabra de 2 s. Las demás máscaras siguen afuera.
+
 ## Queda afuera
-Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; texto detrás de la persona; publicar solo en redes; instalaciones para otros clientes (se decide después).
+Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; publicar solo en redes; instalaciones para otros clientes (se decide después).
 
 ## Etapas
 - **E1** Máquina de estados, tablas y schemas del plan. *(Hecha el 2026-12-09; E2 ajusta las etapas al editor.)*
