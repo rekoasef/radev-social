@@ -1,5 +1,5 @@
 import type { EditFormat } from "@radev/core";
-import { type CSSProperties, type ReactNode, useMemo } from "react";
+import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
 import {
   AbsoluteFill,
   Audio,
@@ -14,7 +14,6 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { BIG_LINE, bigLayout } from "../camera/big";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
@@ -30,6 +29,17 @@ import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { SIGN } from "../camera/signs";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
 import { logoPlace } from "../camera/style";
+import {
+  BRAND_LINE,
+  behindBlock,
+  type CameraType,
+  HOOK_TOP,
+  signText,
+  type TypeBlock,
+  type TypePair,
+  typeBlock,
+  typePair,
+} from "../camera/type";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
 import { FootageColor, useFootageStyle } from "./color";
@@ -40,10 +50,12 @@ import {
   LookContext,
   lookOf,
   readableOn,
+  SHADOW,
   useLook,
   useUnit,
   WARM,
 } from "./edit-text";
+import { faceFamily, faceStyle, TypeLines } from "./type-text";
 
 // An on-camera video (ADR 0037): the pieces of the talk that stayed, one after the other with their
 // own sound, the camera closer or farther on each cut (C4a), the takes over them while the voice goes
@@ -323,12 +335,85 @@ function Hook({ text, frames }: { text: string; frames: number }) {
   );
 }
 
+/** The text at the start in two types (ADR 0047): the title jumps in and the rest rises under it. */
+function PairHook({
+  block,
+  pair,
+  frames,
+  accent,
+}: {
+  block: TypeBlock;
+  pair: TypePair;
+  frames: number;
+  accent: string;
+}) {
+  const frame = useCurrentFrame();
+  const { fps, height } = useVideoConfig();
+  const unit = useUnit();
+  const out = interpolate(frame, [frames - 7, frames], [1, 0], clamp);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: height * HOOK_TOP,
+        color: "white",
+        opacity: out,
+        textShadow: SHADOW,
+      }}
+    >
+      <TypeLines block={block} pair={pair} accent={accent}>
+        {(line, index) => (
+          <Words
+            text={line.text}
+            style={(i) => {
+              const title = line.part === "title";
+              const p = spring({
+                frame: frame - (index + i) * 3,
+                fps,
+                config: title ? { damping: 12, stiffness: 210 } : { damping: 16, stiffness: 170 },
+              });
+              return title
+                ? { transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` }
+                : { opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` };
+            }}
+          />
+        )}
+      </TypeLines>
+    </div>
+  );
+}
+
+/** A line whose words come in one by one, with the spaces of its type. */
+function Words({ text, style }: { text: string; style: (index: number) => CSSProperties }) {
+  return text.split(" ").map((word, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+    <Fragment key={i}>
+      {i > 0 ? " " : null}
+      <span style={{ display: "inline-block", ...style(i) }}>{word}</span>
+    </Fragment>
+  ));
+}
+
 /** A big text behind the person (C7): huge, in the brand's color, landing on its word. */
-function BigText({ text, top, accent }: { text: string; top: number; accent: string }) {
+function BigText({
+  text,
+  top,
+  accent,
+  type,
+}: {
+  text: string;
+  top: number;
+  accent: string;
+  type: CameraType;
+}) {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const look = useLook();
-  const { lines, size } = bigLayout(text, { width, height });
+  const pair = typePair(type);
+  const block = behindBlock(text, type, { width, height });
+  const { lines, size } = block;
   const scale = interpolate(frame, [0, 5], [1.14, 1], {
     ...clamp,
     easing: Easing.out(Easing.cubic),
@@ -336,6 +421,31 @@ function BigText({ text, top, accent }: { text: string; top: number; accent: str
   // A dark color needs a light edge, or it is lost on a dark wall.
   const edge = isDark(accent) ? "white" : INK;
   const step = size * 0.035;
+  const relief = {
+    color: accent,
+    textShadow: [1, 2].map((n) => `${step * n * 0.6}px ${step * n * 0.6}px 0 ${edge}`).join(","),
+  };
+  if (pair) {
+    return (
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: top * height,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <TypeLines
+          block={block}
+          pair={pair}
+          accent={accent}
+          title={relief}
+          second={{ color: "white", textShadow: SHADOW }}
+        />
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -346,20 +456,17 @@ function BigText({ text, top, accent }: { text: string; top: number; accent: str
         fontFamily: look.family,
         fontWeight: look.weight,
         fontSize: size,
-        lineHeight: BIG_LINE,
+        lineHeight: BRAND_LINE,
         letterSpacing: "-0.02em",
         textTransform: "uppercase",
         textAlign: "center",
         whiteSpace: "nowrap",
-        color: accent,
-        textShadow: [1, 2]
-          .map((n) => `${step * n * 0.6}px ${step * n * 0.6}px 0 ${edge}`)
-          .join(","),
+        ...relief,
         transform: `scale(${scale})`,
       }}
     >
       {lines.map((line) => (
-        <div key={line}>{line}</div>
+        <div key={line.text}>{line.text}</div>
       ))}
     </div>
   );
@@ -408,11 +515,13 @@ function Sign({
   frames,
   top,
   accent,
+  type,
 }: {
   text: string;
   frames: number;
   top: number;
   accent: string;
+  type: CameraType;
 }) {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
@@ -421,7 +530,11 @@ function Sign({
   const p = spring({ frame, fps, config: { damping: 15, stiffness: 190 } });
   const out = interpolate(frame, [frames - 8, frames], [0, 1], clamp);
   const { number, label } = signParts(text);
+  const pair = typePair(type);
+  const { title, second } = signText(label, type);
   const away = 900 * unit;
+  // A dark color is lost on the dark strip.
+  const tint = isDark(accent) ? "white" : accent;
   return (
     <div
       style={{
@@ -438,6 +551,7 @@ function Sign({
         lineHeight: SIGN.line,
         letterSpacing: "-0.02em",
         textTransform: "uppercase",
+        ...(pair ? faceStyle(pair.title, pair.sign.title * unit) : {}),
       }}
     >
       {number ? (
@@ -458,7 +572,12 @@ function Sign({
           padding: `${SIGN.above * unit}px ${40 * unit}px ${SIGN.below * unit}px ${number ? 34 * unit : 60 * unit}px`,
         }}
       >
-        {label}
+        {title}
+        {pair && second ? (
+          <div style={{ ...faceStyle(pair.second, pair.sign.second * unit), color: tint }}>
+            {second}
+          </div>
+        ) : null}
       </span>
     </div>
   );
@@ -754,10 +873,12 @@ function ClosingCard({
   logo,
   accent,
   lead,
+  type,
 }: {
   text: string;
   logo: string | null;
   accent: string;
+  type: CameraType;
   /** Frames it starts before the talk ends: the sheets come in over its last words. */
   lead: number;
 }) {
@@ -768,6 +889,15 @@ function ClosingCard({
   const sheet = (at: number) =>
     interpolate(frame, [at, at + 9], [-1.35, 0], { ...clamp, easing: Easing.out(Easing.cubic) });
   const land = spring({ frame: frame - lead, fps, config: { damping: 14, stiffness: 150 } });
+  const pair = typePair(type);
+  const rise = (i: number): CSSProperties => {
+    const p = spring({
+      frame: frame - lead - (logo ? 18 : 6) - i * 2,
+      fps,
+      config: { damping: 15, stiffness: 190 },
+    });
+    return { opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` };
+  };
   const drift = 1 + 0.025 * Math.max(0, (frame - lead - 10) / fps);
   const layer = (at: number, color: string) => (
     <AbsoluteFill style={{ transform: `translateX(${sheet(at) * width}px)`, overflow: "visible" }}>
@@ -812,38 +942,44 @@ function ClosingCard({
             }}
           />
         ) : null}
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: `0 ${18 * unit}px`,
-            maxWidth: 960 * unit,
-            fontFamily: look.family,
-            fontWeight: look.weight,
-            fontSize: 70 * unit,
-            lineHeight: 1.15,
-            letterSpacing: "-0.02em",
-            color: "white",
-          }}
-        >
-          {text.split(" ").map((word, i) => {
-            const p = spring({
-              frame: frame - lead - (logo ? 18 : 6) - i * 2,
-              fps,
-              config: { damping: 15, stiffness: 190 },
-            });
-            return (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
-                key={i}
-                style={{ opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` }}
-              >
+        {pair && text ? (
+          <div style={{ color: "white" }}>
+            <TypeLines
+              block={typeBlock(text, pair, {
+                width: 920 * unit,
+                height: 330 * unit,
+                short: 760 * unit,
+              })}
+              pair={pair}
+              accent={isDark(accent) ? "white" : accent}
+            >
+              {(line, index) => <Words text={line.text} style={(i) => rise(index + i)} />}
+            </TypeLines>
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: `0 ${18 * unit}px`,
+              maxWidth: 960 * unit,
+              fontFamily: look.family,
+              fontWeight: look.weight,
+              fontSize: 70 * unit,
+              lineHeight: 1.15,
+              letterSpacing: "-0.02em",
+              color: "white",
+            }}
+          >
+            {text.split(" ").map((word, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+              <span key={i} style={rise(i)}>
                 {word}
               </span>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </AbsoluteFill>
     </AbsoluteFill>
   );
@@ -910,6 +1046,7 @@ function Talk({
 
 export function CameraVideo(props: CameraVideoProps) {
   const look = lookOf(props.font);
+  const pair = typePair(props.type);
   const groups = useMemo(() => captionGroups(props.captions.words), [props.captions.words]);
   const frames = cameraVideoFrames(props);
   const { music, effects, takes } = props.sound;
@@ -934,6 +1071,14 @@ export function CameraVideo(props: CameraVideoProps) {
       <FootageColor color={props.color}>
         <AbsoluteFill style={{ backgroundColor: "black" }}>
           {props.font ? <FontGate look={look} /> : null}
+          {pair
+            ? [pair.title, pair.second].map((face) => (
+                <FontGate
+                  key={face.family}
+                  look={{ family: faceFamily(face), weight: face.weight, italic: face.italic }}
+                />
+              ))
+            : null}
           <Camera props={props}>
             {props.pieces.map((piece) => (
               <Sequence
@@ -948,7 +1093,12 @@ export function CameraVideo(props: CameraVideoProps) {
           </Camera>
           {props.behind.map((text) => (
             <Sequence key={text.from} from={text.from} durationInFrames={text.frames}>
-              <BigText text={text.text} top={text.top} accent={props.accent ?? WARM} />
+              <BigText
+                text={text.text}
+                top={text.top}
+                accent={props.accent ?? WARM}
+                type={props.type}
+              />
             </Sequence>
           ))}
           {under?.masks ? (
@@ -1007,7 +1157,16 @@ export function CameraVideo(props: CameraVideoProps) {
           <SideLogo props={props} />
           {props.hook ? (
             <Sequence durationInFrames={props.hook.frames}>
-              <Hook {...props.hook} />
+              {pair && props.hook.block ? (
+                <PairHook
+                  block={props.hook.block}
+                  pair={pair}
+                  frames={props.hook.frames}
+                  accent={props.accent ?? WARM}
+                />
+              ) : (
+                <Hook {...props.hook} />
+              )}
             </Sequence>
           ) : null}
           {props.signs.map((sign) => (
@@ -1017,6 +1176,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 frames={sign.frames}
                 top={sign.top}
                 accent={props.accent ?? WARM}
+                type={props.type}
               />
             </Sequence>
           ))}
@@ -1080,6 +1240,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 logo={props.closing.logo ? resolve(props.base, props.closing.logo) : null}
                 accent={props.accent ?? WARM}
                 lead={Math.min(CLOSING_LEAD, props.closing.from)}
+                type={props.type}
               />
             </Sequence>
           ) : null}

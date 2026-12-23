@@ -122,6 +122,11 @@ export const brands = pgTable(
     footageColor: jsonb("footage_color").$type<Record<string, number>>(),
     /** The phrase every new on-camera video ends with (ADR 0046, T1); null: the AI's. */
     videoClosing: text("video_closing"),
+    /**
+     * The types every new on-camera video starts with (ADR 0047), validated with `cameraTypeSchema`
+     * (packages/video) where it is used; null: the ones of every new video.
+     */
+    videoType: text("video_type"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

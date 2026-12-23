@@ -26,6 +26,7 @@ import {
   strongWords,
 } from "./plan";
 import type { CameraStyle } from "./style";
+import type { CameraType } from "./type";
 
 type Piece = CameraPlanDoc["pieces"][number];
 
@@ -182,6 +183,12 @@ export function removeBig(plan: CameraPlanDoc, at: number): CameraPlanDoc {
 export const setCameraStyle = (plan: CameraPlanDoc, style: CameraStyle): CameraPlanDoc => ({
   ...plan,
   style,
+});
+
+/** The types of its texts (ADR 0047). */
+export const setCameraType = (plan: CameraPlanDoc, type: CameraType): CameraPlanDoc => ({
+  ...plan,
+  type,
 });
 
 /** The word where the logo comes in beside the face, or null: none. */

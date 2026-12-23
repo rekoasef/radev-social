@@ -65,6 +65,7 @@ export const Root = () => (
         {
           format: "9x16",
           style: "lively",
+          type: "brand",
           sideLogo: null,
           color: null,
           people: [],

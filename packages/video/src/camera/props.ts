@@ -6,7 +6,7 @@ import type { EditPropsAsset } from "../edits/props";
 import type { EditCaptions } from "../edits/voice";
 import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
-import { bigLayout, bigTop, fillOf, headFromFace, openShots } from "./big";
+import { bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { markInFrame } from "./mark";
@@ -28,8 +28,9 @@ import {
   DEFAULT_FACE,
   faceInFrame,
 } from "./shots";
-import { signTop } from "./signs";
+import { roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
+import { behindBlock, type CameraType, hookBlock, type TypeBlock, typePair } from "./type";
 
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
 // the render build it the same way, only with other copies of the files.
@@ -69,6 +70,8 @@ export type CameraSignSpan = { text: string; from: number; frames: number };
 export type CameraVideoProps = {
   format: EditFormat;
   style: CameraStyle;
+  /** The types of the big texts, the signs and the end card (ADR 0047). */
+  type: CameraType;
   /** The footage's color (K1); null: as it was filmed. */
   color: ColorSettings | null;
   /** The recordings, in order: usually one (several: C10). */
@@ -98,8 +101,8 @@ export type CameraVideoProps = {
      */
     mark: { at: number; box: [number, number, number, number] } | null;
   }[];
-  /** The big text at the start (C4b). */
-  hook: { text: string; frames: number } | null;
+  /** The big text at the start (C4b); `block`: how it is drawn in a pair of types. */
+  hook: { text: string; frames: number; block?: TypeBlock } | null;
   /**
    * The big words behind the person, and the text at the start if it goes with them (C7).
    */
@@ -187,6 +190,7 @@ export type CameraVideoPropsInput = {
     | "faces"
     | "hook"
     | "hookBehind"
+    | "type"
     | "style"
     | "logoAt"
     | "signs"
@@ -212,6 +216,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const { edit, plan, transcript } = input;
   const style = plan.style ?? "lively";
   const sober = style === "sober";
+  const type = plan.type ?? "brand";
   const usable = input.assets.filter((a) => a.preparedFile && a.preparedAt && !a.problem);
   // Without its places (a transcript of a single recording), it is the plan's.
   const parts = transcript.parts ?? [{ assetId: plan.assetId, from: 0 }];
@@ -326,6 +331,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     covers,
     ...onTime,
     format: edit.format,
+    type,
   });
   // Sober: no word stands out in the captions, nor sounds.
   const words = cameraCaptionWords(plan, transcript, pieces).map((w) =>
@@ -369,11 +375,27 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       faceAt: onTime.faceAt,
       markedAt: (frame) => Boolean(markedFace(plan, personOf(frame)?.asset ?? "")),
       captions,
+      type,
     }),
   }));
+  const pair = typePair(type);
+  const hook = texts.hook &&
+    pair && {
+      ...texts.hook,
+      block: hookBlock(
+        texts.hook.text,
+        pair,
+        roomAbove(
+          { from: 0, frames: texts.hook.frames },
+          { format: edit.format, shots, covers, faceAt: onTime.faceAt },
+        ),
+        EDIT_SIZE[edit.format],
+      ),
+    };
   return {
     format: edit.format,
     style,
+    type,
     sideLogo:
       sober && logoSrc
         ? sideLogo(plan, transcript, pieces, { ...texts, signs }, covers, onTime, logoSrc)
@@ -382,6 +404,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     people,
     shots,
     ...texts,
+    hook: hook || texts.hook,
     signs,
     pieces: placedPieces,
     covers,
@@ -502,6 +525,7 @@ function cameraTexts(
   picture: {
     covers: readonly { from: number; frames: number }[];
     format: EditFormat;
+    type: CameraType;
   } & FaceOnTime,
 ): Pick<CameraVideoProps, "hook" | "behind" | "steps" | "compare" | "closing"> & {
   signs: CameraSignSpan[];
@@ -575,7 +599,7 @@ function cameraTexts(
   // Behind the person: only where the person is seen, and never with another text up there.
   const size = EDIT_SIZE[picture.format];
   const top = (text: string, from: number) =>
-    bigTop(bigLayout(text, size), headFromFace(picture.faceAt(from)), size);
+    bigTop(behindBlock(text, picture.type, size), headFromFace(picture.faceAt(from)), size);
   const busy = [...picture.covers, ...signs].sort((a, b) => a.from - b.from);
   const busyAt = (frame: number) => busy.some((b) => frame >= b.from && frame < b.from + b.frames);
   const busyAfter = (frame: number) => busy.find((b) => b.from >= frame)?.from ?? talk;

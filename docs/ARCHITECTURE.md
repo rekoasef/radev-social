@@ -690,3 +690,7 @@ Con la edición aprobada, «Para publicar» pide el texto o la portada (`request
 ### 15.4 El cierre fijo de la marca (ADR 0046, T1)
 
 `brands.video_closing` (migración `0052`), cargado en Identidad: la frase de la placa final de los videos a cámara nuevos. La pone el código (`withBrandClosing`, después de los controles): el plan guarda `closing` (la que se ve), `brandClosing` (la de la marca al hacer el primer corte) y `aiClosing` (la que propuso la IA). Un corte rehecho mantiene la del video, y en `plan-actual.json` la IA ve la suya, no la de la marca. En el panel, debajo de «Placa final», un botón pasa de una a otra.
+
+### 15.5 Tipografías combinadas (ADR 0047)
+
+`packages/video/src/camera/type.ts` tiene las seis combinaciones, parte la frase en título y resto (`splitText`) y calcula renglones y tamaños (`typeBlock`), sin I/O: el panel, el render y el recorte de la persona (`placeBehind`) usan la misma cuenta. El plan guarda `type`; sin él, la tipografía de la marca. El primer corte toma `brands.video_type` (migración `0053`) o `impact`; los siguientes conservan el del video. Las dibuja `render/type-text.tsx`, y `FontGate` espera a que carguen.

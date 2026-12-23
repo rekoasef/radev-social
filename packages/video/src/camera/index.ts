@@ -14,3 +14,4 @@ export * from "./signs";
 export * from "./sound";
 export * from "./split";
 export * from "./style";
+export * from "./type";

@@ -11,8 +11,10 @@ import {
 import {
   COLOR_LOOKS,
   type ColorSettings,
+  cameraTypeSchema,
   colorLookOf,
   colorSchema,
+  DEFAULT_CAMERA_TYPE,
   isNaturalColor,
 } from "@radev/video";
 import type { Metadata } from "next";
@@ -20,6 +22,7 @@ import { notFound } from "next/navigation";
 import { BrandTabs } from "@/components/brands/brand-tabs";
 import { IdentityEditor } from "@/components/brands/identity-editor";
 import { VideoClosingForm } from "@/components/brands/video-closing-form";
+import { VideoTypeForm } from "@/components/brands/video-type-form";
 import { Plate } from "@/components/console/plate";
 import { mediaUrl, ROLE_LABELS } from "@/lib/brand-assets";
 import { db } from "@/lib/db";
@@ -38,6 +41,7 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
   const tokens = parsed.ok ? parsed.theme.tokens : defaultTokens(preset);
   const assets = await listBrandAssets(db, brand.id);
   const stored = colorSchema.safeParse(brand.footageColor);
+  const videoType = cameraTypeSchema.safeParse(brand.videoType);
   const footage = stored.success && !isNaturalColor(stored.data) ? stored.data : null;
 
   return (
@@ -105,6 +109,19 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
         <VideoClosingForm
           slug={brand.slug}
           closing={brand.videoClosing}
+          readOnly={brand.archivedAt !== null}
+        />
+      </section>
+      <section aria-labelledby="video-type-heading" className="flex flex-col gap-3">
+        <Plate id="video-type-heading">Tipografías de los videos</Plate>
+        <p className="max-w-[70ch] text-sm text-ink-dim">
+          Con cuáles arrancan los videos a cámara nuevos de {brand.name}: un título grande y otra
+          letra para el resto de la frase. En cada video podés elegir otras. Los videos que ya
+          existen conservan las suyas.
+        </p>
+        <VideoTypeForm
+          slug={brand.slug}
+          type={videoType.success ? videoType.data : DEFAULT_CAMERA_TYPE}
           readOnly={brand.archivedAt !== null}
         />
       </section>

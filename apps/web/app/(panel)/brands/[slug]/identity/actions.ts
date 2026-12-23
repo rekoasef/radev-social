@@ -6,10 +6,11 @@ import {
   listBrandAssets,
   setBrandFootageColor,
   setBrandVideoClosing,
+  setBrandVideoType,
   updateBrandTheme,
 } from "@radev/db";
 import { type BrandTheme, checkTheme, type StylePreset } from "@radev/slides";
-import { CAMERA_TEXT_MAX } from "@radev/video";
+import { CAMERA_TEXT_MAX, CAMERA_TYPE_LABELS, cameraTypeSchema } from "@radev/video";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -120,5 +121,29 @@ export async function saveVideoClosingAction(
     message: parsed.data.closing
       ? "Guardado: los videos nuevos terminan con esta frase."
       : "Guardado: la frase la propone la IA en cada video.",
+  };
+}
+
+export type VideoTypeState = VideoClosingState;
+
+/** The types the brand's new on-camera videos start with (ADR 0047). */
+export async function saveVideoTypeAction(
+  _previous: VideoTypeState,
+  form: FormData,
+): Promise<VideoTypeState> {
+  await requireOperator();
+  const parsed = z
+    .object({ slug: z.string().min(1), type: cameraTypeSchema })
+    .safeParse({ slug: form.get("slug"), type: form.get("type") });
+  if (!parsed.success) return { status: "error", message: "Elegí una de la lista." };
+  const brand = await getBrandBySlug(db, parsed.data.slug);
+  if (!brand || brand.archivedAt) {
+    return { status: "error", message: "Esa marca no existe o está archivada." };
+  }
+  await setBrandVideoType(db, brand.id, parsed.data.type);
+  revalidatePath(`/brands/${brand.slug}/identity`);
+  return {
+    status: "ok",
+    message: `Guardado: los videos nuevos arrancan con «${CAMERA_TYPE_LABELS[parsed.data.type].name}».`,
   };
 }

@@ -563,6 +563,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
           readFile: (path: string) => readFile(path),
           brandColor: async (id: string) => (await getBrandById(db, id))?.footageColor ?? null,
           brandClosing: async (id: string) => (await getBrandById(db, id))?.videoClosing ?? null,
+          brandType: async (id: string) => (await getBrandById(db, id))?.videoType ?? null,
           now: () => new Date(),
           log: jobLog,
         };

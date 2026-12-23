@@ -57,7 +57,11 @@ export function bigLayout(text: string, frame: Size): BigLayout {
 }
 
 /** The top of the block (0 to 1 of the frame) for a head whose top is at `head` (0 to 1). */
-export function bigTop(layout: BigLayout, head: number, frame: Size): number {
+export function bigTop(
+  layout: Pick<BigLayout, "size" | "height">,
+  head: number,
+  frame: Size,
+): number {
   const top = head * frame.height + layout.size * BEHIND - layout.height;
   return Math.max(HIGHEST, top / frame.height);
 }
@@ -145,7 +149,7 @@ export const MOST_HIDDEN = 0.45;
  * hand up in some does not move it), and `behind: false` if it could not be read or there is nobody.
  */
 export function placeBehind(
-  text: string,
+  layout: Pick<BigLayout, "size" | "width" | "height">,
   mattes: readonly Matte[],
   fill: { x: number; y: number },
   frame: Size,
@@ -156,7 +160,6 @@ export function placeBehind(
     .sort((a, b) => a - b);
   const head = heads[Math.floor(heads.length / 2)];
   if (head === undefined || heads.length < mattes.length / 2) return null;
-  const layout = bigLayout(text, frame);
   const top = bigTop(layout, head, frame);
   const block = { top, width: layout.width / frame.width, height: layout.height / frame.height };
   const hidden = mattes.reduce((sum, m) => sum + hiddenPart(m, fill, block), 0) / mattes.length;

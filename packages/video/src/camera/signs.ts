@@ -8,6 +8,7 @@ import { signParts } from "./plan";
 import { type CameraFace, type CameraShot, personMove, zoomAt } from "./shots";
 import { SPLIT, splitMove, splitZoom } from "./split";
 import { HEAD } from "./style";
+import { type CameraType, faceWidth, signText, typePair } from "./type";
 
 /** The sign's letter and what is around it, on a short side of 1080 (`Sign` draws with these). */
 export const SIGN = { size: 76, line: 1.1, above: 14, below: 18, widest: 0.92 } as const;
@@ -34,11 +35,37 @@ export type SignScene = {
   /** Whether the operator marked that face; if not, where it is is only a guess. */
   markedAt(frame: number): boolean;
   captions: EditCaptions;
+  /** The types of the texts. */
+  type: CameraType;
 };
 
 /** How big a sign is, in pixels of the frame: a guess of its width, on the wide side. */
-function signSize(text: string, frame: { width: number }, unit: number) {
+function signSize(text: string, type: CameraType, frame: { width: number }, unit: number) {
   const { number, label } = signParts(text);
+  const pair = typePair(type);
+  if (pair) {
+    const { title, second } = signText(label, type);
+    const most = frame.width * SIGN.widest - SIDES * unit;
+    const parts = [
+      {
+        width: faceWidth(`${number ?? ""}${title}`, pair.title),
+        face: pair.title,
+        size: pair.sign.title,
+      },
+      ...(second
+        ? [{ width: faceWidth(second, pair.second), face: pair.second, size: pair.sign.second }]
+        : []),
+    ].map(({ width, face, size }) => ({
+      width: width * size * unit,
+      line: face.line * size * unit,
+    }));
+    return {
+      width: Math.min(most, Math.max(...parts.map((p) => p.width))) + SIDES * unit,
+      height:
+        (SIGN.above + SIGN.below) * unit +
+        parts.reduce((sum, p) => sum + Math.max(1, Math.ceil(p.width / most)) * p.line, 0),
+    };
+  }
   const letters = (bigWidth(number ?? "") + bigWidth(label)) * NARROWER * SIGN.size * unit;
   const most = frame.width * SIGN.widest;
   const lines = Math.max(1, Math.ceil(letters / Math.max(1, most - SIDES * unit)));
@@ -49,7 +76,11 @@ function signSize(text: string, frame: { width: number }, unit: number) {
 }
 
 /** Where the head is on a frame, with the camera as it is there; null if it is not seen. */
-function headAt(scene: SignScene, at: number, unit: number): Box | null {
+function headAt(
+  scene: Pick<SignScene, "format" | "shots" | "covers" | "faceAt">,
+  at: number,
+  unit: number,
+): Box | null {
   const { width, height } = EDIT_SIZE[scene.format];
   const face = scene.faceAt(at);
   const cover = scene.covers.find((c) => at >= c.from && at < c.from + c.frames);
@@ -66,11 +97,26 @@ function headAt(scene: SignScene, at: number, unit: number): Box | null {
   return { left: x - half, right: x + half, top: y - half, bottom: y + half };
 }
 
+/** How far down it can go without touching the head while a text is up there; null: nobody is seen. */
+export function roomAbove(
+  span: Span,
+  scene: Pick<SignScene, "format" | "shots" | "covers" | "faceAt">,
+): number | null {
+  const frame = EDIT_SIZE[scene.format];
+  const unit = Math.min(frame.width, frame.height) / 1080;
+  let room: number | null = null;
+  for (let at = span.from; at < span.from + span.frames; at++) {
+    const head = headAt(scene, at, unit);
+    if (head) room = Math.min(room ?? Infinity, (head.top - AIR * unit) / frame.height);
+  }
+  return room;
+}
+
 /** The top of a sign, from 0 to 1 of the frame. */
 export function signTop(sign: Span & { text: string }, scene: SignScene): number {
   const frame = EDIT_SIZE[scene.format];
   const unit = Math.min(frame.width, frame.height) / 1080;
-  const size = signSize(sign.text, frame, unit);
+  const size = signSize(sign.text, scene.type, frame, unit);
   const heads: Box[] = [];
   let guessed = false;
   for (let at = sign.from; at < sign.from + sign.frames; at++) {

@@ -159,6 +159,32 @@ test("con dos grabaciones, el texto las separa y cada una tiene su cara", async 
   expect(face).toBeUndefined();
 });
 
+test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({ page, db }) => {
+  // An edit from before keeps the brand's.
+  await page.goto(EDIT);
+  const types = page.getByLabel("Tipografías del video");
+  await expect(types).toHaveValue("brand");
+  await types.selectOption("Afiche");
+  await expect(page.getByText(/Alta y angosta/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Guardar", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({ type: "poster" });
+  await page.reload();
+  await expect(types).toHaveValue("poster");
+
+  await page.goto(`/brands/${BRAND_SLUG}/identity`);
+  const brandTypes = page.getByRole("combobox", { name: "Tipografías de los videos" });
+  await expect(brandTypes).toHaveValue("impact");
+  await brandTypes.selectOption("Elegante");
+  await page.getByRole("button", { name: "Guardar las tipografías" }).click();
+  await expect(page.getByText("los videos nuevos arrancan con «Elegante»")).toBeVisible();
+  const stored = await db.query("select video_type from brands where id = $1", [IDS.brand]);
+  expect(stored.rows[0]).toMatchObject({ video_type: "elegant" });
+});
+
 test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)", async ({
   page,
   db,

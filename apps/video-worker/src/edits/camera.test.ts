@@ -110,6 +110,7 @@ function setup(
     documents?: Partial<Record<"transcript" | "catalog" | "plan" | "script", unknown>>;
     brandColor?: unknown;
     brandClosing?: unknown;
+    brandType?: unknown;
   } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
@@ -154,6 +155,7 @@ function setup(
     readFile: async () => new Uint8Array([1]),
     brandColor: async () => over.brandColor ?? null,
     brandClosing: async () => over.brandClosing ?? null,
+    brandType: async () => over.brandType ?? null,
     now: () => at,
     log: createLogger({ service: "test" }, "error"),
   };
@@ -365,6 +367,25 @@ describe("planCameraEdit", () => {
     });
     await own.run();
     expect(planOf(own.calls)?.data).toMatchObject({ closing: "Se nota la calidad", brandClosing });
+  });
+
+  it("starts with the brand's types, and a new cut keeps the video's (ADR 0047)", async () => {
+    const branded = edit({ brandId: "b1" });
+    const typeOf = async (over: Parameters<typeof setup>[1]) => {
+      const t = setup([seen, cut()], { edit: branded, ...over });
+      await t.run();
+      return (planOf(t.calls)?.data as { type?: string } | undefined)?.type;
+    };
+    expect(await typeOf({})).toBe("impact");
+    expect(await typeOf({ brandType: "poster" })).toBe("poster");
+    expect(await typeOf({ brandType: "comic" })).toBe("impact");
+    const t = setup([seen, cut()], { edit: branded });
+    await t.run();
+    const plan = planOf(t.calls)?.data as object;
+    const again = { brandType: "poster", documents: { plan: { ...plan, type: "street" } } };
+    expect(await typeOf(again)).toBe("street");
+    const { type: _none, ...before } = plan as { type?: string };
+    expect(await typeOf({ brandType: "poster", documents: { plan: before } })).toBeUndefined();
   });
 
   it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {

@@ -138,3 +138,15 @@ export async function setBrandVideoClosing(
     .set({ videoClosing: closing, updatedAt: new Date() })
     .where(eq(brands.id, brandId));
 }
+
+/** The types the brand's new on-camera videos start with (ADR 0047); null: the usual ones. */
+export async function setBrandVideoType(
+  db: Database,
+  brandId: string,
+  type: string | null,
+): Promise<void> {
+  await db
+    .update(brands)
+    .set({ videoType: type, updatedAt: new Date() })
+    .where(eq(brands.id, brandId));
+}

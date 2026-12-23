@@ -312,11 +312,15 @@ describe("where a big word goes (C7)", () => {
 
   it("does not move for a hand up in a few frames; in front without air or without a person", () => {
     const usual = Array.from({ length: 9 }, () => person(0.3));
-    const place = placeBehind("BASURA", usual, whole, FRAME);
+    const place = placeBehind(bigLayout("BASURA", FRAME), usual, whole, FRAME);
     expect(place?.behind).toBe(true);
-    expect(placeBehind("BASURA", [person(0.05), ...usual], whole, FRAME)?.top).toBe(place?.top);
-    expect(placeBehind("BASURA", [person(0.02, 0.8)], whole, FRAME)?.behind).toBe(false);
-    expect(placeBehind("BASURA", [person(1)], whole, FRAME)).toBeNull();
+    expect(
+      placeBehind(bigLayout("BASURA", FRAME), [person(0.05), ...usual], whole, FRAME)?.top,
+    ).toBe(place?.top);
+    expect(placeBehind(bigLayout("BASURA", FRAME), [person(0.02, 0.8)], whole, FRAME)?.behind).toBe(
+      false,
+    );
+    expect(placeBehind(bigLayout("BASURA", FRAME), [person(1)], whole, FRAME)).toBeNull();
   });
 
   it("asks for the recording's frames, one run per piece of the talk", () => {

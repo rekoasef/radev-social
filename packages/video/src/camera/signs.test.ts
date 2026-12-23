@@ -11,6 +11,7 @@ const scene = (over: Partial<SignScene> & { face?: CameraFace | null; zoom?: num
     covers: [],
     faceAt: () => face,
     markedAt: () => true,
+    type: "brand",
     captions: { show: true, y: 0.72, size: "medium" },
     ...rest,
   } satisfies SignScene;

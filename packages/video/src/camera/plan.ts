@@ -17,6 +17,7 @@ import {
 } from "./cut";
 import { markBoxSchema } from "./mark";
 import { cameraStyleSchema } from "./style";
+import { cameraTypeSchema } from "./type";
 
 const focusSchema = z.enum(["left", "center", "right", "sides"]);
 
@@ -303,6 +304,8 @@ export const cameraPlanDocSchema = z.object({
   hookBehind: z.boolean().optional(),
   /** How it looks (C9), chosen by the operator; without it, the lively one. */
   style: cameraStyleSchema.optional(),
+  /** The types of its texts (ADR 0047); cuts made before have none: the brand's. */
+  type: cameraTypeSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
   logoAt: z.number().int().min(0).nullable().optional(),
   /** The steps (C6a); cuts made before have none. */

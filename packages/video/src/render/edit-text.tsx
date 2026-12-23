@@ -18,7 +18,7 @@ const FONT = "'Hanken Grotesk Variable', sans-serif";
 export type EditFont = { family: string; weight: number } | null;
 
 /** La tipografía de los textos: la de la marca (nunca más fina que 700, sobre video) o Hanken. */
-export type Look = { family: string; weight: number };
+export type Look = { family: string; weight: number; italic?: boolean };
 export const LookContext = createContext<Look>({ family: FONT, weight: 900 });
 export const useLook = () => useContext(LookContext);
 
@@ -38,14 +38,15 @@ function useFontReady(look: Look) {
   const [handle] = useState(() =>
     getRemotionEnvironment().isRendering ? delayRender("Brand font") : null,
   );
+  const style = look.italic ? "italic" : "normal";
   useEffect(() => {
     if (handle === null) return;
     const done = () => continueRender(handle);
     // The package has no DOM types: the composition only ever runs in a browser (Chrome or the panel).
     const fonts = (globalThis as { document?: { fonts?: FontLoader } }).document?.fonts;
-    if (fonts) fonts.load(`${look.weight} 40px ${look.family}`).then(done, done);
+    if (fonts) fonts.load(`${style} ${look.weight} 40px ${look.family}`).then(done, done);
     else done();
-  }, [handle, look.family, look.weight, continueRender]);
+  }, [handle, style, look.family, look.weight, continueRender]);
 }
 
 export function FontGate({ look }: { look: Look }) {

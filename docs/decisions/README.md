@@ -50,3 +50,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0044 | Guion para grabar (videos a cámara) | aceptada |
 | 0045 | Paquete para publicar una edición | aceptada |
 | 0046 | Tramos fijos de la marca | aceptada |
+| 0047 | Tipografías combinadas en los videos a cámara | aceptada |

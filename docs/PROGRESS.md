@@ -10,6 +10,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Tipografías combinadas (rama `feat/type-pairs`, sale de `fix/signs-off-the-face`, 2026-12-23, ADR 0047).** Seis combinaciones de título grande y otra letra para el resto de la frase, en el texto del comienzo, las palabras gigantes, los carteles y la placa final. Se elige una por video («Tipografías», en el corte) y cada marca puede tener la suya (Identidad, migración `0053`); por defecto, Impacto. Las ediciones hechas no cambian.
+> - Verificado: tipos, 1.966 tests, el recorrido de Playwright (28) y cuadros reales de las seis, adelante y detrás de la persona recortada, y de dos en horizontal.
+> - **No probado:** un corte real de la IA con esto; el `video-worker` local tiene la imagen anterior y hay que reconstruirla. En horizontal con una grabación vertical, el texto del comienzo pisa la cara (ya pasaba).
+> - Sigue, por confirmar: animaciones de texto, cámara y transiciones, más efectos de sonido.
+>
 > **▶ Los carteles no tapan la cara (rama `fix/signs-off-the-face`, sale de `feat/guides-from-requests`, 2026-12-23).** El cartel tenía una altura fija (14 %) y la cámara, al acercarse, llevaba la cabeza ahí. Ahora `signTop` calcula una vez por cartel si entra arriba sin tocar la cabeza; si no, va debajo del mentón y sobre los subtítulos. Con la cara sin marcar va siempre abajo; sobre una toma a cuadro entero, arriba. Sin migración: las ediciones hechas lo toman al volver a exportar.
 > - Verificado: tests y los tres carteles del video de prueba renderizados antes y después, con y sin la cara marcada.
 > - **Pedido por el operador (2026-12-23): que la edición se vea profesional.** Plan aprobado, de a uno y mirando cuadros: (1) tipografías combinadas (título grande con otra letra abajo), primero una muestra de 6 para elegir; después, por confirmar, (2) animaciones de texto, (3) cámara y transiciones, (4) más efectos de sonido.
@@ -29,7 +34,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
-> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face` → `feat/type-pairs`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
 > - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
 > - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
 >

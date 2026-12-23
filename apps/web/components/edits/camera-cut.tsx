@@ -13,12 +13,15 @@ import {
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
   CAMERA_TEXT_MAX,
+  CAMERA_TYPE_LABELS,
   type CameraFace,
   type CameraPlanDoc,
   type CameraSoundMake,
   type CameraStyle,
+  type CameraType,
   cameraCaptionsOf,
   cameraSoundOf,
+  cameraTypeSchema,
   coverDrift,
   DEFAULT_MARK_SIZE,
   endsWithBrand,
@@ -39,6 +42,7 @@ import {
   setCameraSound,
   setCameraStyle,
   setCameraText,
+  setCameraType,
   setCardPhoto,
   setCardText,
   setCompare,
@@ -390,6 +394,12 @@ export function CameraCut({
           <StyleChoice
             style={view.player.style}
             onChange={(style) => change((p) => setCameraStyle(p, style))}
+          />
+        </PanelSection>
+        <PanelSection title="Tipografías">
+          <TypeChoice
+            type={view.player.type}
+            onChange={(type) => change((p) => setCameraType(p, type))}
           />
         </PanelSection>
         <PanelSection title="Subtítulos">
@@ -886,6 +896,40 @@ function StyleChoice({
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/** The types of the big texts, the signs and the end card (ADR 0047). */
+function TypeChoice({
+  type,
+  onChange,
+}: {
+  type: CameraType;
+  onChange: (type: CameraType) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">
+        Tipografías del video
+      </label>
+      <select
+        id={id}
+        value={type}
+        onChange={(e) => onChange(cameraTypeSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(CAMERA_TYPE_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">
+        {CAMERA_TYPE_LABELS[type].hint} En el texto del comienzo, las palabras gigantes, los
+        carteles y la placa final.
+      </p>
+    </div>
   );
 }
 

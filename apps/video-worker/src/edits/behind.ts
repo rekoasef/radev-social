@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import {
+  behindBlock,
   behindRuns,
   type CameraVideoProps,
   EDIT_FPS,
@@ -71,7 +72,12 @@ export async function placeTextsBehind(
             mattes.push(matte);
           }
         }
-        const place = placeBehind(text.text, mattes, person.fill, EDIT_SIZE[props.format]);
+        const place = placeBehind(
+          behindBlock(text.text, props.type, EDIT_SIZE[props.format]),
+          mattes,
+          person.fill,
+          EDIT_SIZE[props.format],
+        );
         if (place?.behind) {
           for (const [f, matte] of mattes.entries()) {
             await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));

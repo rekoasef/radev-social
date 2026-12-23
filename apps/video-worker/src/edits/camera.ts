@@ -13,6 +13,7 @@ import {
   type CameraCatalog,
   type CameraClip,
   type CameraPlanDoc,
+  type CameraType,
   type ColorSettings,
   cameraCatalogAnswerSchema,
   cameraCatalogJson,
@@ -28,12 +29,14 @@ import {
   cameraPlanPrompt,
   cameraPlanRules,
   cameraTranscriptText,
+  cameraTypeSchema,
   checkCameraPlan,
   checkCameraTexts,
   colorSchema,
   coverOfWord,
   cutCovers,
   cutPieces,
+  DEFAULT_CAMERA_TYPE,
   EDIT_FPS,
   type EditTranscriptDoc,
   editTranscriptDocSchema,
@@ -79,6 +82,8 @@ export type PlanCameraDeps = {
   brandColor(brandId: string): Promise<unknown>;
   /** The phrase the brand's new videos end with (ADR 0046), unvalidated, or null. */
   brandClosing(brandId: string): Promise<unknown>;
+  /** The types the brand's new videos start with (ADR 0047), unvalidated, or null. */
+  brandType(brandId: string): Promise<unknown>;
   now(): Date;
   log: Logger;
 };
@@ -246,6 +251,9 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   if (color) plan = { ...plan, color };
   // So is the style (C9).
   if (previous.success && previous.data.style) plan = { ...plan, style: previous.data.style };
+  // And the types (ADR 0047): one from before keeps the brand's; a new one starts with a pair.
+  if (!planDoc) plan = { ...plan, type: await firstType(deps, edit.brandId) };
+  else if (previous.success && previous.data.type) plan = { ...plan, type: previous.data.type };
   // A cut that had the text at the start in front, chosen or from before C7, keeps it there.
   if (previous.success && previous.data.hook) {
     plan = { ...plan, hookBehind: previous.data.hookBehind ?? false };
@@ -387,6 +395,15 @@ async function frames(
 }
 
 /** The color a first cut starts with: the brand's (ADR 0043, K3), if it has a valid one. */
+/** The types an edit starts with: its brand's, or the ones of every new video. */
+export async function firstType(
+  deps: Pick<PlanCameraDeps, "brandType">,
+  brandId: string | null,
+): Promise<CameraType> {
+  const parsed = cameraTypeSchema.safeParse(brandId ? await deps.brandType(brandId) : null);
+  return parsed.success ? parsed.data : DEFAULT_CAMERA_TYPE;
+}
+
 export async function firstColor(
   deps: { brandColor(brandId: string): Promise<unknown> },
   brandId: string | null,
