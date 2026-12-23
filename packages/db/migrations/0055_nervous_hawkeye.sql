@@ -1,0 +1,2 @@
+ALTER TABLE "edits" DROP CONSTRAINT "edits_stage_valid";--> statement-breakpoint
+ALTER TABLE "edits" ADD CONSTRAINT "edits_stage_valid" CHECK ("edits"."stage" in ('uploading', 'preparing', 'transcribing', 'planning', 'checking', 'editing', 'voicing', 'rendering', 'in_review', 'approved', 'archived'));

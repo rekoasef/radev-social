@@ -196,11 +196,14 @@ export function completeEditJob(
   db: Executor,
   editId: string,
   documents: readonly EditDocumentOut[],
-  options: { now?: Date } = {},
+  /** `sendBack`: the check of a cut found something serious (ADR 0051). */
+  options: { now?: Date; event?: "jobDone" | "sendBack" } = {},
 ): Promise<EditTransitionOutcome> {
   return atomic(db, async (tx) => {
     for (const doc of documents) await addEditDocument(tx, { ...doc, editId });
-    const outcome = await transitionEdit(tx, editId, "jobDone", { now: options.now });
+    const outcome = await transitionEdit(tx, editId, options.event ?? "jobDone", {
+      now: options.now,
+    });
     if (!outcome.ok) throw new JobNotCompleted(outcome.reason);
     return outcome;
   }).catch((error) => {

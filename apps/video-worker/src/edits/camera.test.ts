@@ -107,7 +107,7 @@ function setup(
   over: {
     edit?: Edit;
     assets?: EditAsset[];
-    documents?: Partial<Record<"transcript" | "catalog" | "plan" | "script", unknown>>;
+    documents?: Partial<Record<"transcript" | "catalog" | "plan" | "script" | "check", unknown>>;
     brandColor?: unknown;
     brandClosing?: unknown;
     brandType?: unknown;
@@ -140,7 +140,7 @@ function setup(
     listAssets: async () => over.assets ?? [recording, filler],
     currentDocument: async (_id, kind) => {
       const data = documents[kind as keyof typeof documents];
-      return data ? { data } : null;
+      return data ? { version: 1, data } : null;
     },
     saveDocument: async (_id, document) => calls.saved.push(document),
     ai,
@@ -478,6 +478,40 @@ describe("planCameraEdit", () => {
     expect(planOf(t.calls)?.data).toMatchObject({
       sound: { ...mine, beatAt: made.sound.beatAt },
     });
+  });
+
+  it("corrects only what the check sent back, of this very cut (ADR 0051)", async () => {
+    const first = setup([seen, cut()]);
+    await first.run();
+    const plan = planOf(first.calls)?.data;
+    const problem = {
+      office: "image",
+      second: 4,
+      what: "El cartel tapa la boca.",
+      fix: "Sacalo.",
+      serious: true,
+    };
+    const check = {
+      planVersion: 1,
+      round: 1,
+      done: ["image"],
+      problems: [problem],
+      verdict: "back",
+    };
+    const again = (over: { check: object; note?: string }) =>
+      setup([cut()], {
+        edit: edit({ note: over.note ?? null }),
+        documents: { catalog: first.calls.saved[0]?.data, plan, check: over.check },
+      });
+    const back = again({ check });
+    expect(await back.run()).toBe("planned");
+    expect(back.requests[0]?.prompt).toContain("En 0:04: El cartel tapa la boca. → Sacalo.");
+    // The review of another cut, or a new request of the operator: nothing of it is corrected.
+    for (const other of [{ check: { ...check, planVersion: 2 } }, { check, note: "Más corto" }]) {
+      const t = again(other);
+      await t.run();
+      expect(t.requests[0]?.prompt).not.toContain("tapa la boca");
+    }
   });
 
   it("keeps the place of the circle on the same word when the cut is made again", async () => {

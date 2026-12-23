@@ -19,7 +19,6 @@ import type { CutOut } from "../matte";
 
 /** Inside the edit's folder; it is thrown away after the render. */
 export const MASKS_FOLDER = "masks";
-const RAW = `${MASKS_FOLDER}/frames.raw`;
 
 export type BehindDeps = {
   makeDir(path: string): Promise<void>;
@@ -39,9 +38,12 @@ export async function placeTextsBehind(
     /** The edit's folder in MEDIA_DIR and the recordings' copies, as in `props.people`. */
     folder: string;
     recordings: readonly { file: string; width: number; height: number }[];
+    /** The folder for the cut out person, inside the edit's. */
+    masks?: string;
   },
 ): Promise<CameraVideoProps> {
-  const { props, folder, recordings } = input;
+  const { props, folder, recordings, masks: root = MASKS_FOLDER } = input;
+  const raw = `${root}/frames.raw`;
   if (props.behind.length === 0) return props;
   const started = Date.now();
   try {
@@ -57,14 +59,14 @@ export async function placeTextsBehind(
           continue;
         }
         const size = matteSize(recording);
-        const masks = `${MASKS_FOLDER}/${i}`;
+        const masks = `${root}/${i}`;
         await deps.makeDir(`${folder}/${masks}`);
         const mattes: Matte[] = [];
         for (const run of behindRuns(props.pieces, text)) {
           await deps.ffmpeg(
-            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(`${folder}/${RAW}`)),
+            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(`${folder}/${raw}`)),
           );
-          const found = await cutOut({ data: await deps.read(`${folder}/${RAW}`), ...size });
+          const found = await cutOut({ data: await deps.read(`${folder}/${raw}`), ...size });
           // The recording can end a frame early: its last one stays.
           for (let f = 0; f < run.frames; f++) {
             const matte = found[f] ?? found.at(-1);

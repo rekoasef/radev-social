@@ -22,6 +22,7 @@ import {
   type EditPrepareJob,
   type EditPublishJob,
   type EditRenderJob,
+  type EditReviewJob,
   type EditScriptJob,
   type EditTranscribeJob,
   type EditVoiceJob,
@@ -107,6 +108,7 @@ import { createEditAi, createVideoAi } from "./ai";
 import { createAiLock } from "./ai-lock";
 import { planCameraEdit } from "./edits/camera";
 import { renderCameraEdit } from "./edits/camera-render";
+import { reviewCameraEdit } from "./edits/camera-review";
 import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
@@ -121,6 +123,7 @@ import { proposeIdeas } from "./ideas";
 import { decodeFileToPcm, decodeToPcm, fetchPage, runTool, shrinkImage, sizeOf } from "./io";
 import { createLogger } from "./logger";
 import { withCutOut } from "./matte";
+import { measureSound } from "./measure-sound";
 import type { Office, OfficeContext } from "./office";
 import { createImagesOffice } from "./offices/images";
 import { createPackageOffice } from "./offices/package";
@@ -136,6 +139,8 @@ import { addRecreation } from "./recreation";
 import {
   probeVideo,
   remotionRenderer,
+  renderCameraSound,
+  renderCameraStills,
   renderEditCover,
   renderEdit as renderEditVideo,
 } from "./remotion";
@@ -562,6 +567,12 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     );
   });
 
+  const brandStyle = async (brandId: string) => {
+    const brand = await getBrandById(db, brandId);
+    if (!brand) return null;
+    return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
+  };
+
   // The AI's cut of an edit and its check (ADR 0037). They share the AI lock with the offices.
   const editAi = createEditAi({ db, router, lock });
   const planOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan];
@@ -613,11 +624,82 @@ export async function startVideoWorker(): Promise<VideoWorker> {
               job.data,
             );
         jobLog.info("edit plan finished", { outcome });
+        // On camera, the cut goes to the check (ADR 0051). A lost send is the sweep's.
+        if (onCamera && outcome === "planned") {
+          await sendEditJob(EDIT_JOBS.review, { editId: job.data.editId });
+        }
       } catch (error) {
         if (job.retryCount >= planOptions.retryLimit) {
           await recordEditFailure(db, job.data.editId, {
             stage: "planning",
             message: "No se pudo armar el corte. Probá de nuevo.",
+            retryable: true,
+            at: new Date(),
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
+  // The check of a cut on camera (ADR 0051): image and sound, and back to the cut if it is serious.
+  const reviewOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.review];
+  await ensureQueue(boss, EDIT_JOBS.review, reviewOptions);
+  await boss.work(
+    EDIT_JOBS.review,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditReviewJob>[]) => {
+      if (!job) return;
+      const { editId } = job.data;
+      const jobLog = log.child({ job: EDIT_JOBS.review, id: job.id, editId });
+      try {
+        const outcome = await reviewCameraEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
+            currentReview: (id) => getCurrentEditDocument(db, id, "check"),
+            listAssets: (id) => listEditAssets(db, id),
+            brand: brandStyle,
+            exists: async (path) => (await statMediaFile(path)) !== undefined,
+            copy: async (from, to) => {
+              const bytes = await readMediaFile(from);
+              if (!bytes) throw new Error(`No está el archivo ${from}.`);
+              await writeMediaFile(to, bytes);
+            },
+            write: (path, bytes) => writeMediaFile(path, bytes),
+            read: (path) => readFile(mediaPath(path)),
+            removeFolder: (path) => removeMediaFolder(path),
+            withCutOut: (work) => renderLock.run(() => withCutOut(work, jobLog)),
+            makeDir: async (path) => {
+              await mkdir(mediaPath(path), { recursive: true });
+            },
+            absolute: mediaPath,
+            ffmpeg: (args) => runTool("ffmpeg", args),
+            ai: editAi,
+            stills: (props, publicDir, frames) =>
+              renderLock.run(() => renderCameraStills({ props, publicDir, frames })),
+            sound: async (props, publicDir) => {
+              const dir = await mkdtemp(join(tmpdir(), "edit-sound-"));
+              try {
+                const wav = join(dir, "mix.wav");
+                await renderLock.run(() => renderCameraSound({ props, publicDir, outFile: wav }));
+                return await measureSound(wav, (path) => listen(path), jobLog);
+              } finally {
+                await rm(dir, { recursive: true, force: true });
+              }
+            },
+            finish: (id, document, event) => completeEditJob(db, id, [document], { event }),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit review finished", { outcome });
+        if (outcome === "back") await sendEditJob(EDIT_JOBS.plan, { editId });
+      } catch (error) {
+        if (job.retryCount >= reviewOptions.retryLimit) {
+          await recordEditFailure(db, editId, {
+            stage: "checking",
+            message: "No se pudo chequear el corte. Reintentá o abrilo en el editor.",
             retryable: true,
             at: new Date(),
           });
@@ -723,12 +805,6 @@ export async function startVideoWorker(): Promise<VideoWorker> {
       }
     },
   );
-
-  const brandStyle = async (brandId: string) => {
-    const brand = await getBrandById(db, brandId);
-    if (!brand) return null;
-    return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
-  };
 
   // The kit to publish an approved edit (ADR 0045): its text or its cover. A failure on the last
   // try is left on the request, for the operator to read and ask again.

@@ -145,14 +145,31 @@ describe("edit state machine", () => {
 
   it("an on-camera video is transcribed after preparing it, and one by takes never is", () => {
     expect(
-      walk(EDIT_INITIAL_STAGE, ["uploaded", "jobDone", "jobDone", "jobDone"], "camera"),
-    ).toEqual(["uploading", "preparing", "transcribing", "planning", "editing"]);
+      walk(EDIT_INITIAL_STAGE, ["uploaded", "jobDone", "jobDone", "jobDone", "jobDone"], "camera"),
+    ).toEqual(["uploading", "preparing", "transcribing", "planning", "checking", "editing"]);
     expect(reachable(EDIT_INITIAL_STAGE).has("transcribing")).toBe(false);
     // With a recording where nobody talks, another one can be uploaded.
     expect(nextEditStage("transcribing", "addMaterial", "camera")).toEqual({
       ok: true,
       to: "uploading",
     });
+  });
+
+  it("the check of a cut on camera opens the editor or sends it back, and can be skipped (ADR 0051)", () => {
+    expect(walk("planning", ["jobDone", "sendBack", "jobDone", "jobDone"], "camera")).toEqual([
+      "planning",
+      "checking",
+      "planning",
+      "checking",
+      "editing",
+    ]);
+    expect(nextEditStage("checking", "backToEditor", "camera")).toEqual({
+      ok: true,
+      to: "editing",
+    });
+    expect(availableEditEvents("checking", "camera")).toEqual(["backToEditor", "archive"]);
+    expect(nextEditStage("editing", "sendBack", "camera").ok).toBe(false);
+    expect(reachable(EDIT_INITIAL_STAGE).has("checking")).toBe(false);
   });
 
   it("an on-camera video has no other voice; it is exported, and the AI can change it", () => {

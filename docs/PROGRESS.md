@@ -10,6 +10,25 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Para seguir en la otra PC (anotado el 2026-12-23, 15:55, desde la fábrica).** En la carpeta del repo, dentro de WSL:
+> ```
+> git status                       # tiene que estar limpio antes de seguir
+> git fetch && git switch feat/edit-offices && git pull
+> nvm use && pnpm install
+> docker compose up -d postgres    # la base local
+> pnpm db:migrate && pnpm db:seed  # migraciones hasta la 0055 (solo agregan) y las rutas de IA nuevas
+> ```
+> - **No viaja con el repo:** el `.env`, la base local y `media/`. Las ediciones de prueba («Prueba de tipografías», «Prueba en horizontal») están solo en la PC de la fábrica: en casa, probar con una grabación nueva o con el original del video de prueba.
+> - Para probar un corte entero hace falta la imagen del `video-worker` (Whisper y el recorte de la persona): `docker compose --profile video up -d --build video-worker`. La primera vez tarda varios minutos.
+> - Al terminar, commit y push de la rama, así la otra PC sigue desde ahí.
+>
+> **▶ Oficinas de edición (rama `feat/edit-offices`, sale de `feat/guide-draft`, 2026-12-23, ADR 0051). A medio terminar: en GitHub como WIP, no pasar a `main`.** En los videos a cámara, el corte de la IA pasa por la etapa «En chequeo» (`checking`, cola `edit.review`, migración `0055` sin aplicar): Imagen mira cuadros del video compuesto y Sonido lo mide el código y lo escucha Whisper. Lo serio vuelve solo a la IA, dos veces como mucho; después abre el editor con el informe arriba. Se puede no esperar.
+> - Verificado: tipos, pruebas de cada parte y una corrida real sobre una copia (59 s, 13 cuadros; sin Whisper ni recorte de la persona, que en esta PC solo están en Docker).
+> - **Retomar acá (cortado el 2026-12-23 a las 15:58):** (1) correr el recorrido del panel (`pnpm --filter @radev/web e2e`), que ya tiene la prueba de la etapa nueva y del informe: al hacer este commit no había terminado; (2) construir la imagen `video-worker` y probar adentro, sobre una copia, una vuelta entera (chequeo → corrección → chequeo) con Whisper y con el recorte de la persona; (3) tests, tipos y commit; (4) migración `0055` en la base local. En producción, recién cuando el operador lo pida.
+> - **En producción desde el 2026-12-23:** todo hasta `feat/guide-draft` (`de17745`). El operador va a subir ahí un video de prueba de 30 s.
+> - **Backups:** el del 2026-12-23 a las 10:30 UTC salió bien; uno a mano a las 18:27 UTC fue rechazado (403), causa sin confirmar. Mirar el del 2026-12-24. Hay un volcado previo a la subida en `~/pre-deploy` del servidor.
+> - **Después, pedido por el operador (2026-12-23):** una **biblioteca** como la de CapCut (tipografías, efectos de sonido, transiciones, animaciones, movimientos de cámara y música, todo gratis y con licencia comercial) para que la IA elija en cada video y no salgan todos iguales. Primero, plan y ADR. También quedaron propuestos: tres comienzos para elegir, control de ritmo, lista de tomas que faltan y mismo color entre grabaciones.
+>
 > **▶ Guías: «Redactar como regla» y aviso de lo no cumplido (rama `feat/guide-draft`, sale de `fix/keep-sound-settings`, 2026-12-23, ADR 0041).** En una guía nueva, la IA pasa lo escrito a reglas claras y propone el título; vuelve al formulario y no se guarda solo (tabla `guide_drafts`, migración `0054`, tarea `guide.draft`). En el corte a cámara, lo que una guía pidió y no se pudo hacer sale en «Para revisar» («De tu guía: …»).
 > - Verificado: tipos, tests, el recorrido de Playwright (29) y la IA real con tres pedidos.
 >

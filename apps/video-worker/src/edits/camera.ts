@@ -28,6 +28,8 @@ import {
   cameraPlanJson,
   cameraPlanPrompt,
   cameraPlanRules,
+  cameraReviewCorrection,
+  cameraReviewDocSchema,
   cameraTranscriptText,
   cameraTypeSchema,
   checkCameraPlan,
@@ -45,6 +47,7 @@ import {
   markBoxOf,
   mergeCatalog,
   pickPlanFrames,
+  problemsToCorrect,
   recordingParts,
   recordingScriptDocSchema,
   recordingScriptText,
@@ -68,8 +71,8 @@ export type PlanCameraDeps = {
   listAssets(editId: string): Promise<EditAsset[]>;
   currentDocument(
     editId: string,
-    kind: "transcript" | "catalog" | "plan" | "script",
-  ): Promise<{ data: unknown } | null>;
+    kind: "transcript" | "catalog" | "plan" | "script" | "check",
+  ): Promise<{ version: number; data: unknown } | null>;
   /** Saves the catalog by itself: a cut that fails later does not look at the takes again. */
   saveDocument(editId: string, document: EditDocumentOut): Promise<unknown>;
   ai: EditAi;
@@ -103,11 +106,12 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
 
   const assets = (await deps.listAssets(edit.id)).filter((a) => a.preparedAt && !a.problem);
   const recordings = assets.filter((a) => a.recording);
-  const [transcriptDoc, catalogDoc, planDoc, scriptDoc] = await Promise.all([
+  const [transcriptDoc, catalogDoc, planDoc, scriptDoc, checkDoc] = await Promise.all([
     deps.currentDocument(edit.id, "transcript"),
     deps.currentDocument(edit.id, "catalog"),
     deps.currentDocument(edit.id, "plan"),
     deps.currentDocument(edit.id, "script"),
+    deps.currentDocument(edit.id, "check"),
   ]);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const parts = transcript.success ? recordingParts(transcript.data) : [];
@@ -194,12 +198,22 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       maxTurns: 4,
       timeoutMs: AI_TIMEOUT_MS,
     });
-  const prompt = cameraPlanPrompt({ hasPlan: current !== null, note: edit.note, hasScript });
+  // The check sent this very cut back (ADR 0051): only what it found is corrected.
+  const review = cameraReviewDocSchema.safeParse(checkDoc?.data);
+  const toCorrect =
+    current && planDoc && !edit.note
+      ? problemsToCorrect(review.success ? review.data : null, planDoc.version)
+      : [];
+  const prompt =
+    toCorrect.length > 0
+      ? cameraReviewCorrection(toCorrect)
+      : cameraPlanPrompt({ hasPlan: current !== null, note: edit.note, hasScript });
   const ids = recordings.map((r) => r.id);
   const meta = {
     assetId: transcript.data.assetId,
     ...(ids.length > 1 ? { recordings: ids } : {}),
-    request: edit.note,
+    // A correction is still the answer to what was last asked.
+    request: toCorrect.length > 0 ? (current?.request ?? null) : edit.note,
   };
 
   let answer = await ask(prompt);

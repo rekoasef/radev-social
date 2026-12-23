@@ -260,6 +260,56 @@ test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   });
 });
 
+test("el corte en chequeo se puede no esperar, y su informe se lee en el editor (ADR 0051)", async ({
+  page,
+  db,
+}) => {
+  // There is no worker here: the stage and the report are written by hand.
+  const at = (stage: string) =>
+    db.query("update edits set stage = $2, note = null where id = $1", [IDS.cameraEdit, stage]);
+  const { version } = await latestDocument(db, IDS.cameraEdit, "plan");
+  await at("checking");
+  await page.goto(EDIT);
+  await expect(page.getByText(/El corte está listo y se está chequeando/)).toBeVisible();
+  await page.getByRole("button", { name: "No esperar y abrir el editor" }).click();
+  await expect(page.getByLabel("Placa final")).toBeVisible();
+  const edit = await db.query("select stage from edits where id = $1", [IDS.cameraEdit]);
+  expect(edit.rows[0].stage).toBe("editing");
+  await expect(page.getByRole("heading", { name: "Chequeo" })).toHaveCount(0);
+
+  const problem = {
+    office: "image",
+    second: 2,
+    what: "El cartel tapa la boca.",
+    fix: "Sacalo.",
+    serious: true,
+  };
+  const report = (planVersion: number) => ({
+    planVersion,
+    round: 3,
+    done: ["image"],
+    problems: [problem],
+    verdict: "pass",
+  });
+  const save = (n: number, planVersion: number) =>
+    db.query(
+      `insert into edit_documents (edit_id, kind, version, data, origin)
+       values ($1, 'check', $2, $3, 'office')`,
+      [IDS.cameraEdit, n, JSON.stringify(report(planVersion))],
+    );
+  await save(1, version);
+  await page.reload();
+  const box = page.locator("section", { has: page.locator("#review-report-heading") }).last();
+  await expect(box).toContainText("La IA corrigió su corte 2 veces");
+  await expect(box).toContainText("El cartel tapa la boca.");
+  await expect(box).toContainText("Sin chequear: Sonido.");
+  // The report of another cut is not this one's.
+  await save(2, version + 1);
+  await page.reload();
+  await expect(page.getByLabel("Placa final")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chequeo" })).toHaveCount(0);
+});
+
 test("la frase fija del cierre se guarda en la marca, y se vacía (ADR 0046)", async ({
   page,
   db,

@@ -23,6 +23,8 @@ export const EDIT_STAGES = [
   "preparing",
   "transcribing",
   "planning",
+  // On camera (ADR 0051): the composed cut is looked at and measured before the operator sees it.
+  "checking",
   "editing",
   "voicing",
   "rendering",
@@ -37,6 +39,7 @@ export const EDIT_WORKING_STAGES = [
   "preparing",
   "transcribing",
   "planning",
+  "checking",
   "voicing",
   "rendering",
 ] as const satisfies readonly EditStage[];

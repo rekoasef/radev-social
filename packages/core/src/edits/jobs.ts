@@ -10,6 +10,8 @@ export const EDIT_JOBS = {
   transcribe: "edit.transcribe",
   /** The AI's cut (first one, a requested change or with new material) and its check. */
   plan: "edit.plan",
+  /** On camera: the check of the composed cut, image and sound (ADR 0051). */
+  review: "edit.review",
   /** «Generar voz»: ElevenLabs reads the narration, or Whisper listens to the uploaded voice. */
   voice: "edit.voice",
   /** «Exportar»: the final MP4 with the same composition as the editor's player. */
@@ -26,6 +28,7 @@ export type EditJob = { editId: string };
 export type EditPrepareJob = EditJob;
 export type EditTranscribeJob = EditJob;
 export type EditPlanJob = EditJob;
+export type EditReviewJob = EditJob;
 export type EditVoiceJob = EditJob;
 export type EditRenderJob = EditJob;
 /** `at`: the request it answers (edits.script_request.at); an older one is skipped. */
@@ -38,6 +41,7 @@ export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
   preparing: EDIT_JOBS.prepare,
   transcribing: EDIT_JOBS.transcribe,
   planning: EDIT_JOBS.plan,
+  checking: EDIT_JOBS.review,
   voicing: EDIT_JOBS.voice,
   rendering: EDIT_JOBS.render,
 };
@@ -67,6 +71,14 @@ export const EDIT_QUEUE_OPTIONS = {
   // Up to three AI calls of 8 minutes (cut, its correction and check; on camera, the catalog of the
   // takes instead of the check), waiting their turn for the lock.
   [EDIT_JOBS.plan]: {
+    retryLimit: 1,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 60 * 60,
+  },
+  // A few stills, the sound put together and heard by Whisper, and one AI call: it waits for the
+  // render's and the AI's locks.
+  [EDIT_JOBS.review]: {
     retryLimit: 1,
     retryDelay: 60,
     retryBackoff: true,

@@ -17,6 +17,8 @@ import {
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
 import {
+  CAMERA_MAX_RETURNS,
+  cameraReviewDocSchema,
   colorSchema,
   EDIT_MUSIC_BED,
   editRenderDocSchema,
@@ -33,6 +35,7 @@ import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
 import { AssetList } from "@/components/edits/asset-list";
 import { CameraCut } from "@/components/edits/camera-cut";
+import { CutReview } from "@/components/edits/cut-review";
 import { DiskWarning } from "@/components/edits/disk-warning";
 import {
   ApproveEditButton,
@@ -92,7 +95,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
     editBytes(db, edit.id),
     mediaFreeBytes(),
     editing || watching ? listEditDocumentVersions(db, edit.id, "plan") : [],
-    editing ? getCurrentEditDocument(db, edit.id, "check") : null,
+    editing || watching ? getCurrentEditDocument(db, edit.id, "check") : null,
     editing ? getCurrentEditDocument(db, edit.id, "voice") : null,
     (editing || watching) && edit.brandId ? getBrandById(db, edit.brandId) : null,
     (editing || watching) && edit.brandId ? listBrandAssets(db, edit.brandId) : [],
@@ -129,6 +132,10 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const kit = edit.stage === "approved" ? await loadPublishKit(edit) : null;
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
+  // On camera (ADR 0051): the report of the cut that is open, not of one before it.
+  const reviewed = watching ? cameraReviewDocSchema.safeParse(checkDoc?.data) : null;
+  const cutReview =
+    reviewed?.success && reviewed.data.planVersion === planDoc?.version ? reviewed.data : null;
   const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
   const cut = editing
     ? buildEditCut({
@@ -270,6 +277,19 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           </p>
         )}
 
+        {edit.stage === "checking" && (
+          <div className="flex flex-col items-start gap-3">
+            {!edit.failure && (
+              <p className="text-sm text-ink">
+                El corte está listo y se está chequeando: una oficina mira la imagen y otra mide el
+                sonido. Si encuentran algo serio, la IA lo corrige sola, hasta {CAMERA_MAX_RETURNS}{" "}
+                veces. Podés cerrar la página.
+              </p>
+            )}
+            <BackToEditorButton editId={edit.id} label="No esperar y abrir el editor" />
+          </div>
+        )}
+
         {edit.stage === "voicing" && !edit.failure && (
           <p className="text-sm text-ink">
             {edit.voiceSource === "uploaded"
@@ -395,6 +415,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
                   Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música,
                   las transiciones y la exportación todavía no están.
                 </p>
+                {cutReview && <CutReview review={cutReview} />}
                 <CameraCut editId={edit.id} source={cameraCut} brandColor={brandColor} />
               </>
             ) : (

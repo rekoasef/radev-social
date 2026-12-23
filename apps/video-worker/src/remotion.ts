@@ -180,6 +180,63 @@ export async function renderEdit(
   });
 }
 
+type CameraJob = { props: CameraVideoProps; publicDir: string };
+
+/** Some frames of an on-camera video, half size, for the check to look at (ADR 0051). */
+export async function renderCameraStills(
+  job: CameraJob & { frames: readonly number[] },
+): Promise<Uint8Array[]> {
+  return withStudio({ publicDir: job.publicDir, symlink: true }, async (serveUrl, browser) => {
+    const inputProps = job.props as unknown as Record<string, unknown>;
+    const composition = await selectComposition({
+      serveUrl,
+      id: "camera",
+      inputProps,
+      puppeteerInstance: browser,
+    });
+    const stills: Uint8Array[] = [];
+    for (const frame of job.frames) {
+      const { buffer } = await renderStill({
+        composition,
+        serveUrl,
+        inputProps,
+        frame: Math.min(frame, composition.durationInFrames - 1),
+        output: null,
+        imageFormat: "jpeg",
+        jpegQuality: 80,
+        scale: 0.5,
+        puppeteerInstance: browser,
+      });
+      if (!buffer) throw new Error("Remotion no devolvió el cuadro.");
+      stills.push(buffer);
+    }
+    return stills;
+  });
+}
+
+/** Only the sound of an on-camera video, as a WAV: much faster than the picture. */
+export async function renderCameraSound(job: CameraJob & { outFile: string }): Promise<void> {
+  await withStudio({ publicDir: job.publicDir, symlink: true }, async (serveUrl, browser) => {
+    const inputProps = job.props as unknown as Record<string, unknown>;
+    const composition = await selectComposition({
+      serveUrl,
+      id: "camera",
+      inputProps,
+      puppeteerInstance: browser,
+    });
+    await mkdir(dirname(job.outFile), { recursive: true });
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "wav",
+      outputLocation: job.outFile,
+      inputProps,
+      concurrency: 2,
+      puppeteerInstance: browser,
+    });
+  });
+}
+
 /** An edit's cover (ADR 0045): one still of its video, clean, with the title. A JPEG: YouTube takes up to 2 MB. */
 export async function renderEditCover(job: {
   props: CoverProps;
