@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { EDIT_FPS } from "../edits/framing";
 import { cutPieces, wordFrame } from "./cut";
 import { beatWord, cameraBeatWord, cameraSoundMake, musicDuck } from "./mix";
 import type { CameraPlanDoc } from "./plan";
-import { makeEffects, makeMusic, SOUND_RATE, wavBytes } from "./sound";
+import {
+  makeEffects,
+  makeMusic,
+  SOUND_RATE,
+  type SoundCue,
+  soundKitSchema,
+  wavBytes,
+} from "./sound";
 
 /** Phrases of one word per half second, with a second of pause between them. */
 function talk(...phrases: string[]) {
@@ -117,6 +125,58 @@ describe("the music of an on-camera video", () => {
       "whoosh@6.57",
       "pop@3.20",
     ]);
+  });
+
+  it("types with keys at the pace of the letters, never as a buzz (ADR 0050)", () => {
+    const keys = (text: string, frames: number) =>
+      (
+        make({ motion: "typewriter", texts: [{ text, at: 30, frames, marked: true }] }).effects ??
+        []
+      ).filter((c) => c.kind === "key");
+    expect(keys("a ti", 90).map((c) => Math.round(c.at * EDIT_FPS))).toEqual([30, 32, 34]);
+    const long = keys("una frase larga que no llega a escribirse", 30);
+    const gaps = long.slice(1).map((c, i) => (c.at - (long[i]?.at ?? 0)) * EDIT_FPS);
+    expect(Math.min(...gaps)).toBeGreaterThan(1.99);
+  });
+
+  it("marks only the titles that get a stroke, and is quiet with the other motions", () => {
+    const texts = [
+      { text: "título", at: 0, frames: 90, marked: true },
+      { text: "cartel", at: 120, frames: 60, marked: false },
+    ];
+    const kinds = (motion: "highlight" | "underline" | "jump" | "letters") =>
+      make({ motion, texts }).effects?.filter((c) => c.kind === "stroke" || c.kind === "key");
+    expect(kinds("highlight")?.map((c) => Math.round(c.at * EDIT_FPS))).toEqual([16]);
+    expect(kinds("underline")).toHaveLength(1);
+    expect(kinds("jump")).toEqual([]);
+    expect(kinds("letters")).toEqual([]);
+  });
+
+  it("gives each strong effect its sound instead of the pop", () => {
+    const cues = make({
+      plan: plan({ ...settings, music: false }),
+      big: [{ from: 60, frames: 30 }],
+      strong: [4],
+      accents: [
+        { kind: "shake", at: 60, side: 1 },
+        { kind: "punch", at: 120, side: 1 },
+        { kind: "leak", at: 180, side: 1 },
+      ],
+    }).effects;
+    expect(cues?.map((c) => c.kind)).toEqual(["hit", "boom", "punch", "shine"]);
+  });
+
+  it("has three sets, all different and none silent; without one, the classic", () => {
+    const cues: SoundCue[] = [
+      { kind: "hit", at: 0, gain: 0.5, pan: 0 },
+      { kind: "whoosh", at: 0.5, gain: 0.3, pan: 0, seconds: 0.4 },
+    ];
+    const made = soundKitSchema.options.map((kit) => makeEffects(cues, 1, kit).left);
+    for (const sound of made) expect(sound.some((v) => Math.abs(v) > 0.1)).toBe(true);
+    expect(new Set(made.map((sound) => sound.slice(0, 2000).join())).size).toBe(3);
+    expect(makeEffects(cues, 1).left).toEqual(made[0]);
+    expect(make({}).kit).toBe("classic");
+    expect(make({ plan: plan({ ...settings, kit: "film" }) }).kit).toBe("film");
   });
 
   it("puts a whoosh when the list of steps comes in and a tick when each one is ticked", () => {

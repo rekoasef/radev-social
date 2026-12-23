@@ -53,3 +53,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0047 | Tipografías combinadas en los videos a cámara | aceptada |
 | 0048 | Animaciones de los textos en los videos a cámara | aceptada |
 | 0049 | El estilo «Con energía» en los videos a cámara | aceptada |
+| 0050 | Más efectos de sonido, en tres juegos | aceptada |

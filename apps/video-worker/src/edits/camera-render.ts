@@ -189,7 +189,7 @@ export async function renderCameraEdit(
     if (make.effects) {
       await deps.write(
         `${folder}/${CAMERA_EFFECTS_FILE}`,
-        wavBytes(makeEffects(make.effects, make.seconds)),
+        wavBytes(makeEffects(make.effects, make.seconds, make.kit)),
       );
     }
     const placed = await placeTextsBehind(deps, {

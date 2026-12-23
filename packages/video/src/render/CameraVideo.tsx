@@ -17,7 +17,15 @@ import {
 import { accentMove, leakAt, SWEEP_BLUR } from "../camera/accents";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
-import { byLetter, type CameraMotion, letterPace, lettersIn } from "../camera/motion";
+import {
+  byLetter,
+  type CameraMotion,
+  closingSpeaks,
+  letterPace,
+  lettersIn,
+  MARK_AT,
+  SIGN_LANDS,
+} from "../camera/motion";
 import { signParts } from "../camera/plan";
 import {
   type CameraBehind,
@@ -464,9 +472,6 @@ function moving(text: string, motion: CameraMotion, frames: number) {
   return { motion, letters, pace: byLetter(motion) ? letterPace(motion, letters, frames) : 0 };
 }
 
-/** When a title that came in by words gets its mark, in frames since it started. */
-const MARK_AT = 16;
-
 /** A big text behind the person (C7): huge, in the brand's color, landing on its word. */
 function BigText({
   text,
@@ -598,9 +603,6 @@ function CutOut({
     </>
   );
 }
-
-/** Frames a sign takes to come in before its letters do. */
-const SIGN_LANDS = 6;
 
 /** A sign when the talk counts things: the number in the brand's color, from the left. */
 function Sign({
@@ -993,7 +995,7 @@ function ClosingCard({
     interpolate(frame, [at, at + 9], [-1.35, 0], { ...clamp, easing: Easing.out(Easing.cubic) });
   const land = spring({ frame: frame - lead, fps, config: { damping: 14, stiffness: 150 } });
   const pair = typePair(type);
-  const spoken = frame - lead - (logo ? 18 : 6);
+  const spoken = frame - lead - closingSpeaks(logo !== null);
   const tint = isDark(accent) ? "white" : accent;
   const move = moving(text, motion, durationInFrames - lead);
   const rise = (i: number): CSSProperties => {

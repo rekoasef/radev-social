@@ -11,7 +11,13 @@ import { bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { markInFrame } from "./mark";
-import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
+import {
+  CAMERA_TAKES_VOLUME,
+  type CameraSoundMake,
+  cameraSoundMake,
+  cameraSoundOf,
+  soundingTexts,
+} from "./mix";
 import type { CameraMotion } from "./motion";
 import {
   CAMERA_HOOK_SECONDS,
@@ -372,6 +378,8 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     pieces,
     covers,
     accents,
+    texts: soundingTexts(texts),
+    motion: plan.motion,
     signs: texts.signs,
     big: texts.behind.filter((b) => b.at !== null),
     steps: texts.steps,

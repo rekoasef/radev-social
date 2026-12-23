@@ -10,9 +10,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Efectos de sonido (rama `feat/sound-kits`, sale de `feat/energetic-style`, 2026-12-23, ADR 0050).** Teclas, trazo, golpe grave, golpe seco y brillo para las animaciones y los efectos nuevos; tres juegos para elegir por video (Clásico, Cine y Digital). El Clásico suena igual que antes. Sin migración.
+> - Falta que lo escuche el operador.
+>
 > **▶ Estilo «Con energía» (rama `feat/energetic-style`, sale de `feat/text-motion`, 2026-12-23, ADR 0049).** Tercer estilo de los videos a cámara: golpe de zoom en la palabra fuerte, temblor al caer una palabra gigante, barrido entre cortes y luz cálida al volver de una toma. Los ubica el código, con un tope. Los otros dos estilos quedan igual; sin migración.
 > - Verificado: cuadros reales de los cuatro y un clip de 18 s con sonido, sobre un corte de prueba armado a mano.
-> - Sigue, por confirmar: más efectos de sonido.
 >
 > **▶ Animaciones de texto (rama `feat/text-motion`, sale de `feat/type-pairs`, 2026-12-23, ADR 0048).** En el corte, «Animación de los textos»: Salto (la de siempre), Letra por letra, Máquina de escribir, Subrayado y Resaltador; una por video. Las que marcan el título van en el comienzo (si va adelante) y en la placa final. Sin migración; sin elegir, nada cambia.
 > - Verificado: tipos, 1.970 tests, el recorrido de Playwright (28), cuadros reales de las cuatro nuevas, con letras combinadas y con la de la marca, y un clip corto con las cinco.
@@ -41,7 +43,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
-> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face` → `feat/type-pairs` → `feat/text-motion` → `feat/energetic-style`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face` → `feat/type-pairs` → `feat/text-motion` → `feat/energetic-style` → `feat/sound-kits`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
 > - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
 > - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
 >

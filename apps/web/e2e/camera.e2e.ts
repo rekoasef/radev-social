@@ -174,6 +174,10 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
   await expect(motion).toHaveValue("jump");
   await motion.selectOption("Resaltador");
   await expect(page.getByText(/una franja de color marca el título/)).toBeVisible();
+  // And what they sound like (ADR 0050).
+  const kit = page.getByLabel("Juego de efectos");
+  await expect(kit).toHaveValue("classic");
+  await kit.selectOption("Cine");
   await page
     .getByRole("button", { name: "Guardar", exact: true })
     .filter({ visible: true })
@@ -182,10 +186,12 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
   expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
     type: "poster",
     motion: "highlight",
+    sound: { kit: "film" },
   });
   await page.reload();
   await expect(types).toHaveValue("poster");
   await expect(motion).toHaveValue("highlight");
+  await expect(kit).toHaveValue("film");
 
   await page.goto(`/brands/${BRAND_SLUG}/identity`);
   const brandTypes = page.getByRole("combobox", { name: "Tipografías de los videos" });

@@ -697,4 +697,6 @@ Con la edición aprobada, «Para publicar» pide el texto o la portada (`request
 
 Cómo entran los textos (ADR 0048) lo guarda `motion` en el plan; sin él, `jump`. Los tiempos están en `camera/motion.ts` y el dibujo en `render/motion-text.tsx` (`MovingLine` y `Marked`).
 
-El estilo «Con energía» (ADR 0049) suma `accents` a los datos del video: qué efecto va en qué cuadro, calculado en `camera/accents.ts`. `Camera` los aplica con `accentMove` y `LightLeak` dibuja la luz; el mismo cálculo pone el sonido de los barridos.
+El estilo «Con energía» (ADR 0049) suma `accents` a los datos del video: qué efecto va en qué cuadro, calculado en `camera/accents.ts`. `Camera` los aplica con `accentMove` y `LightLeak` dibuja la luz; el mismo cálculo pone el sonido de cada uno.
+
+Los efectos de sonido (ADR 0050) salen de `cameraSoundMake`, que dice cuál va en qué segundo, y `makeEffects` los fabrica con el juego elegido (`plan.sound.kit`): el navegador para el panel y el worker para el video, con los mismos números.

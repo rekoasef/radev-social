@@ -236,7 +236,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] Z1 Tipografías combinadas (ADR 0047). Programadas el 2026-12-23 (migración `0053`); falta que las vea el operador en un video entero
   - [ ] Z2 Animaciones de texto (ADR 0048). Programadas el 2026-12-23 (sin migración); falta que las vea el operador
   - [ ] Z3 Cámara y transiciones: el estilo «Con energía» (ADR 0049). Programado el 2026-12-23 (sin migración); falta que lo vea el operador
-  - [ ] Z4 Más efectos de sonido (por confirmar)
+  - [ ] Z4 Más efectos de sonido, en tres juegos (ADR 0050). Programado el 2026-12-23 (sin migración); falta que lo escuche el operador
 - [ ] K Color del material (ADR 0043), elegido por el operador
   - [ ] K1 Temperatura, intensidad, contraste y brillo, con estilos listos y «Ver sin color». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, en producción; panel probado con el recorrido de Playwright (2026-12-17)
   - [ ] K2 Por color (verdes, azules, rojos) y los blancos. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion; en producción; falta mover sus controles con login

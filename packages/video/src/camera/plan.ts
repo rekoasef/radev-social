@@ -17,6 +17,7 @@ import {
 } from "./cut";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
+import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
 import { cameraTypeSchema } from "./type";
 
@@ -335,6 +336,8 @@ export const cameraPlanDocSchema = z.object({
       /** How loud the music is when nobody talks, from 0 to 1. */
       volume: z.number().min(0).max(1),
       effects: z.boolean(),
+      /** Which set of effects (ADR 0050); cuts made before have none: the classic one. */
+      kit: soundKitSchema.optional(),
       /** The takes' own sound, low, under the voice. */
       takes: z.boolean(),
     })

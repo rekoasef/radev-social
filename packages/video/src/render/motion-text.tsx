@@ -1,6 +1,6 @@
 import { type CSSProperties, Fragment, type ReactNode } from "react";
 import { Easing, interpolate, spring, useVideoConfig } from "remotion";
-import { byLetter, type CameraMotion } from "../camera/motion";
+import { byLetter, type CameraMotion, MARK_FRAMES } from "../camera/motion";
 import { readableOn } from "./edit-text";
 
 // How the texts come in (ADR 0048): word by word, letter by letter, or marked once they are there.
@@ -119,7 +119,7 @@ export function Marked({
   children: ReactNode;
 }) {
   if (motion !== "underline" && motion !== "highlight") return children;
-  const p = interpolate(frame, [at, at + 10], [0, 1], {
+  const p = interpolate(frame, [at, at + MARK_FRAMES], [0, 1], {
     ...clamp,
     easing: Easing.inOut(Easing.quad),
   });

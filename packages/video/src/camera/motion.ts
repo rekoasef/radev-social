@@ -30,6 +30,15 @@ export const byLetter = (motion: CameraMotion): motion is "letters" | "typewrite
 export const marksTitle = (motion: CameraMotion): motion is "underline" | "highlight" =>
   motion === "underline" || motion === "highlight";
 
+/** When a title that came in by words gets its mark, in frames since it started. */
+export const MARK_AT = 16;
+/** How long the mark takes to be drawn, in frames. */
+export const MARK_FRAMES = 10;
+/** When a sign's text starts, in frames since the sign comes in. */
+export const SIGN_LANDS = 6;
+/** When the end card's phrase starts, in frames since the talk ends: after the logo, if any. */
+export const closingSpeaks = (logo: boolean): number => (logo ? 18 : 6);
+
 /** Frames from one letter to the next, when there is time. */
 const PACE = { letters: 1.2, typewriter: 2 } as const;
 /** How much of its time on screen a text can take to come in. */

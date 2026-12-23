@@ -40,6 +40,8 @@ import {
   removeMark,
   removeSign,
   removeStep,
+  SOUND_KIT_LABELS,
+  type SoundKit,
   SPELLING_MAX,
   setBeat,
   setBigText,
@@ -63,6 +65,7 @@ import {
   setStepText,
   setVersus,
   setWordsKept,
+  soundKitSchema,
   spellWord,
   tidyCameraTexts,
   toggleStrong,
@@ -768,7 +771,7 @@ function spokenWord(phrases: readonly CameraPhrase[], frame: number): number | n
   return spoken;
 }
 
-const SILENT: CameraSoundMake = { seconds: 0, music: null, effects: null };
+const SILENT: CameraSoundMake = { seconds: 0, music: null, effects: null, kit: "classic" };
 
 /** The music, the effects and the takes' own sound (C4c). */
 function SoundPanel({
@@ -850,8 +853,11 @@ function SoundPanel({
       )}
       <Toggle checked={sound.effects} onChange={(effects) => onChange({ effects })}>
         Efectos: un golpe cuando entra el ritmo, un barrido en cada toma, cartel y tarjeta, un tilde
-        en cada paso, el marcador del círculo y el cierre
+        en cada paso, el marcador del círculo, las teclas o el trazo de los textos y el cierre
       </Toggle>
+      {sound.effects && (
+        <SoundKitPicker kit={sound.kit ?? "classic"} onChange={(kit) => onChange({ kit })} />
+      )}
       <Toggle checked={sound.takes} onChange={(takes) => onChange({ takes })}>
         El sonido de las tomas de apoyo, bajito
       </Toggle>
@@ -859,6 +865,31 @@ function SoundPanel({
         Acá escuchás la voz como la grabaste; en el video exportado se limpia y se empareja.
       </p>
     </PanelSection>
+  );
+}
+
+/** Which set of effects a video sounds with (ADR 0050). */
+function SoundKitPicker({ kit, onChange }: { kit: SoundKit; onChange: (kit: SoundKit) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-sm text-ink-dim">
+        Juego de efectos
+      </label>
+      <select
+        id={id}
+        value={kit}
+        onChange={(e) => onChange(soundKitSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(SOUND_KIT_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">{SOUND_KIT_LABELS[kit].hint}</p>
+    </div>
   );
 }
 

@@ -27,7 +27,9 @@ export function useCameraSound(make: CameraSoundMake): CameraSoundFiles {
       };
       setFiles({
         music: wanted.music ? url(wavBytes(makeMusic(wanted.music), 0.8)) : null,
-        effects: wanted.effects ? url(wavBytes(makeEffects(wanted.effects, wanted.seconds))) : null,
+        effects: wanted.effects
+          ? url(wavBytes(makeEffects(wanted.effects, wanted.seconds, wanted.kit)))
+          : null,
       });
     }, WAIT_MS);
     return () => {

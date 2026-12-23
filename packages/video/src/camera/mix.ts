@@ -5,9 +5,20 @@ import { EDIT_FPS } from "../edits/framing";
 import type { Transcript } from "../transcript";
 import type { CameraAccent } from "./accents";
 import { type CutPiece, wordFrame } from "./cut";
+import {
+  byLetter,
+  type CameraMotion,
+  closingSpeaks,
+  letterPace,
+  lettersIn,
+  MARK_AT,
+  MARK_FRAMES,
+  marksTitle,
+  SIGN_LANDS,
+} from "./motion";
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
 import type { CoverEnter } from "./shots";
-import type { MusicPlan, SoundCue } from "./sound";
+import type { MusicPlan, SoundCue, SoundKit } from "./sound";
 
 export type CameraSound = NonNullable<CameraPlanDoc["sound"]>;
 
@@ -36,7 +47,76 @@ export type CameraSoundMake = {
   seconds: number;
   music: MusicPlan | null;
   effects: SoundCue[] | null;
+  /** Which set they are made with (ADR 0050). */
+  kit: SoundKit;
 };
+
+/** The texts that come in moving (ADR 0048): `at`, the frame where the text itself starts. */
+export type SoundingText = { text: string; at: number; frames: number; marked: boolean };
+
+/** The texts of a video that sound as they come in. */
+export function soundingTexts(texts: {
+  hook: { text: string; frames: number } | null;
+  behind: readonly (Frames & { text: string })[];
+  signs: readonly (Frames & { text: string })[];
+  closing: (Frames & { text: string; logo: string | null }) | null;
+}): SoundingText[] {
+  const { hook, behind, signs, closing } = texts;
+  return [
+    ...(hook ? [{ text: hook.text, at: 0, frames: hook.frames, marked: true }] : []),
+    ...behind.map((b) => ({ text: b.text, at: b.from, frames: b.frames, marked: false })),
+    ...signs.map((s) => ({
+      // The number has its own box and is already there.
+      text: s.text.replace(/^\d+\.\s*/, ""),
+      at: s.from + SIGN_LANDS,
+      frames: s.frames,
+      marked: false,
+    })),
+    ...(closing
+      ? [
+          {
+            text: closing.text,
+            at: closing.from + closingSpeaks(closing.logo !== null),
+            frames: closing.frames,
+            marked: true,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Keys closer than this (frames) would be a buzz: some letters go without. */
+const KEY_GAP = 2;
+
+/** What the texts sound like: the keys of the typewriter, or the stroke that marks a title. */
+function textCues(texts: readonly SoundingText[], motion: CameraMotion): SoundCue[] {
+  return texts.flatMap((text): SoundCue[] => {
+    if (motion === "typewriter") {
+      const letters = lettersIn(text.text);
+      const pace = letterPace(motion, letters, text.frames);
+      const step = Math.max(1, Math.ceil(KEY_GAP / pace - 1e-6));
+      return Array.from({ length: Math.ceil(letters / step) }, (_, i) => ({
+        kind: "key",
+        at: (text.at + i * step * pace) / EDIT_FPS,
+        gain: 0.31 + 0.04 * ((i * 7) % 4),
+        pan: i % 2 ? 0.12 : -0.12,
+        which: (i * 3 + (i >> 2)) % 4,
+      }));
+    }
+    if (!byLetter(motion) && marksTitle(motion) && text.marked) {
+      return [
+        {
+          kind: "stroke",
+          at: (text.at + MARK_AT) / EDIT_FPS,
+          gain: 0.4,
+          pan: 0,
+          seconds: MARK_FRAMES / EDIT_FPS,
+        },
+      ];
+    }
+    return [];
+  });
+}
 
 /** How loud each part is in the mix (C0's levels). */
 export const CAMERA_EFFECTS_VOLUME = 0.7;
@@ -57,7 +137,10 @@ export function cameraSoundMake(input: {
     enter: CoverEnter;
     mark?: { at: number } | null;
   })[];
-  /** The sweeps of the energetic style (ADR 0049) sound as they cross. */
+  /** The texts and how they come in (ADR 0048, 0050). */
+  texts?: readonly SoundingText[];
+  motion?: CameraMotion;
+  /** The strong effects of the energetic style (ADR 0049): each one has its sound. */
   accents?: readonly CameraAccent[];
   signs: readonly Frames[];
   /** The big words (C7), without the text at the start. */
@@ -98,7 +181,8 @@ export function cameraSoundMake(input: {
     ? { seconds, beatAt: beat, silence, stopAt: landing }
     : null;
 
-  if (!sound.effects) return { seconds, music, effects: null };
+  const kit = sound.kit ?? "classic";
+  if (!sound.effects) return { seconds, music, effects: null, kit };
   const cues: SoundCue[] = [];
   const hit = (at: number, gain: number) => cues.push({ kind: "hit", at, gain, pan: 0 });
   const whoosh = (at: number, gain: number, pan: number, length = 0.42) =>
@@ -131,10 +215,21 @@ export function cameraSoundMake(input: {
   if (last && last.enter !== "cut" && last.from + last.frames < talk)
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
   for (const accent of input.accents ?? []) {
-    if (accent.kind === "sweep") whoosh(second(accent.at) - 0.18, 0.3, accent.side * -0.4, 0.36);
+    const at = second(accent.at);
+    if (accent.kind === "sweep") whoosh(at - 0.18, 0.3, accent.side * -0.4, 0.36);
+    if (accent.kind === "punch") cues.push({ kind: "punch", at, gain: 0.38, pan: 0 });
+    // The light starts a little before it is at its brightest.
+    if (accent.kind === "leak") cues.push({ kind: "shine", at: at - 0.1, gain: 0.2, pan: 0.2 });
+    // At the very start there is a hit already.
+    if (accent.kind === "shake" && accent.at > 0)
+      cues.push({ kind: "boom", at, gain: 0.42, pan: 0 });
   }
+  const accented = (kind: CameraAccent["kind"], at: number) =>
+    (input.accents ?? []).some((a) => a.kind === kind && Math.abs(second(a.at) - at) < 0.1);
+  cues.push(...textCues(input.texts ?? [], input.motion ?? "jump"));
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
   for (const word of input.big ?? []) {
+    if (accented("shake", second(word.from))) continue;
     cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });
   }
   if (input.steps) {
@@ -151,7 +246,9 @@ export function cameraSoundMake(input: {
     }
     if (input.compare.versusAt !== null) hit(second(input.compare.versusAt), 0.4);
   }
-  for (const at of input.strong) cues.push({ kind: "pop", at, gain: 0.2, pan: 0 });
+  for (const at of input.strong) {
+    if (!accented("punch", at)) cues.push({ kind: "pop", at, gain: 0.2, pan: 0 });
+  }
   if (landing !== null) {
     whoosh(second(talk - 12), 0.5, 0, 0.55);
     hit(landing, 0.75);
@@ -159,7 +256,7 @@ export function cameraSoundMake(input: {
       cues.push({ kind: "ending", at: landing, gain: 0.34, pan: 0, seconds: seconds - landing });
     }
   }
-  return { seconds, music, effects: cues.filter((cue) => cue.at < seconds) };
+  return { seconds, music, effects: cues.filter((cue) => cue.at < seconds), kit };
 }
 
 /** How much the music lowers while somebody talks, and how fast (frames). */
