@@ -14,6 +14,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { accentMove, leakAt, SWEEP_BLUR } from "../camera/accents";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { byLetter, type CameraMotion, letterPace, lettersIn } from "../camera/motion";
@@ -29,7 +30,7 @@ import {
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { SIGN } from "../camera/signs";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
-import { logoPlace } from "../camera/style";
+import { type CameraStyle, logoPlace } from "../camera/style";
 import {
   BRAND_LINE,
   behindBlock,
@@ -105,8 +106,15 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 type CameraProps = Pick<
   CameraVideoProps,
-  "format" | "style" | "people" | "pieces" | "shots" | "covers"
+  "format" | "style" | "people" | "pieces" | "shots" | "accents" | "covers"
 >;
+
+/** How it gets to a strong word: sober, it glides without a bounce; energetic, all at once. */
+const CAMERA_SPRING: Record<CameraStyle, { damping: number; stiffness: number }> = {
+  lively: { damping: 17, stiffness: 190 },
+  energetic: { damping: 15, stiffness: 380 },
+  sober: { damping: 26, stiffness: 70 },
+};
 
 /** Where the camera is on this frame; null when it does not move (no face to follow). */
 function useCamera(props: CameraProps) {
@@ -121,15 +129,12 @@ function useCamera(props: CameraProps) {
       ? spring({
           frame: frame - shot.at,
           fps,
-          // Sober: it glides there, without a bounce.
-          config:
-            props.style === "sober"
-              ? { damping: 26, stiffness: 70 }
-              : { damping: 17, stiffness: 190 },
+          config: CAMERA_SPRING[props.style],
         })
       : 1;
   // The spring goes a bit past where it lands: never so far that the recording leaves an edge.
-  const zoom = Math.max(1, zoomAt(props.shots, frame, arrive));
+  const accent = accentMove(props.accents, frame);
+  const zoom = Math.max(1, zoomAt(props.shots, frame, arrive) + accent.zoom);
   // In split screen the person goes on, on their part (C8).
   const split = props.covers.some((c) => c.split && frame >= c.from && frame < c.from + c.frames);
   const part = split ? SPLIT[props.format].person : { x: 0, y: 0, width: 1, height: 1 };
@@ -137,7 +142,7 @@ function useCamera(props: CameraProps) {
   const move = split
     ? splitMove(face, close, { width, height }, part)
     : personMove(face, close, { width, height });
-  return { face, part, close, move };
+  return { face, part, close, move, accent };
 }
 
 /**
@@ -150,14 +155,27 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
   const { width, height } = useVideoConfig();
   const camera = useCamera(props);
   if (!camera) return <AbsoluteFill>{children}</AbsoluteFill>;
-  const { part, close, move } = camera;
+  const { part, close, move, accent } = camera;
   const back =
     props.style === "sober"
       ? undefined
       : props.covers.find((c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8);
   const land = back ? interpolate(frame - back.from - back.frames, [0, 8], [1.08, 1], clamp) : 1;
   return (
-    <AbsoluteFill style={{ transform: `scale(${land})` }}>
+    <AbsoluteFill
+      style={{
+        transform: `translate(${accent.x * 100}%, ${accent.y * 100}%) scale(${land * accent.scale})`,
+        filter: accent.blur > 0 ? "url(#sweep)" : undefined,
+      }}
+    >
+      {accent.blur > 0 ? (
+        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+          {/* Only sideways, as a camera that turns fast. */}
+          <filter id="sweep" x="0" y="0" width="1" height="1">
+            <feGaussianBlur stdDeviation={`${accent.blur * width * SWEEP_BLUR} 0`} />
+          </filter>
+        </svg>
+      ) : null}
       <div
         style={{
           position: "absolute",
@@ -215,6 +233,22 @@ function SideLogo({ props }: { props: CameraVideoProps }) {
         opacity: come * leave,
         transform: `translateX(${from * (1 - come) * place.width * 0.12}px)`,
         filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
+      }}
+    />
+  );
+}
+
+/** The warm light that crosses the frame coming back from a take (ADR 0049). */
+function LightLeak({ accents }: { accents: CameraVideoProps["accents"] }) {
+  const leak = leakAt(accents, useCurrentFrame());
+  if (!leak) return null;
+  const at = `${-10 + leak.x * 120}%`;
+  return (
+    <AbsoluteFill
+      style={{
+        opacity: leak.strength * 0.85,
+        mixBlendMode: "screen",
+        background: `radial-gradient(ellipse 75% 95% at ${at} 35%, #fff1cf 0%, #ffb14a 28%, rgba(255,92,30,.55) 52%, rgba(255,60,20,0) 78%)`,
       }}
     />
   );
@@ -1262,6 +1296,7 @@ export function CameraVideo(props: CameraVideoProps) {
               background: `linear-gradient(to bottom, rgba(0,0,0,${0.34 * shade}), transparent 24%, transparent 55%, rgba(0,0,0,.42))`,
             }}
           />
+          <LightLeak accents={props.accents} />
           <SideLogo props={props} />
           {props.hook ? (
             <Sequence durationInFrames={props.hook.frames}>

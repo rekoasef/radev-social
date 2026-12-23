@@ -1,10 +1,10 @@
-// The two styles of an on-camera video (ADR 0037, C9), chosen by the operator: `lively`, the one of
-// always, and `sober`: the camera almost still, small white captions, takes that cut in, and the
+// The styles of an on-camera video (ADR 0037, C9), chosen by the operator: `lively`, the one of
+// always; `energetic`, the same with strong effects (ADR 0049); and `sober`: the camera almost still, small white captions, takes that cut in, and the
 // logo beside the face for a moment. No I/O.
 import { z } from "zod";
 import type { CameraFace } from "./shots";
 
-export const cameraStyleSchema = z.enum(["lively", "sober"]);
+export const cameraStyleSchema = z.enum(["lively", "energetic", "sober"]);
 export type CameraStyle = z.infer<typeof cameraStyleSchema>;
 
 /** How the camera moves: far and near on the cuts, how much a strong word adds, and the most. */
@@ -13,6 +13,7 @@ export const CAMERA_MOVES: Record<
   { far: number; near: number; strong: number; most: number }
 > = {
   lively: { far: 1.35, near: 1.75, strong: 0.22, most: 2 },
+  energetic: { far: 1.3, near: 1.8, strong: 0.26, most: 2.1 },
   sober: { far: 1, near: 1.15, strong: 0.06, most: 1.25 },
 };
 

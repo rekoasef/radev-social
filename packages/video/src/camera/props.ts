@@ -6,6 +6,7 @@ import type { EditPropsAsset } from "../edits/props";
 import type { EditCaptions } from "../edits/voice";
 import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
+import { type CameraAccent, cameraAccents } from "./accents";
 import { bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
@@ -81,6 +82,8 @@ export type CameraVideoProps = {
   people: CameraPerson[];
   /** How close the camera is on the person, from each frame on (C4a). */
   shots: CameraShot[];
+  /** The strong effects of the energetic style (ADR 0049); none in the others. */
+  accents: CameraAccent[];
   /** `source`: the frame of its recording, `people[person]`. */
   pieces: { from: number; frames: number; source: number; person: number }[];
   covers: {
@@ -343,11 +346,32 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   );
   const sound = cameraSoundOf(plan);
   const uploaded = usable.find((a) => a.kind === "music");
+  const moves = people.some((p) => p.face)
+    ? cameraShots(
+        plan,
+        transcript,
+        pieces,
+        covers.filter((c) => !c.split),
+        style,
+      )
+    : [];
+  const shots = openShots(moves, texts.behind);
+  const accents =
+    style === "energetic" && moves.length > 0
+      ? cameraAccents({
+          pieces,
+          covers,
+          big: texts.behind,
+          strong: moves.filter((shot) => shot.soft).map((shot) => shot.at),
+          talk: cutFrames(pieces),
+        })
+      : [];
   const make = cameraSoundMake({
     plan,
     transcript,
     pieces,
     covers,
+    accents,
     signs: texts.signs,
     big: texts.behind.filter((b) => b.at !== null),
     steps: texts.steps,
@@ -357,18 +381,6 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
     uploaded: uploaded !== undefined,
   });
-  const shots = people.some((p) => p.face)
-    ? openShots(
-        cameraShots(
-          plan,
-          transcript,
-          pieces,
-          covers.filter((c) => !c.split),
-          style,
-        ),
-        texts.behind,
-      )
-    : [];
   const captions = cameraCaptionsOf(plan, edit.format);
   const signs = texts.signs.map((sign) => ({
     ...sign,
@@ -408,6 +420,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
     people,
     shots,
+    accents,
     ...texts,
     hook: hook || texts.hook,
     signs,

@@ -1,3 +1,4 @@
+export * from "./accents";
 export * from "./big";
 export * from "./cut";
 export * from "./edit";

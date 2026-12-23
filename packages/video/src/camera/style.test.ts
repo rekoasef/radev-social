@@ -1,5 +1,6 @@
 import type { EditFormat } from "@radev/core";
 import { describe, expect, it } from "vitest";
+import { cleanCameraProps } from "../edits/publish";
 import type { Transcript } from "../transcript";
 import { cameraCaptionsOf, setCameraStyle, setCoverSplit, setLogoAt, setWordsKept } from "./edit";
 import { type CameraPlanAnswer, type CameraPlanDoc, cameraPlanDoc } from "./plan";
@@ -89,6 +90,23 @@ const build = (
   if (!props) throw new Error("no props");
   return props;
 };
+
+describe("the energetic style (ADR 0049)", () => {
+  it("is the only one with strong effects, and its sweeps sound", () => {
+    const energetic = build(setCameraStyle(doc(), "energetic"));
+    expect(build(doc()).accents).toEqual([]);
+    expect(build(sober()).accents).toEqual([]);
+    expect(energetic.accents.length).toBeGreaterThan(0);
+    const whooshes = (props: typeof energetic) =>
+      (props.sound.make.effects ?? []).filter((cue) => cue.kind === "whoosh").length;
+    const sweeps = energetic.accents.filter((a) => a.kind === "sweep").length;
+    expect(whooshes(energetic)).toBe(whooshes(build(doc())) + sweeps);
+  });
+
+  it("leaves the cover clean", () => {
+    expect(cleanCameraProps(build(setCameraStyle(doc(), "energetic"))).accents).toEqual([]);
+  });
+});
 
 describe("the sober style (C9)", () => {
   it("leaves a video nobody changed as it was", () => {

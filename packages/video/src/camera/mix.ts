@@ -3,6 +3,7 @@
 // the music makes room for the voice. The voice is the recording's; the composition mixes the rest.
 import { EDIT_FPS } from "../edits/framing";
 import type { Transcript } from "../transcript";
+import type { CameraAccent } from "./accents";
 import { type CutPiece, wordFrame } from "./cut";
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
 import type { CoverEnter } from "./shots";
@@ -56,6 +57,8 @@ export function cameraSoundMake(input: {
     enter: CoverEnter;
     mark?: { at: number } | null;
   })[];
+  /** The sweeps of the energetic style (ADR 0049) sound as they cross. */
+  accents?: readonly CameraAccent[];
   signs: readonly Frames[];
   /** The big words (C7), without the text at the start. */
   big?: readonly Frames[];
@@ -127,6 +130,9 @@ export function cameraSoundMake(input: {
   const last = input.covers.at(-1);
   if (last && last.enter !== "cut" && last.from + last.frames < talk)
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
+  for (const accent of input.accents ?? []) {
+    if (accent.kind === "sweep") whoosh(second(accent.at) - 0.18, 0.3, accent.side * -0.4, 0.36);
+  }
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
   for (const word of input.big ?? []) {
     cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });

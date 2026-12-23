@@ -696,3 +696,5 @@ Con la edición aprobada, «Para publicar» pide el texto o la portada (`request
 `packages/video/src/camera/type.ts` tiene las seis combinaciones, parte la frase en título y resto (`splitText`) y calcula renglones y tamaños (`typeBlock`), sin I/O: el panel, el render y el recorte de la persona (`placeBehind`) usan la misma cuenta. El plan guarda `type`; sin él, la tipografía de la marca. El primer corte toma `brands.video_type` (migración `0053`) o `impact`; los siguientes conservan el del video. Las dibuja `render/type-text.tsx`, y `FontGate` espera a que carguen.
 
 Cómo entran los textos (ADR 0048) lo guarda `motion` en el plan; sin él, `jump`. Los tiempos están en `camera/motion.ts` y el dibujo en `render/motion-text.tsx` (`MovingLine` y `Marked`).
+
+El estilo «Con energía» (ADR 0049) suma `accents` a los datos del video: qué efecto va en qué cuadro, calculado en `camera/accents.ts`. `Camera` los aplica con `accentMove` y `LightLeak` dibuja la luz; el mismo cálculo pone el sonido de los barridos.

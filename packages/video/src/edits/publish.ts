@@ -173,6 +173,7 @@ export type CoverProps = {
 export const cleanCameraProps = (props: CameraVideoProps): CameraVideoProps => ({
   ...props,
   hook: null,
+  accents: [],
   behind: [],
   sideLogo: null,
   signs: [],

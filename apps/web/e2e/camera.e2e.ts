@@ -131,6 +131,9 @@ test("el estilo sobrio se elige, el logo se pone en una palabra y se guarda", as
   await page.reload();
   await expect(page.getByRole("radio", { name: /Sobrio/ })).toBeChecked();
   await page.getByRole("button", { name: "Sacar el logo de al lado de la cara" }).click();
+  // The energetic one (ADR 0049) is chosen the same way.
+  await page.getByRole("radio", { name: /Con energía/ }).check();
+  await expect(page.getByRole("radio", { name: /Sobrio/ })).not.toBeChecked();
   await expect(page.getByText("desde «cortamos»")).toHaveCount(0);
 });
 

@@ -873,6 +873,11 @@ const STYLES: { value: CameraStyle; name: string; hint: string }[] = [
     hint: "Acercamientos marcados, tomas que entran de costado y la palabra que se dice, en color.",
   },
   {
+    value: "energetic",
+    name: "Con energía",
+    hint: "Golpes de zoom, barridos entre cortes, un temblor corto y luces. Pocos, para que se noten.",
+  },
+  {
     value: "sober",
     name: "Sobrio",
     hint: "Cámara casi quieta, subtítulos chicos, cortes secos y el logo un momento al lado de la cara.",

@@ -67,6 +67,7 @@ export const Root = () => (
           style: "lively",
           type: "brand",
           motion: "jump",
+          accents: [],
           sideLogo: null,
           color: null,
           people: [],
