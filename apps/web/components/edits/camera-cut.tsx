@@ -9,17 +9,20 @@ import {
   CAMERA_BIG_WORDS,
   CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
+  CAMERA_MOTION_LABELS,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
   CAMERA_TEXT_MAX,
   CAMERA_TYPE_LABELS,
   type CameraFace,
+  type CameraMotion,
   type CameraPlanDoc,
   type CameraSoundMake,
   type CameraStyle,
   type CameraType,
   cameraCaptionsOf,
+  cameraMotionSchema,
   cameraSoundOf,
   cameraTypeSchema,
   coverDrift,
@@ -27,6 +30,7 @@ import {
   endsWithBrand,
   faceInVideo,
   keptSilence,
+  marksTitle,
   personAt,
   phraseRange,
   pointInTake,
@@ -39,6 +43,7 @@ import {
   SPELLING_MAX,
   setBeat,
   setBigText,
+  setCameraMotion,
   setCameraSound,
   setCameraStyle,
   setCameraText,
@@ -400,6 +405,12 @@ export function CameraCut({
           <TypeChoice
             type={view.player.type}
             onChange={(type) => change((p) => setCameraType(p, type))}
+          />
+        </PanelSection>
+        <PanelSection title="Animación de los textos">
+          <MotionChoice
+            motion={view.player.motion}
+            onChange={(motion) => change((p) => setCameraMotion(p, motion))}
           />
         </PanelSection>
         <PanelSection title="Subtítulos">
@@ -928,6 +939,41 @@ function TypeChoice({
       <p className="text-xs text-ink-dim">
         {CAMERA_TYPE_LABELS[type].hint} En el texto del comienzo, las palabras gigantes, los
         carteles y la placa final.
+      </p>
+    </div>
+  );
+}
+
+/** How the texts come in (ADR 0048). */
+function MotionChoice({
+  motion,
+  onChange,
+}: {
+  motion: CameraMotion;
+  onChange: (motion: CameraMotion) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">
+        Cómo entran los textos
+      </label>
+      <select
+        id={id}
+        value={motion}
+        onChange={(e) => onChange(cameraMotionSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(CAMERA_MOTION_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">
+        {CAMERA_MOTION_LABELS[motion].hint}
+        {marksTitle(motion) &&
+          " En el texto del comienzo, si va adelante de la persona, y en la placa final."}
       </p>
     </div>
   );

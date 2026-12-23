@@ -1,5 +1,5 @@
 import type { EditFormat } from "@radev/core";
-import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import {
   AbsoluteFill,
   Audio,
@@ -16,6 +16,7 @@ import {
 } from "remotion";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
+import { byLetter, type CameraMotion, letterPace, lettersIn } from "../camera/motion";
 import { signParts } from "../camera/plan";
 import {
   type CameraBehind,
@@ -55,6 +56,7 @@ import {
   useUnit,
   WARM,
 } from "./edit-text";
+import { Marked, MovingLine } from "./motion-text";
 import { faceFamily, faceStyle, TypeLines } from "./type-text";
 
 // An on-camera video (ADR 0037): the pieces of the talk that stayed, one after the other with their
@@ -290,11 +292,22 @@ const outline = (unit: number) =>
   ({ WebkitTextStroke: `${14 * unit}px ${INK}`, paintOrder: "stroke fill" }) as const;
 
 /** The big text at the start: word by word, jumping in, and fading out. */
-function Hook({ text, frames }: { text: string; frames: number }) {
+function Hook({
+  text,
+  frames,
+  accent,
+  motion,
+}: {
+  text: string;
+  frames: number;
+  accent: string;
+  motion: CameraMotion;
+}) {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
   const look = useLook();
   const unit = useUnit();
+  const words = text.split(" ");
   const out = interpolate(frame, [frames - 7, frames], [1, 0], clamp);
   return (
     <div
@@ -319,15 +332,27 @@ function Hook({ text, frames }: { text: string; frames: number }) {
         ...outline(unit),
       }}
     >
-      {text.split(" ").map((word, i) => {
+      {words.map((word, i) => {
         const p = spring({ frame: frame - i * 3, fps, config: { damping: 12, stiffness: 210 } });
+        const line = (
+          <MovingLine
+            {...moving(text, motion, frames)}
+            text={word}
+            frame={frame}
+            letter={lettersIn(words.slice(0, i).join(""))}
+            word={() => ({ transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` })}
+          />
+        );
         return (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
-            key={i}
-            style={{ transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` }}
-          >
-            {word}
+          // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+          <span key={i}>
+            {i === words.length - 1 ? (
+              <Marked motion={motion} frame={frame} at={MARK_AT} color={accent}>
+                {line}
+              </Marked>
+            ) : (
+              line
+            )}
           </span>
         );
       })}
@@ -341,7 +366,9 @@ function PairHook({
   pair,
   frames,
   accent,
+  motion,
 }: {
+  motion: CameraMotion;
   block: TypeBlock;
   pair: TypePair;
   frames: number;
@@ -364,37 +391,47 @@ function PairHook({
       }}
     >
       <TypeLines block={block} pair={pair} accent={accent}>
-        {(line, index) => (
-          <Words
-            text={line.text}
-            style={(i) => {
-              const title = line.part === "title";
-              const p = spring({
-                frame: frame - (index + i) * 3,
-                fps,
-                config: title ? { damping: 12, stiffness: 210 } : { damping: 16, stiffness: 170 },
-              });
-              return title
-                ? { transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` }
-                : { opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` };
-            }}
-          />
-        )}
+        {({ text, part, index, letter, last }) => {
+          const line = (
+            <MovingLine
+              {...moving(block.lines.map((l) => l.text).join(" "), motion, frames)}
+              text={text}
+              frame={frame}
+              letter={letter}
+              word={(i) => {
+                const title = part === "title";
+                const p = spring({
+                  frame: frame - (index + i) * 3,
+                  fps,
+                  config: title ? { damping: 12, stiffness: 210 } : { damping: 16, stiffness: 170 },
+                });
+                return title
+                  ? { transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` }
+                  : { opacity: p, transform: `translateY(${(1 - p) * 34 * unit}px)` };
+              }}
+            />
+          );
+          return last ? (
+            <Marked motion={motion} frame={frame} at={MARK_AT} color={accent}>
+              {line}
+            </Marked>
+          ) : (
+            line
+          );
+        }}
       </TypeLines>
     </div>
   );
 }
 
-/** A line whose words come in one by one, with the spaces of its type. */
-function Words({ text, style }: { text: string; style: (index: number) => CSSProperties }) {
-  return text.split(" ").map((word, i) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
-    <Fragment key={i}>
-      {i > 0 ? " " : null}
-      <span style={{ display: "inline-block", ...style(i) }}>{word}</span>
-    </Fragment>
-  ));
+/** What `MovingLine` needs to know of a whole text that is `frames` on screen. */
+function moving(text: string, motion: CameraMotion, frames: number) {
+  const letters = lettersIn(text);
+  return { motion, letters, pace: byLetter(motion) ? letterPace(motion, letters, frames) : 0 };
 }
+
+/** When a title that came in by words gets its mark, in frames since it started. */
+const MARK_AT = 16;
 
 /** A big text behind the person (C7): huge, in the brand's color, landing on its word. */
 function BigText({
@@ -402,7 +439,11 @@ function BigText({
   top,
   accent,
   type,
+  motion,
+  frames,
 }: {
+  motion: CameraMotion;
+  frames: number;
   text: string;
   top: number;
   accent: string;
@@ -414,6 +455,7 @@ function BigText({
   const pair = typePair(type);
   const block = behindBlock(text, type, { width, height });
   const { lines, size } = block;
+  const move = moving(text, motion, frames);
   const scale = interpolate(frame, [0, 5], [1.14, 1], {
     ...clamp,
     easing: Easing.out(Easing.cubic),
@@ -442,7 +484,9 @@ function BigText({
           accent={accent}
           title={relief}
           second={{ color: "white", textShadow: SHADOW }}
-        />
+        >
+          {(line) => <MovingLine {...move} text={line.text} frame={frame} letter={line.letter} />}
+        </TypeLines>
       </div>
     );
   }
@@ -465,8 +509,20 @@ function BigText({
         transform: `scale(${scale})`,
       }}
     >
-      {lines.map((line) => (
-        <div key={line.text}>{line.text}</div>
+      {lines.map((line, i) => (
+        <div key={line.text}>
+          <MovingLine
+            {...move}
+            text={line.text}
+            frame={frame}
+            letter={lettersIn(
+              lines
+                .slice(0, i)
+                .map((l) => l.text)
+                .join(""),
+            )}
+          />
+        </div>
       ))}
     </div>
   );
@@ -509,6 +565,9 @@ function CutOut({
   );
 }
 
+/** Frames a sign takes to come in before its letters do. */
+const SIGN_LANDS = 6;
+
 /** A sign when the talk counts things: the number in the brand's color, from the left. */
 function Sign({
   text,
@@ -516,7 +575,9 @@ function Sign({
   top,
   accent,
   type,
+  motion,
 }: {
+  motion: CameraMotion;
   text: string;
   frames: number;
   top: number;
@@ -532,6 +593,7 @@ function Sign({
   const { number, label } = signParts(text);
   const pair = typePair(type);
   const { title, second } = signText(label, type);
+  const move = moving(label, motion, frames - SIGN_LANDS);
   const away = 900 * unit;
   // A dark color is lost on the dark strip.
   const tint = isDark(accent) ? "white" : accent;
@@ -572,10 +634,15 @@ function Sign({
           padding: `${SIGN.above * unit}px ${40 * unit}px ${SIGN.below * unit}px ${number ? 34 * unit : 60 * unit}px`,
         }}
       >
-        {title}
+        <MovingLine {...move} text={title} frame={frame - SIGN_LANDS} letter={0} />
         {pair && second ? (
           <div style={{ ...faceStyle(pair.second, pair.sign.second * unit), color: tint }}>
-            {second}
+            <MovingLine
+              {...move}
+              text={second}
+              frame={frame - SIGN_LANDS}
+              letter={lettersIn(title)}
+            />
           </div>
         ) : null}
       </span>
@@ -874,7 +941,9 @@ function ClosingCard({
   accent,
   lead,
   type,
+  motion,
 }: {
+  motion: CameraMotion;
   text: string;
   logo: string | null;
   accent: string;
@@ -883,16 +952,19 @@ function ClosingCard({
   lead: number;
 }) {
   const frame = useCurrentFrame();
-  const { fps, width } = useVideoConfig();
+  const { fps, width, durationInFrames } = useVideoConfig();
   const look = useLook();
   const unit = useUnit();
   const sheet = (at: number) =>
     interpolate(frame, [at, at + 9], [-1.35, 0], { ...clamp, easing: Easing.out(Easing.cubic) });
   const land = spring({ frame: frame - lead, fps, config: { damping: 14, stiffness: 150 } });
   const pair = typePair(type);
+  const spoken = frame - lead - (logo ? 18 : 6);
+  const tint = isDark(accent) ? "white" : accent;
+  const move = moving(text, motion, durationInFrames - lead);
   const rise = (i: number): CSSProperties => {
     const p = spring({
-      frame: frame - lead - (logo ? 18 : 6) - i * 2,
+      frame: spoken - i * 2,
       fps,
       config: { damping: 15, stiffness: 190 },
     });
@@ -951,9 +1023,26 @@ function ClosingCard({
                 short: 760 * unit,
               })}
               pair={pair}
-              accent={isDark(accent) ? "white" : accent}
+              accent={tint}
             >
-              {(line, index) => <Words text={line.text} style={(i) => rise(index + i)} />}
+              {({ text: words, index, letter, last }) => {
+                const line = (
+                  <MovingLine
+                    {...move}
+                    text={words}
+                    frame={spoken}
+                    letter={letter}
+                    word={(i) => rise(index + i)}
+                  />
+                );
+                return last ? (
+                  <Marked motion={motion} frame={spoken} at={MARK_AT} color={tint}>
+                    {line}
+                  </Marked>
+                ) : (
+                  line
+                );
+              }}
             </TypeLines>
           </div>
         ) : (
@@ -972,12 +1061,29 @@ function ClosingCard({
               color: "white",
             }}
           >
-            {text.split(" ").map((word, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
-              <span key={i} style={rise(i)}>
-                {word}
-              </span>
-            ))}
+            {text.split(" ").map((word, i, words) => {
+              const line = (
+                <MovingLine
+                  {...move}
+                  text={word}
+                  frame={spoken}
+                  letter={lettersIn(words.slice(0, i).join(""))}
+                  word={() => rise(i)}
+                />
+              );
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
+                <span key={i}>
+                  {i === words.length - 1 ? (
+                    <Marked motion={motion} frame={spoken} at={MARK_AT} color={tint}>
+                      {line}
+                    </Marked>
+                  ) : (
+                    line
+                  )}
+                </span>
+              );
+            })}
           </div>
         )}
       </AbsoluteFill>
@@ -1098,6 +1204,8 @@ export function CameraVideo(props: CameraVideoProps) {
                 top={text.top}
                 accent={props.accent ?? WARM}
                 type={props.type}
+                motion={props.motion}
+                frames={text.frames}
               />
             </Sequence>
           ))}
@@ -1163,9 +1271,15 @@ export function CameraVideo(props: CameraVideoProps) {
                   pair={pair}
                   frames={props.hook.frames}
                   accent={props.accent ?? WARM}
+                  motion={props.motion}
                 />
               ) : (
-                <Hook {...props.hook} />
+                <Hook
+                  text={props.hook.text}
+                  frames={props.hook.frames}
+                  accent={props.accent ?? WARM}
+                  motion={props.motion}
+                />
               )}
             </Sequence>
           ) : null}
@@ -1177,6 +1291,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 top={sign.top}
                 accent={props.accent ?? WARM}
                 type={props.type}
+                motion={props.motion}
               />
             </Sequence>
           ))}
@@ -1241,6 +1356,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 accent={props.accent ?? WARM}
                 lead={Math.min(CLOSING_LEAD, props.closing.from)}
                 type={props.type}
+                motion={props.motion}
               />
             </Sequence>
           ) : null}

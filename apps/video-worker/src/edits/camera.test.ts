@@ -384,6 +384,14 @@ describe("planCameraEdit", () => {
     const plan = planOf(t.calls)?.data as object;
     const again = { brandType: "poster", documents: { plan: { ...plan, type: "street" } } };
     expect(await typeOf(again)).toBe("street");
+    // So does how they come in (ADR 0048); a first cut does not say it.
+    expect(plan).not.toHaveProperty("motion");
+    const moved = setup([seen, cut()], {
+      edit: branded,
+      documents: { plan: { ...plan, motion: "typewriter" } },
+    });
+    await moved.run();
+    expect(planOf(moved.calls)?.data).toMatchObject({ motion: "typewriter" });
     const { type: _none, ...before } = plan as { type?: string };
     expect(await typeOf({ brandType: "poster", documents: { plan: before } })).toBeUndefined();
   });

@@ -8,6 +8,7 @@ import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
+import type { CameraMotion } from "./motion";
 import {
   CAMERA_BIG_MAX,
   CAMERA_BIGS_MAX,
@@ -189,6 +190,12 @@ export const setCameraStyle = (plan: CameraPlanDoc, style: CameraStyle): CameraP
 export const setCameraType = (plan: CameraPlanDoc, type: CameraType): CameraPlanDoc => ({
   ...plan,
   type,
+});
+
+/** How its texts come in (ADR 0048). */
+export const setCameraMotion = (plan: CameraPlanDoc, motion: CameraMotion): CameraPlanDoc => ({
+  ...plan,
+  motion,
 });
 
 /** The word where the logo comes in beside the face, or null: none. */

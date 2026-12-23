@@ -4,6 +4,7 @@ export * from "./edit";
 export * from "./export";
 export * from "./mark";
 export * from "./mix";
+export * from "./motion";
 export * from "./plan";
 export * from "./prompts";
 export * from "./props";

@@ -11,6 +11,7 @@ import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { markInFrame } from "./mark";
 import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
+import type { CameraMotion } from "./motion";
 import {
   CAMERA_HOOK_SECONDS,
   CAMERA_SIGN_SECONDS,
@@ -72,6 +73,8 @@ export type CameraVideoProps = {
   style: CameraStyle;
   /** The types of the big texts, the signs and the end card (ADR 0047). */
   type: CameraType;
+  /** How they come in (ADR 0048). */
+  motion: CameraMotion;
   /** The footage's color (K1); null: as it was filmed. */
   color: ColorSettings | null;
   /** The recordings, in order: usually one (several: C10). */
@@ -191,6 +194,7 @@ export type CameraVideoPropsInput = {
     | "hook"
     | "hookBehind"
     | "type"
+    | "motion"
     | "style"
     | "logoAt"
     | "signs"
@@ -396,6 +400,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     format: edit.format,
     style,
     type,
+    motion: plan.motion ?? "jump",
     sideLogo:
       sober && logoSrc
         ? sideLogo(plan, transcript, pieces, { ...texts, signs }, covers, onTime, logoSrc)

@@ -51,3 +51,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0045 | Paquete para publicar una edición | aceptada |
 | 0046 | Tramos fijos de la marca | aceptada |
 | 0047 | Tipografías combinadas en los videos a cámara | aceptada |
+| 0048 | Animaciones de los textos en los videos a cámara | aceptada |

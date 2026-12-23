@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { lettersIn } from "../camera/motion";
 import {
   faceWidth,
   type TypeBlock,
@@ -22,9 +23,11 @@ export const faceStyle = (face: TypeFace, size: number): CSSProperties => ({
   textTransform: face.upper ? "uppercase" : "none",
 });
 
+/** A line in its block: the words and letters before it, and whether it is the title's last one. */
+export type PlacedLine = TypeLine & { index: number; letter: number; last: boolean };
+
 /**
- * The lines of a block, centered. `line` draws what is inside each; `index`, the word it starts
- * with, for the ones that come in word by word.
+ * The lines of a block, centered. `children` draws what is inside each.
  */
 export function TypeLines({
   block,
@@ -40,13 +43,17 @@ export function TypeLines({
   /** What each part has on top of its type. */
   title?: CSSProperties;
   second?: CSSProperties;
-  children?: (line: TypeLine, index: number) => ReactNode;
+  children?: (line: PlacedLine) => ReactNode;
 }) {
   let words = 0;
-  const lines = block.lines.map((line) => {
+  let letters = 0;
+  const lastTitle = block.lines.findLastIndex((line) => line.part === "title");
+  const lines = block.lines.map((line, i): PlacedLine => {
     const index = words;
+    const letter = letters;
+    letters += lettersIn(line.text);
     words += line.text.split(" ").length;
-    return { ...line, index };
+    return { ...line, index, letter, last: i === lastTitle };
   });
   // Each part is tilted as one: two lines tilted on their own would cross.
   const cut = lines.findIndex((line) => line.part !== lines[0]?.part);
@@ -69,7 +76,7 @@ export function TypeLines({
       >
         {part.map((line) => (
           <div key={line.index} style={faceStyle(face, line.size)}>
-            {children ? children(line, line.index) : line.text}
+            {children ? children(line) : line.text}
           </div>
         ))}
       </div>

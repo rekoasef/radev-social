@@ -166,14 +166,23 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
   await expect(types).toHaveValue("brand");
   await types.selectOption("Afiche");
   await expect(page.getByText(/Alta y angosta/)).toBeVisible();
+  // And how they come in (ADR 0048).
+  const motion = page.getByLabel("Cómo entran los textos");
+  await expect(motion).toHaveValue("jump");
+  await motion.selectOption("Resaltador");
+  await expect(page.getByText(/una franja de color marca el título/)).toBeVisible();
   await page
     .getByRole("button", { name: "Guardar", exact: true })
     .filter({ visible: true })
     .click();
   await expect(page.getByText(/Guardado como versión/)).toBeVisible();
-  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({ type: "poster" });
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    type: "poster",
+    motion: "highlight",
+  });
   await page.reload();
   await expect(types).toHaveValue("poster");
+  await expect(motion).toHaveValue("highlight");
 
   await page.goto(`/brands/${BRAND_SLUG}/identity`);
   const brandTypes = page.getByRole("combobox", { name: "Tipografías de los videos" });

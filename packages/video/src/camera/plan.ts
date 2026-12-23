@@ -16,6 +16,7 @@ import {
   wordFrame,
 } from "./cut";
 import { markBoxSchema } from "./mark";
+import { cameraMotionSchema } from "./motion";
 import { cameraStyleSchema } from "./style";
 import { cameraTypeSchema } from "./type";
 
@@ -306,6 +307,8 @@ export const cameraPlanDocSchema = z.object({
   style: cameraStyleSchema.optional(),
   /** The types of its texts (ADR 0047); cuts made before have none: the brand's. */
   type: cameraTypeSchema.optional(),
+  /** How its texts come in (ADR 0048); none: word by word, as always. */
+  motion: cameraMotionSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
   logoAt: z.number().int().min(0).nullable().optional(),
   /** The steps (C6a); cuts made before have none. */
