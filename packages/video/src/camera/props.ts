@@ -28,6 +28,7 @@ import {
   DEFAULT_FACE,
   faceInFrame,
 } from "./shots";
+import { signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
 
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
@@ -61,6 +62,9 @@ export function personAt(
   const piece = props.pieces.filter((p) => p.from <= frame).at(-1) ?? props.pieces[0];
   return props.people[piece?.person ?? 0] ?? null;
 }
+
+/** A sign on its word; `top`, from 0 to 1 down the frame, is set with the camera (`signTop`). */
+export type CameraSignSpan = { text: string; from: number; frames: number };
 
 export type CameraVideoProps = {
   format: EditFormat;
@@ -103,7 +107,7 @@ export type CameraVideoProps = {
   /** The logo beside the face for a moment (C9), on the side with more room. */
   sideLogo: { src: string; from: number; frames: number; side: "left" | "right" } | null;
   /** The signs when the talk counts things, from the word where each point starts. */
-  signs: { text: string; from: number; frames: number }[];
+  signs: (CameraSignSpan & { top: number })[];
   /**
    * The list of steps (C6a): it comes in with the first one named and leaves a while after the
    * last; `at`, the frame of the video where each one is named.
@@ -343,26 +347,42 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
     uploaded: uploaded !== undefined,
   });
+  const shots = people.some((p) => p.face)
+    ? openShots(
+        cameraShots(
+          plan,
+          transcript,
+          pieces,
+          covers.filter((c) => !c.split),
+          style,
+        ),
+        texts.behind,
+      )
+    : [];
+  const captions = cameraCaptionsOf(plan, edit.format);
+  const signs = texts.signs.map((sign) => ({
+    ...sign,
+    top: signTop(sign, {
+      format: edit.format,
+      shots,
+      covers,
+      faceAt: onTime.faceAt,
+      markedAt: (frame) => Boolean(markedFace(plan, personOf(frame)?.asset ?? "")),
+      captions,
+    }),
+  }));
   return {
     format: edit.format,
     style,
     sideLogo:
-      sober && logoSrc ? sideLogo(plan, transcript, pieces, texts, covers, onTime, logoSrc) : null,
+      sober && logoSrc
+        ? sideLogo(plan, transcript, pieces, { ...texts, signs }, covers, onTime, logoSrc)
+        : null,
     color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
     people,
-    shots: people.some((p) => p.face)
-      ? openShots(
-          cameraShots(
-            plan,
-            transcript,
-            pieces,
-            covers.filter((c) => !c.split),
-            style,
-          ),
-          texts.behind,
-        )
-      : [],
+    shots,
     ...texts,
+    signs,
     pieces: placedPieces,
     covers,
     sound: {
@@ -378,7 +398,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       takes: sound.takes ? CAMERA_TAKES_VOLUME : 0,
     },
     captions: {
-      settings: cameraCaptionsOf(plan, edit.format),
+      settings: captions,
       words,
     },
     accent: input.brand.accent,
@@ -483,7 +503,9 @@ function cameraTexts(
     covers: readonly { from: number; frames: number }[];
     format: EditFormat;
   } & FaceOnTime,
-): Pick<CameraVideoProps, "hook" | "behind" | "signs" | "steps" | "compare" | "closing"> {
+): Pick<CameraVideoProps, "hook" | "behind" | "steps" | "compare" | "closing"> & {
+  signs: CameraSignSpan[];
+} {
   const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
   const hold = (seconds: number) => Math.round(seconds * EDIT_FPS);
   const frameOf = (id: number) =>

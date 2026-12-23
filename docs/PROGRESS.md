@@ -10,6 +10,10 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Los carteles no tapan la cara (rama `fix/signs-off-the-face`, sale de `feat/guides-from-requests`, 2026-12-23).** El cartel tenía una altura fija (14 %) y la cámara, al acercarse, llevaba la cabeza ahí. Ahora `signTop` calcula una vez por cartel si entra arriba sin tocar la cabeza; si no, va debajo del mentón y sobre los subtítulos. Con la cara sin marcar va siempre abajo; sobre una toma a cuadro entero, arriba. Sin migración: las ediciones hechas lo toman al volver a exportar.
+> - Verificado: tests y los tres carteles del video de prueba renderizados antes y después, con y sin la cara marcada.
+> - **Pedido por el operador (2026-12-23): que la edición se vea profesional.** Plan aprobado, de a uno y mirando cuadros: (1) tipografías combinadas (título grande con otra letra abajo), primero una muestra de 6 para elegir; después, por confirmar, (2) animaciones de texto, (3) cámara y transiciones, (4) más efectos de sonido.
+>
 > **▶ Guías desde los pedidos, P1 (rama `feat/guides-from-requests`, sale de `feat/fixed-parts`, 2026-12-23, ADR 0041 ampliado).** «Guardar como guía» ya estaba en el corte; ahora también en el guion para grabar, en el texto para publicar y en los documentales («Lo que le pediste al guion»: las notas con las que se devolvió). La guía arranca con la marca del video. Sin migración y sin gastar IA.
 > - Verificado: tipos, 1.951 tests y el recorrido de Playwright (27). **No probado:** una corrida real de la IA con una guía.
 > - Quedan para cuando haya guías en uso: que la IA redacte el pedido como regla (P2) y sugerirla si un pedido se repite (P3).
@@ -19,13 +23,13 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - Sigue: que el operador vea T1; T2 (clips fijos) espera sus clips.
 >
 > **▶ Primera pasada completa con la IA de lo nuevo (fábrica, 2026-12-23),** con un video de WhatsApp ya editado (45 s; edición «Video de WhatsApp (prueba técnica)», aprobada solo en la base local). Preparar 21 s, Whisper 162 s, corte de la IA ~3 min sin correcciones, recorte de la persona 155 s (5 textos, los 5 detrás), render 241 s, texto 12 s, portada 33 s.
-> - **A mejorar:** un cartel le tapa la frente a la persona (sin la cara marcada). La descripción dijo «cómo se hace cada prenda» y el video habla de la bolsa.
+> - **A mejorar:** un cartel le tapaba la frente a la persona (arreglado, arriba). La descripción dijo «cómo se hace cada prenda» y el video habla de la bolsa.
 > - **No probado:** tomas de apoyo, pantalla partida, estilo sobrio ni varias grabaciones con la IA; y una grabación sin editar del operador.
 >
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
-> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
 > - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
 > - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
 >

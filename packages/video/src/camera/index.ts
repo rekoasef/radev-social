@@ -10,6 +10,7 @@ export * from "./props";
 export * from "./recordings";
 export * from "./script";
 export * from "./shots";
+export * from "./signs";
 export * from "./sound";
 export * from "./split";
 export * from "./style";

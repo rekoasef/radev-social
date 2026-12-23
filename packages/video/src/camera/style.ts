@@ -20,7 +20,7 @@ export const CAMERA_MOVES: Record<
 export const CAMERA_LOGO_SECONDS = 2;
 
 /** On a short side of 1080: half a head, the air next to it, the edge, and the logo's box. */
-const HEAD = 200;
+export const HEAD = 200;
 const EDGE = 50;
 const LOGO = { width: 340, height: 260 } as const;
 

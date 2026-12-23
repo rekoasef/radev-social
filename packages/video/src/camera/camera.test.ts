@@ -434,8 +434,18 @@ describe("what the on-camera composition gets", () => {
     const talkFrames = pieces.reduce((sum, p) => sum + p.frames, 0);
     expect(withBrand?.hook).toEqual({ text: "Así se hace", frames: 72 });
     expect(withBrand?.signs).toEqual([
-      { text: "1. Se corta", from: wordFrame(said, pieces, 4, "start"), frames: 69 },
-      { text: "2. Se plancha", from: wordFrame(said, pieces, 14, "start"), frames: 69 },
+      {
+        text: "1. Se corta",
+        from: wordFrame(said, pieces, 4, "start"),
+        frames: 69,
+        top: expect.any(Number),
+      },
+      {
+        text: "2. Se plancha",
+        from: wordFrame(said, pieces, 14, "start"),
+        frames: 69,
+        top: expect.any(Number),
+      },
     ]);
     expect(withBrand?.closing).toEqual({
       from: talkFrames,

@@ -27,6 +27,7 @@ import {
   personAt,
 } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
+import { SIGN } from "../camera/signs";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
 import { logoPlace } from "../camera/style";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
@@ -402,7 +403,17 @@ function CutOut({
 }
 
 /** A sign when the talk counts things: the number in the brand's color, from the left. */
-function Sign({ text, frames, accent }: { text: string; frames: number; accent: string }) {
+function Sign({
+  text,
+  frames,
+  top,
+  accent,
+}: {
+  text: string;
+  frames: number;
+  top: number;
+  accent: string;
+}) {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
   const look = useLook();
@@ -416,15 +427,15 @@ function Sign({ text, frames, accent }: { text: string; frames: number; accent: 
       style={{
         position: "absolute",
         left: 0,
-        top: height * 0.14,
-        maxWidth: "92%",
+        top: height * top,
+        maxWidth: `${SIGN.widest * 100}%`,
         transform: `translateX(${-away * (1 - p) - away * out}px)`,
         display: "flex",
         alignItems: "stretch",
         fontFamily: look.family,
         fontWeight: look.weight,
-        fontSize: 76 * unit,
-        lineHeight: 1.1,
+        fontSize: SIGN.size * unit,
+        lineHeight: SIGN.line,
         letterSpacing: "-0.02em",
         textTransform: "uppercase",
       }}
@@ -434,7 +445,7 @@ function Sign({ text, frames, accent }: { text: string; frames: number; accent: 
           style={{
             background: accent,
             color: readableOn(accent),
-            padding: `${14 * unit}px ${34 * unit}px ${18 * unit}px ${60 * unit}px`,
+            padding: `${SIGN.above * unit}px ${34 * unit}px ${SIGN.below * unit}px ${60 * unit}px`,
           }}
         >
           {number}
@@ -444,7 +455,7 @@ function Sign({ text, frames, accent }: { text: string; frames: number; accent: 
         style={{
           background: INK,
           color: "white",
-          padding: `${14 * unit}px ${40 * unit}px ${18 * unit}px ${number ? 34 * unit : 60 * unit}px`,
+          padding: `${SIGN.above * unit}px ${40 * unit}px ${SIGN.below * unit}px ${number ? 34 * unit : 60 * unit}px`,
         }}
       >
         {label}
@@ -1001,7 +1012,12 @@ export function CameraVideo(props: CameraVideoProps) {
           ) : null}
           {props.signs.map((sign) => (
             <Sequence key={sign.from} from={sign.from} durationInFrames={sign.frames}>
-              <Sign text={sign.text} frames={sign.frames} accent={props.accent ?? WARM} />
+              <Sign
+                text={sign.text}
+                frames={sign.frames}
+                top={sign.top}
+                accent={props.accent ?? WARM}
+              />
             </Sequence>
           ))}
           {props.steps ? (
