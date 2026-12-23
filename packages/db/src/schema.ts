@@ -14,6 +14,7 @@ import {
   EDIT_KINDS,
   EDIT_STAGES,
   EDIT_VOICE_SOURCES,
+  type EditPublishRequest,
   type EditScriptRequest,
   GENERATION_RUN_STATUSES,
   type GenerationRequest,
@@ -1115,6 +1116,11 @@ export const edits = pgTable(
      * when nothing is pending. The script itself is the `script` document.
      */
     scriptRequest: jsonb("script_request").$type<EditScriptRequest>(),
+    /**
+     * Once approved (ADR 0045): the text or the cover being made, or why it failed; null when
+     * nothing is pending. The kit itself is the `publish` document.
+     */
+    publishRequest: jsonb("publish_request").$type<EditPublishRequest>(),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     /** When the originals were deleted (7 days after the approval); the final video stays. */
     originalsDeletedAt: timestamp("originals_deleted_at", { withTimezone: true }),

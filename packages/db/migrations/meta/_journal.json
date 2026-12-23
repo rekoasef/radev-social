@@ -358,6 +358,13 @@
       "when": 1797530728249,
       "tag": "0050_great_living_lightning",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798030889181,
+      "tag": "0051_familiar_newton_destine",
+      "breakpoints": true
     }
   ]
 }

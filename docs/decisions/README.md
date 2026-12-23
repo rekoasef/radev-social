@@ -48,3 +48,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0042 | Dos espacios en el panel: Carruseles y Estudio | aceptada |
 | 0043 | El color del material, en el navegador | aceptada |
 | 0044 | Guion para grabar (videos a cámara) | aceptada |
+| 0045 | Paquete para publicar una edición | aceptada |

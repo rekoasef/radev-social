@@ -227,6 +227,7 @@ C1 a C4 en producción desde el 2026-12-16 (`c8d2c56`); exportar todavía no se 
   - [ ] G1 La IA escribe el guion (largo, nota, voz de la marca, guías «Guion para grabar»), con control de forma y números; se edita, se piden cambios y tiene versiones. Programado el 2026-12-17 (migración `0050`); probado con el recorrido de Playwright y con dos corridas reales de la IA
   - [ ] G2 Teleprompter en el celular (pantalla completa, velocidad, pausa, pantalla siempre prendida). Programado el 2026-12-17; probado con el recorrido de Playwright y en tamaño de celular
   - [ ] G3 El corte usa el guion como «lo que pensaba decir». Programado el 2026-12-17; probado con el recorrido de Playwright y con un corte real de la IA sobre una grabación de prueba
+- [ ] P Paquete para publicar una edición aprobada (ADR 0045): título, descripción, hashtags, portada y ZIP. Programado el 2026-12-23 (migración `0051`); portadas reales con Remotion y panel con el recorrido de Playwright; falta aplicar la migración, una corrida de la IA y el visto bueno del operador
 - [ ] K Color del material (ADR 0043), elegido por el operador
   - [ ] K1 Temperatura, intensidad, contraste y brillo, con estilos listos y «Ver sin color». Programado el 2026-12-17 (sin migración); cuadros reales con Remotion, en producción; panel probado con el recorrido de Playwright (2026-12-17)
   - [ ] K2 Por color (verdes, azules, rojos) y los blancos. Programado el 2026-12-17 (sin migración); cuadros reales con Remotion; en producción; falta mover sus controles con login

@@ -14,5 +14,6 @@ describe("musicBed", () => {
   it("always sounds the same (fixed seed) and comes in softly", () => {
     expect(musicBed(6)).toEqual(bed);
     expect(bed[0]).toBe(0);
-  });
+    // Making the music takes the CPU: next to another heavy process, more than the usual 5 s.
+  }, 20_000);
 });

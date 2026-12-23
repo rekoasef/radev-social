@@ -2,7 +2,13 @@ import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CameraVideoProps, FrameProps, VideoProbe } from "@radev/video";
+import {
+  type CameraVideoProps,
+  type CoverProps,
+  coverFrame,
+  type FrameProps,
+  type VideoProbe,
+} from "@radev/video";
 import type { EditVideoProps, PhotoVideoProps, ThumbProps } from "@radev/video/render";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
@@ -171,6 +177,35 @@ export async function renderEdit(
       puppeteerInstance: browser,
     });
     return Date.now() - started;
+  });
+}
+
+/** An edit's cover (ADR 0045): one still of its video, clean, with the title. A JPEG: YouTube takes up to 2 MB. */
+export async function renderEditCover(job: {
+  props: CoverProps;
+  second: number;
+  publicDir: string;
+  outFile: string;
+}): Promise<void> {
+  await withStudio({ publicDir: job.publicDir, symlink: true }, async (serveUrl, browser) => {
+    const inputProps = job.props as unknown as Record<string, unknown>;
+    const composition = await selectComposition({
+      serveUrl,
+      id: "cover",
+      inputProps,
+      puppeteerInstance: browser,
+    });
+    await mkdir(dirname(job.outFile), { recursive: true });
+    await renderStill({
+      composition,
+      serveUrl,
+      inputProps,
+      frame: coverFrame(job.second, composition.durationInFrames),
+      output: job.outFile,
+      imageFormat: "jpeg",
+      jpegQuality: 90,
+      puppeteerInstance: browser,
+    });
   });
 }
 

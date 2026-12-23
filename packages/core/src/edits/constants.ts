@@ -87,6 +87,8 @@ export const EDIT_DOCUMENT_KINDS = [
   "render",
   // On camera, before recording: the script to read (ADR 0044).
   "script",
+  // Once approved: the title, description, hashtags and cover to publish it with (ADR 0045).
+  "publish",
 ] as const;
 export type EditDocumentKind = (typeof EDIT_DOCUMENT_KINDS)[number];
 

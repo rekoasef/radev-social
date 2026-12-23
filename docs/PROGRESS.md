@@ -10,6 +10,14 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
+> - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
+> - **No probado:** una corrida real de la IA (`edit.publish`) ni la migración `0051` en una base de verdad (solo en la temporal de las pruebas: no había Docker en WSL).
+> - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Antes de producción (hace falta el operador):** (1) Docker Desktop abierto con la integración de Debian: `pnpm db:migrate`, `pnpm db:seed` (rutas de IA) y construir la imagen del `video-worker`; (2) una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
+> - Sigue, en el orden del operador: los tramos fijos y las guías desde los pedidos.
+>
 > **▶ Consejos para grabar (misma rama que C10, 2026-12-23):** en «Guion para grabar», una lista plegada con lo que ayuda al corte (aire sobre la cabeza, pared lisa, tomas en horizontal, repetir la frase entera).
 >
 > **▶ C10 hecha (rama `feat/several-recordings`, sale de `feat/sober-style`, 2026-12-23): varias grabaciones por edición (ADR 0037).** Hasta 4, en el orden en que se suben (una parte sentado, otra parado). Cada una se escucha una sola vez y las transcripciones se juntan; la IA sabe de cuál es cada tramo; cada pedazo sale con su video, su cara y su voz limpia. En el panel, la transcripción las separa y la cara se marca en cada una. Sin migración; con una sola, todo queda igual.
@@ -31,7 +39,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - **No probado:** construir la imagen del `video-worker` (suma el modelo y `onnxruntime-node`; en esa sesión no había Docker en WSL), una corrida real de la IA eligiendo palabras y una grabación del operador.
 > - Aprendido: el Chrome del render se cayó una vez con otro proceso pesado al lado (tipos de la web); solo, no.
 >
-> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Los cinco pasos propuestos están programados; sigue el paquete para publicar.
+> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Los cinco pasos propuestos y el paquete para publicar están programados.
 >
 > **▶ G1 y G2 en producción (2026-12-17, `6a5588e`, junto con el backup sin `edits/`).** Deploy suelto con el `deploy.sh` nuevo (antes, `git pull` a mano: el servidor tenía el viejo). 51 migraciones, `edits.script_request`, la ruta `edit.script` (Claude, sonnet) y su cola; sin reinicios ni errores; el contenedor `backup` ya excluye `edits/`. Falta que el operador pruebe el teleprompter en su celular.
 >

@@ -34,6 +34,7 @@ const edit = (over: Partial<Edit> = {}): Edit => ({
   failure: null,
   note: null,
   scriptRequest: request(),
+  publishRequest: null,
   approvedAt: null,
   originalsDeletedAt: null,
   createdAt: at,

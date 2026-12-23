@@ -7,5 +7,6 @@ export * from "./plan";
 export * from "./prepare";
 export * from "./prompts";
 export * from "./props";
+export * from "./publish";
 export * from "./render";
 export * from "./voice";

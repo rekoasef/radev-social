@@ -44,6 +44,7 @@ export const IDS = {
   takesVideo: "0e2e0000-0000-4000-8000-000000000021",
   takesPhoto: "0e2e0000-0000-4000-8000-000000000022",
   scriptEdit: "0e2e0000-0000-4000-8000-000000000030",
+  publishEdit: "0e2e0000-0000-4000-8000-000000000040",
 } as const;
 export const BRAND_NAME = "Marca de prueba";
 export const BRAND_SLUG = "prueba";

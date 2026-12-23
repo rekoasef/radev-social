@@ -31,7 +31,7 @@ export const GUIDE_WORK_INFO: Record<GuideWork, { label: string; hint: string }>
   },
   package: {
     label: "Título y descripción",
-    hint: "Cómo son los títulos, la descripción, los capítulos y el texto de la miniatura.",
+    hint: "Cómo son los títulos y la descripción, de los documentales (también los capítulos) y de tus ediciones (también los hashtags).",
   },
   recording: {
     label: "Guion para grabar",

@@ -11,6 +11,7 @@ import {
   type EditFailure,
   type EditFormat,
   type EditKind,
+  type EditPublishRequest,
   type EditScriptRequest,
   type EditStage,
   type EditVoiceSource,
@@ -718,6 +719,161 @@ export function saveEditScriptByHand(
       .values({ editId, kind: "script", version: current + 1, data, origin: "operator" })
       .returning();
     if (!doc) throw new Error("No se pudo guardar el guion.");
+    return { ok: true, doc };
+  });
+}
+
+// ───────────── the kit to publish (ADR 0045) ─────────────
+
+export type AskPublish = { what: "text"; note: string | null } | { what: "cover"; second: number };
+export type RequestPublishOutcome =
+  | { ok: true; request: EditPublishRequest }
+  | { ok: false; reason: string };
+
+const lastPublishVersion = async (tx: Executor, editId: string): Promise<number> => {
+  const [last] = await tx
+    .select({ version: sql<number>`max(${editDocuments.version})` })
+    .from(editDocuments)
+    .where(and(eq(editDocuments.editId, editId), eq(editDocuments.kind, "publish")));
+  return Number(last?.version ?? 0);
+};
+
+/**
+ * Asks the worker for the text (the AI) or the cover (a still of the video with the title) of an
+ * approved edit, one at a time. The caller queues the job with `request.at`.
+ */
+export function requestEditPublish(
+  db: Executor,
+  editId: string,
+  ask: AskPublish,
+  now: Date,
+): Promise<RequestPublishOutcome> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx.select().from(edits).where(eq(edits.id, editId)).for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe." };
+    if (edit.stage !== "approved") {
+      return { ok: false, reason: "El paquete se arma con el video aprobado." };
+    }
+    if (edit.publishRequest?.status === "working") {
+      return { ok: false, reason: "Ya se está haciendo un pedido: esperá a que termine." };
+    }
+    if (ask.what === "cover") {
+      if (edit.originalsDeletedAt) {
+        return { ok: false, reason: "El material ya se borró: la portada no se puede rehacer." };
+      }
+      if ((await lastPublishVersion(tx, editId)) === 0) {
+        return { ok: false, reason: "Primero hace falta el título: va en la portada." };
+      }
+    }
+    const request: EditPublishRequest = { ...ask, status: "working", at: now.toISOString() };
+    await tx
+      .update(edits)
+      .set({ publishRequest: request, updatedAt: now })
+      .where(eq(edits.id, editId));
+    return { ok: true, request };
+  });
+}
+
+/**
+ * The worker's answer to a request: the kit's new version, or why it could not be made. Only for
+ * the request it was asked for (`at`): an older job changes nothing (rule 8).
+ */
+export function finishEditPublish(
+  db: Executor,
+  editId: string,
+  at: string,
+  outcome:
+    | { ok: true; data: Record<string, unknown>; generationRunId: string | null }
+    | { ok: false; message: string },
+): Promise<boolean> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ request: edits.publishRequest })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    const request = edit?.request;
+    if (request?.status !== "working" || request.at !== at) return false;
+    if (!outcome.ok) {
+      await tx
+        .update(edits)
+        .set({ publishRequest: { ...request, status: "failed", message: outcome.message } })
+        .where(eq(edits.id, editId));
+      return true;
+    }
+    await tx.insert(editDocuments).values({
+      editId,
+      kind: "publish",
+      version: (await lastPublishVersion(tx, editId)) + 1,
+      data: outcome.data,
+      origin: "office",
+      generationRunId: outcome.generationRunId,
+    });
+    await tx.update(edits).set({ publishRequest: null }).where(eq(edits.id, editId));
+    return true;
+  });
+}
+
+/** Forgets a failed request (the operator read why and closes it). */
+export async function dismissEditPublishFailure(db: Executor, editId: string): Promise<void> {
+  await db
+    .update(edits)
+    .set({ publishRequest: null })
+    .where(and(eq(edits.id, editId), sql`${edits.publishRequest}->>'status' = 'failed'`));
+}
+
+/**
+ * The text changed by hand as a new version, only on top of the version the operator was looking
+ * at and while nothing is being made. `data` gets the current document, to keep its cover.
+ */
+export function saveEditPublishByHand(
+  db: Executor,
+  editId: string,
+  baseVersion: number,
+  data: (current: unknown) => Record<string, unknown>,
+): Promise<SavePlanOutcome> {
+  return atomic(db, async (tx) => {
+    const [edit] = await tx
+      .select({ stage: edits.stage, request: edits.publishRequest })
+      .from(edits)
+      .where(eq(edits.id, editId))
+      .for("update");
+    if (!edit) return { ok: false, reason: "Esa edición no existe.", conflict: false };
+    if (edit.stage !== "approved") {
+      return { ok: false, reason: "El video ya no está aprobado.", conflict: true };
+    }
+    if (edit.request?.status === "working") {
+      return { ok: false, reason: "Se está haciendo un pedido: esperá.", conflict: true };
+    }
+    const version = await lastPublishVersion(tx, editId);
+    if (version !== baseVersion) {
+      return {
+        ok: false,
+        reason: `Mientras lo editabas se guardó la versión ${version}. Recargá la página para verla.`,
+        conflict: true,
+      };
+    }
+    const [current] = await tx
+      .select({ data: editDocuments.data })
+      .from(editDocuments)
+      .where(
+        and(
+          eq(editDocuments.editId, editId),
+          eq(editDocuments.kind, "publish"),
+          eq(editDocuments.version, version),
+        ),
+      );
+    const [doc] = await tx
+      .insert(editDocuments)
+      .values({
+        editId,
+        kind: "publish",
+        version: version + 1,
+        data: data(current?.data),
+        origin: "operator",
+      })
+      .returning();
+    if (!doc) throw new Error("No se pudo guardar el texto.");
     return { ok: true, doc };
   });
 }

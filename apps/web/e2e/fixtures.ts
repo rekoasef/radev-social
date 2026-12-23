@@ -16,6 +16,7 @@ export async function seed(pool: pg.Pool, { media }: { media: Media }) {
   );
   await cameraEdit(pool, media);
   await takesEdit(pool, media);
+  await publishEdit(pool, media);
   await pool.query(
     `insert into edits (id, brand_id, kind, name, brief, facts, format, voice_source, stage)
      values ($1, $2, 'camera', 'Prueba de guion', 'Por qué nuestras remeras duran más.',
@@ -231,5 +232,33 @@ async function takesEdit(pool: pg.Pool, media: Media) {
     discarded: [],
     questions: [],
     request: null,
+  });
+}
+
+/** An approved edit with its video and nothing written yet to publish it. */
+async function publishEdit(pool: pg.Pool, media: Media) {
+  const id = IDS.publishEdit;
+  await media(`edits/${id}/render/video.mp4`, {
+    kind: "video",
+    seconds: 6,
+    width: 540,
+    height: 960,
+  });
+  await media(`edits/${id}/render/portada-e2e.jpg`, { kind: "photo" });
+  await pool.query(
+    `insert into edits (id, brand_id, kind, name, brief, facts, format, voice_source, stage, approved_at)
+     values ($1, $2, 'takes', 'Prueba para publicar', 'Un aviso de bolsas.',
+       'Desde $12.500 la unidad.', '9x16', 'none', 'approved', now())`,
+    [id, IDS.brand],
+  );
+  await document(pool, id, "render", {
+    file: "render/video.mp4",
+    seconds: 6,
+    bytes: 1000,
+    width: 1080,
+    height: 1920,
+    renderMs: 1,
+    planVersion: 1,
+    voiceVersion: null,
   });
 }

@@ -15,10 +15,11 @@ import { byteStream } from "./byte-stream";
 // The package of an approved video as a ZIP (REVISION §7.5), built while it downloads: one chunk of
 // one file in memory at a time, and nothing compressed (MP4 and PNG already are).
 
-type Entry = { name: string; path: string };
+/** A file of MEDIA_DIR, or one written on the spot (`text`). */
+export type ZipEntry = { name: string } & ({ path: string } | { text: string });
 
-async function* zipChunks(
-  entries: readonly Entry[],
+export async function* zipChunks(
+  entries: readonly ZipEntry[],
 ): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
   let ready: Uint8Array<ArrayBuffer>[] = [];
   const zip = new Zip((error, chunk) => {
@@ -34,7 +35,9 @@ async function* zipChunks(
   for (const entry of entries) {
     const file = new ZipPassThrough(entry.name);
     zip.add(file);
-    for await (const chunk of readMediaChunks(entry.path)) {
+    const chunks =
+      "path" in entry ? readMediaChunks(entry.path) : [new TextEncoder().encode(entry.text)];
+    for await (const chunk of chunks) {
       file.push(chunk);
       yield* drain();
     }
@@ -64,7 +67,7 @@ export async function videoPackageResponse(video: DownloadableVideo): Promise<Re
   const slug = packageSlug(video.title ?? video.topic);
   const folder = `videos/${video.id}`;
 
-  const entries: Entry[] = packageFiles(slug, video).map((f) => ({
+  const entries: { name: string; path: string }[] = packageFiles(slug, video).map((f) => ({
     name: f.path,
     path: `${folder}/${packageSource(f)}`,
   }));

@@ -20,6 +20,7 @@ import {
   type EditJob,
   type EditPlanJob,
   type EditPrepareJob,
+  type EditPublishJob,
   type EditRenderJob,
   type EditScriptJob,
   type EditTranscribeJob,
@@ -49,6 +50,7 @@ import {
   createDb,
   type Database,
   type EditDocumentOut,
+  finishEditPublish,
   finishEditScript,
   finishVideoIdeaRequest,
   getBrandById,
@@ -105,6 +107,7 @@ import { renderCameraEdit } from "./edits/camera-render";
 import { cleanApprovedEdits } from "./edits/cleanup";
 import { planEdit } from "./edits/plan";
 import { prepareEdit } from "./edits/prepare";
+import { publishEdit } from "./edits/publish";
 import { renderEdit } from "./edits/render";
 import { writeEditScript } from "./edits/script";
 import { transcribeEdit } from "./edits/transcribe";
@@ -126,7 +129,12 @@ import { createVoiceOffice } from "./offices/voice";
 import { pinImage } from "./pin";
 import { listenToRecording } from "./recording";
 import { addRecreation } from "./recreation";
-import { probeVideo, remotionRenderer, renderEdit as renderEditVideo } from "./remotion";
+import {
+  probeVideo,
+  remotionRenderer,
+  renderEditCover,
+  renderEdit as renderEditVideo,
+} from "./remotion";
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
 import { fillVoicePreviews } from "./voices";
@@ -693,6 +701,58 @@ export async function startVideoWorker(): Promise<VideoWorker> {
     },
   );
 
+  const brandStyle = async (brandId: string) => {
+    const brand = await getBrandById(db, brandId);
+    if (!brand) return null;
+    return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
+  };
+
+  // The kit to publish an approved edit (ADR 0045): its text or its cover. A failure on the last
+  // try is left on the request, for the operator to read and ask again.
+  const publishOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.publish];
+  await ensureQueue(boss, EDIT_JOBS.publish, publishOptions);
+  await boss.work(
+    EDIT_JOBS.publish,
+    { batchSize: 1, includeMetadata: true },
+    async ([job]: JobWithMetadata<EditPublishJob>[]) => {
+      if (!job) return;
+      const jobLog = log.child({ job: EDIT_JOBS.publish, id: job.id, editId: job.data.editId });
+      try {
+        const outcome = await publishEdit(
+          {
+            getEdit: (id) => getEdit(db, id),
+            currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
+            listAssets: (id) => listEditAssets(db, id),
+            brandNotes,
+            brandData: async (id) => {
+              const { pricing, cases } = await listCurrentBrandDocuments(db, id);
+              return [pricing, cases].map((doc) => doc?.content ?? "").join("\n");
+            },
+            brand: brandStyle,
+            ai: editAi,
+            exists: async (path) => (await statMediaFile(path)) !== undefined,
+            remove: (path) => removeMediaFile(path),
+            absolute: mediaPath,
+            draw: (props, second, publicDir, outFile) =>
+              renderLock.run(() => renderEditCover({ props, second, publicDir, outFile })),
+            finish: (id, at, result) => finishEditPublish(db, id, at, result),
+            log: jobLog,
+          },
+          job.data,
+        );
+        jobLog.info("edit publish finished", { outcome });
+      } catch (error) {
+        if (job.retryCount >= publishOptions.retryLimit) {
+          await finishEditPublish(db, job.data.editId, job.data.at, {
+            ok: false,
+            message: "No se pudo terminar el pedido. Probá de nuevo.",
+          });
+        }
+        throw error;
+      }
+    },
+  );
+
   // «Exportar» of an edit (ADR 0037, E7): the final MP4, one render at a time.
   const renderOptions = EDIT_QUEUE_OPTIONS[EDIT_JOBS.render];
   await ensureQueue(boss, EDIT_JOBS.render, renderOptions);
@@ -706,11 +766,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
         const common = {
           getEdit: (id: string) => getEdit(db, id),
           listAssets: (id: string) => listEditAssets(db, id),
-          brand: async (brandId: string) => {
-            const brand = await getBrandById(db, brandId);
-            if (!brand) return null;
-            return brandVideoStyle({ ...brand, assets: await listBrandAssets(db, brandId) });
-          },
+          brand: brandStyle,
           exists: async (path: string) => (await statMediaFile(path)) !== undefined,
           copy: async (from: string, to: string) => {
             const bytes = await readMediaFile(from);

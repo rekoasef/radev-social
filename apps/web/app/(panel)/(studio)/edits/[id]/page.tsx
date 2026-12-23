@@ -45,6 +45,7 @@ import {
 import { EditCut } from "@/components/edits/edit-cut";
 import { AskAi } from "@/components/edits/edit-panels";
 import { EditUploader } from "@/components/edits/edit-uploader";
+import { PublishKit } from "@/components/edits/publish-kit";
 import { RecordingScript } from "@/components/edits/recording-script";
 import { TranscriptView } from "@/components/edits/transcript-view";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
@@ -52,6 +53,7 @@ import { buildCameraCut } from "@/lib/camera-cut";
 import { db } from "@/lib/db";
 import { buildEditCut } from "@/lib/edit-cut";
 import { describeEdit } from "@/lib/edit-display";
+import { loadPublishKit } from "@/lib/publish-kit";
 import { formatDateTime } from "@/lib/time";
 import { STUDIO_TIME_ZONE } from "@/lib/video-time";
 
@@ -123,6 +125,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         )
       : null;
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
+  const kit = edit.stage === "approved" ? await loadPublishKit(edit) : null;
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
   const checkedVersion = Number((checkDoc?.data as { planVersion?: unknown } | null)?.planVersion);
@@ -167,7 +170,9 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
   return (
     <section aria-labelledby="edit-heading" className="flex flex-col gap-6">
-      {(view.working || edit.scriptRequest?.status === "writing") && <AutoRefresh seconds={4} />}
+      {(view.working ||
+        edit.scriptRequest?.status === "writing" ||
+        (kit && edit.publishRequest?.status === "working")) && <AutoRefresh seconds={4} />}
       <Link href="/edits" className="back-link">
         ← Editar mi material
       </Link>
@@ -351,6 +356,22 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
             <p className="text-sm text-tally-red">No encontré el video exportado.</p>
           )}
         </section>
+      )}
+
+      {kit && render.success && (
+        <PublishKit
+          editId={edit.id}
+          latest={kit.latest}
+          request={edit.publishRequest}
+          known={kit.known}
+          video={{
+            src: `/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`,
+            seconds: render.data.seconds,
+            planVersion: render.data.planVersion,
+            vertical: edit.format === "9x16",
+          }}
+          canDraw={edit.originalsDeletedAt === null}
+        />
       )}
 
       {cut && (

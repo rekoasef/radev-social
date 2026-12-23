@@ -23,6 +23,8 @@ export const AI_TASKS = [
   "edit.check",
   // On camera: the script to read while recording (ADR 0044).
   "edit.script",
+  // Once approved: its title, description and hashtags (ADR 0045).
+  "edit.publish",
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];

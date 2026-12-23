@@ -9,6 +9,7 @@ import {
   EDIT_QUEUE_OPTIONS,
   EDIT_STAGE_JOB,
   type EditJob,
+  type EditPublishJob,
   type EditScriptJob,
   type EditStage,
   editJobKey,
@@ -84,6 +85,7 @@ function boss(): Promise<PgBoss> {
     await client.createQueue(EDIT_JOBS.prepare, EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare]);
     await client.createQueue(EDIT_JOBS.plan, EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan]);
     await client.createQueue(EDIT_JOBS.script, EDIT_QUEUE_OPTIONS[EDIT_JOBS.script]);
+    await client.createQueue(EDIT_JOBS.publish, EDIT_QUEUE_OPTIONS[EDIT_JOBS.publish]);
     return client;
   })();
   return globalForBoss.radevBoss;
@@ -295,6 +297,13 @@ export async function pinStatus(
 export async function queueEditScript(job: EditScriptJob): Promise<void> {
   await (await boss()).send(EDIT_JOBS.script, job, {
     singletonKey: `${editJobKey(EDIT_JOBS.script, job)}:${job.at}`,
+  });
+}
+
+/** The kit to publish an approved edit (ADR 0045): one job per request, as with the script. */
+export async function queueEditPublish(job: EditPublishJob): Promise<void> {
+  await (await boss()).send(EDIT_JOBS.publish, job, {
+    singletonKey: `${editJobKey(EDIT_JOBS.publish, job)}:${job.at}`,
   });
 }
 

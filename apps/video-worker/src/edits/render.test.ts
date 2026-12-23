@@ -25,6 +25,7 @@ const edit = (over: Partial<Edit> = {}): Edit => ({
   failure: null,
   note: null,
   scriptRequest: null,
+  publishRequest: null,
   approvedAt: null,
   originalsDeletedAt: null,
   createdAt: at,

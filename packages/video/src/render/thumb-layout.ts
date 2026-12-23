@@ -52,13 +52,18 @@ export function balancedLines(text: string, n: number): string[] {
   const count = Math.min(n, words.length);
   let best: string[] = [words.join(" ")];
   let bestWidth = Number.POSITIVE_INFINITY;
+  let bestUneven = Number.POSITIVE_INFINITY;
   // Pocas palabras y hasta 3 renglones: se prueban todos los cortes.
   const walk = (from: number, left: number, acc: string[]) => {
     if (left === 1) {
       const lines = [...acc, words.slice(from).join(" ")];
-      const widest = Math.max(...lines.map(lineWidth));
-      if (widest < bestWidth) {
+      const widths = lines.map(lineWidth);
+      const widest = Math.max(...widths);
+      // Con el mismo ancho, los renglones más parejos: que no quede un «que» solo.
+      const uneven = widths.reduce((sum, w) => sum + (widest - w) ** 2, 0);
+      if (widest < bestWidth || (widest === bestWidth && uneven < bestUneven)) {
         bestWidth = widest;
+        bestUneven = uneven;
         best = lines;
       }
       return;

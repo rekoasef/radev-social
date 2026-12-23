@@ -1,8 +1,10 @@
 import { Composition } from "remotion";
 import type { CameraVideoProps } from "../camera/props";
 import { EDIT_FPS } from "../edits/framing";
+import type { CoverProps } from "../edits/publish";
 import type { FrameProps } from "../frames";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "./CameraVideo";
+import { Cover, coverFrames } from "./Cover";
 import { EditVideo, type EditVideoProps, editVideoFrames, editVideoSize } from "./EditVideo";
 import { FrameStill } from "./FrameStill";
 import { PHOTO_SIZE, PhotoVideo, type PhotoVideoProps, photoFrames } from "./PhotoVideo";
@@ -10,7 +12,20 @@ import { THUMB_SIZE, Thumb, type ThumbProps } from "./Thumb";
 
 const FPS = 30;
 
-/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), el cuadro fijo de una escena y la miniatura. */
+const NO_VIDEO: EditVideoProps = {
+  format: "9x16",
+  plan: { scenes: [], end: null, music: { asset: null, volume: 0 } },
+  assets: {},
+  music: null,
+  logo: null,
+  accent: null,
+  font: null,
+  voiceSource: "none",
+  voice: null,
+  base: "",
+};
+
+/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), la portada de estos (`cover`, ADR 0045), el cuadro fijo de una escena y la miniatura. */
 export const Root = () => (
   <>
     <Composition
@@ -33,20 +48,7 @@ export const Root = () => (
       height={1920}
       fps={EDIT_FPS}
       durationInFrames={30 * EDIT_FPS}
-      defaultProps={
-        {
-          format: "9x16",
-          plan: { scenes: [], end: null, music: { asset: null, volume: 0 } },
-          assets: {},
-          music: null,
-          logo: null,
-          accent: null,
-          font: null,
-          voiceSource: "none",
-          voice: null,
-          base: "",
-        } satisfies EditVideoProps
-      }
+      defaultProps={NO_VIDEO}
       calculateMetadata={({ props }) => ({
         durationInFrames: Math.max(1, editVideoFrames(props.plan)),
         ...editVideoSize(props.format),
@@ -90,6 +92,19 @@ export const Root = () => (
       calculateMetadata={({ props }) => ({
         durationInFrames: Math.max(1, cameraVideoFrames(props)),
         ...cameraVideoSize(props.format),
+      })}
+    />
+    <Composition
+      id="cover"
+      component={Cover}
+      width={1080}
+      height={1920}
+      fps={EDIT_FPS}
+      durationInFrames={1}
+      defaultProps={{ video: { kind: "edit", props: NO_VIDEO }, title: "Título" } as CoverProps}
+      calculateMetadata={({ props }) => ({
+        durationInFrames: Math.max(1, coverFrames(props)),
+        ...editVideoSize(props.video.props.format),
       })}
     />
     <Composition

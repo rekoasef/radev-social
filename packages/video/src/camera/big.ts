@@ -18,7 +18,8 @@ const HIGHEST = 0.07;
 /** How much of the last line the head covers, in parts of the letter's size. */
 const BEHIND = 0.36;
 
-const wide = (text: string) =>
+/** How wide a line of capitals is, in parts of the letter's size, in any of the heavy types. */
+export const bigWidth = (text: string) =>
   [...text].reduce((sum, c) => sum + (/[\s.,;:!¡'IÍ1]/i.test(c) ? NARROW : LETTER), 0);
 
 export type BigLayout = {
@@ -34,7 +35,7 @@ export function bigLayout(text: string, frame: Size): BigLayout {
   const words = text.trim().split(/\s+/);
   let best: BigLayout | null = null;
   const attempt = (lines: string[]) => {
-    const longest = Math.max(...lines.map(wide));
+    const longest = Math.max(...lines.map(bigWidth));
     const size = Math.min(
       (frame.width * FILLS.width) / longest,
       (frame.height * FILLS.height) / (lines.length * BIG_LINE),

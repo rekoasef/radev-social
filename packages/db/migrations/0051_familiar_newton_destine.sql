@@ -1,0 +1,7 @@
+ALTER TABLE "ai_routes" DROP CONSTRAINT "ai_routes_task_valid";--> statement-breakpoint
+ALTER TABLE "edit_documents" DROP CONSTRAINT "edit_documents_kind_valid";--> statement-breakpoint
+ALTER TABLE "generation_runs" DROP CONSTRAINT "generation_runs_task_valid";--> statement-breakpoint
+ALTER TABLE "edits" ADD COLUMN "publish_request" jsonb;--> statement-breakpoint
+ALTER TABLE "ai_routes" ADD CONSTRAINT "ai_routes_task_valid" CHECK ("ai_routes"."task" in ('carousel.generate', 'slide.rewrite', 'ideas.generate', 'ideas.research', 'caption.variants', 'metrics.extract', 'video.research', 'video.sources', 'video.images', 'video.script', 'video.review', 'video.package', 'video.ideas', 'video.ideas.research', 'edit.plan', 'edit.check', 'edit.script', 'edit.publish'));--> statement-breakpoint
+ALTER TABLE "edit_documents" ADD CONSTRAINT "edit_documents_kind_valid" CHECK ("edit_documents"."kind" in ('transcript', 'catalog', 'plan', 'check', 'voice', 'render', 'script', 'publish'));--> statement-breakpoint
+ALTER TABLE "generation_runs" ADD CONSTRAINT "generation_runs_task_valid" CHECK ("generation_runs"."task" in ('carousel.generate', 'slide.rewrite', 'ideas.generate', 'ideas.research', 'caption.variants', 'metrics.extract', 'video.research', 'video.sources', 'video.images', 'video.script', 'video.review', 'video.package', 'video.ideas', 'video.ideas.research', 'edit.plan', 'edit.check', 'edit.script', 'edit.publish'));

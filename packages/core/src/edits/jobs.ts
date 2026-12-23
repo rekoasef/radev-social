@@ -16,6 +16,8 @@ export const EDIT_JOBS = {
   render: "edit.render",
   /** On camera, before recording: the AI writes the script to read (ADR 0044). */
   script: "edit.script",
+  /** Once approved: the text or the cover to publish it with (ADR 0045). */
+  publish: "edit.publish",
 } as const;
 
 export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
@@ -28,6 +30,8 @@ export type EditVoiceJob = EditJob;
 export type EditRenderJob = EditJob;
 /** `at`: the request it answers (edits.script_request.at); an older one is skipped. */
 export type EditScriptJob = EditJob & { at: string };
+/** `at`: the same, of edits.publish_request. */
+export type EditPublishJob = EditJob & { at: string };
 
 /** The job that works an edit at each of its working stages (the rest wait for the operator). */
 export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
@@ -88,5 +92,11 @@ export const EDIT_QUEUE_OPTIONS = {
     retryLimit: 1,
     retryDelay: 30,
     expireInSeconds: 30 * 60,
+  },
+  // A short AI call or one still, but the still may wait for a whole render to finish.
+  [EDIT_JOBS.publish]: {
+    retryLimit: 1,
+    retryDelay: 30,
+    expireInSeconds: 3 * 60 * 60,
   },
 } as const;
