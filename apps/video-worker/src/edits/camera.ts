@@ -255,6 +255,11 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   if (!planDoc) plan = { ...plan, type: await firstType(deps, edit.brandId) };
   else if (previous.success && previous.data.type) plan = { ...plan, type: previous.data.type };
   if (previous.success && previous.data.motion) plan = { ...plan, motion: previous.data.motion };
+  // The sound's settings are the operator's too; where the beat and the silence go, the new cut's.
+  if (previous.success && previous.data.sound && plan.sound) {
+    const { beatAt, silence } = plan.sound;
+    plan = { ...plan, sound: { ...previous.data.sound, beatAt, silence } };
+  }
   // A cut that had the text at the start in front, chosen or from before C7, keeps it there.
   if (previous.success && previous.data.hook) {
     plan = { ...plan, hookBehind: previous.data.hookBehind ?? false };

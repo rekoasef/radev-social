@@ -462,6 +462,24 @@ describe("planCameraEdit", () => {
     expect(planOf(t.calls)?.data).toMatchObject({ color: cold, style: "sober" });
   });
 
+  it("keeps the sound's settings, not where the beat goes, when the cut is made again (C4c, ADR 0050)", async () => {
+    const first = setup([seen, cut()]);
+    await first.run();
+    const made = planOf(first.calls)?.data as { sound: { beatAt: number | null } };
+    const mine = { music: false, volume: 0.2, effects: true, takes: false, kit: "film" };
+    const t = setup([cut()], {
+      edit: edit({ note: "Más corto" }),
+      documents: {
+        catalog: first.calls.saved[0]?.data,
+        plan: { ...made, sound: { ...made.sound, ...mine, beatAt: 9999 } },
+      },
+    });
+    expect(await t.run()).toBe("planned");
+    expect(planOf(t.calls)?.data).toMatchObject({
+      sound: { ...mine, beatAt: made.sound.beatAt },
+    });
+  });
+
   it("keeps the place of the circle on the same word when the cut is made again", async () => {
     const circled = cut({ mark: { at: 4, what: "la tela" } });
     const box = { x: 0.4, y: 0.5, w: 0.2, h: 0.1 };
