@@ -111,6 +111,9 @@ Estaba afuera; el operador lo aprobó al ver un video de referencia, si la prueb
 
 **C7, programada el 2026-12-23** (plan aprobado por el operador): la IA elige hasta 6 palabras gigantes en el mismo pedido del corte, tal cual se dicen; el texto del comienzo va con el mismo estilo; la cámara se abre mientras hay una; se recorta al exportar y, si falla, la palabra queda adelante. En el editor se ven adelante, con el aviso: verlas detrás en vivo obligaría a recortar con cada cambio.
 
+## Pantalla partida (C8, 2026-12-23)
+Aprobada por el operador, del mismo video de referencia: una toma puede ir en una parte del cuadro con la persona a la vista en la otra, en vez de taparla. La IA lo elige toma por toma y el operador lo cambia con un botón. No es una capa libre: son dos partes fijas por formato.
+
 ## Queda afuera
 Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; publicar solo en redes; instalaciones para otros clientes (se decide después).
 

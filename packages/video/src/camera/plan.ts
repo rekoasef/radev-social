@@ -230,6 +230,8 @@ export const cameraPlanAnswerSchema = z.object({
          * never another action of the same process (cutting cloth is not «seams»).
          */
         link: z.enum(["same", "related"]),
+        /** Split screen (C8): the take above and the person below, still in sight; else, over all. */
+        split: z.boolean().optional(),
         why: z.string().max(240),
       }),
     )
@@ -435,6 +437,10 @@ export function cameraPlanDoc(
       const latest = moment ? Math.max(moment.from, moment.to - MIN_MOMENT_SECONDS) : 0;
       return {
         ...cover,
+        // What is circled is on the whole take.
+        ...(answer.mark && answer.mark.at >= cover.first && answer.mark.at <= cover.last
+          ? { split: false }
+          : {}),
         from: moment ? Math.min(Math.max(cover.from, moment.from), latest) : cover.from,
         asset: moment?.clip ?? "?",
         focus: moment?.focus ?? "center",

@@ -10,3 +10,4 @@ export * from "./props";
 export * from "./script";
 export * from "./shots";
 export * from "./sound";
+export * from "./split";

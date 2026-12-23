@@ -39,6 +39,7 @@ import {
   setCardText,
   setCompare,
   setCover,
+  setCoverSplit,
   setHookBehind,
   setMark,
   setMarkBox,
@@ -501,6 +502,7 @@ export function CameraCut({
             history.apply(() => result.plan);
           }}
           onUncover={(r) => change((p) => removeCovers(p, r))}
+          onSplit={(at, split) => change((p) => setCoverSplit(p, at, split))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
           onBig={(at, text) => change((p) => addBig(p, at, text))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
@@ -1347,6 +1349,7 @@ function TranscriptEditor({
   wholePhrase,
   onCover,
   onUncover,
+  onSplit,
   onSign,
   onBig,
   onStep,
@@ -1367,6 +1370,7 @@ function TranscriptEditor({
   wholePhrase: (id: number) => { first: number; last: number } | null;
   onCover: (range: { first: number; last: number }, momentId: string) => void;
   onUncover: (range: { first: number; last: number }) => void;
+  onSplit: (at: number, split: boolean) => void;
   onSign: (at: number, text: string) => void;
   onBig: (at: number, text: string) => void;
   onStep: (at: number, text: string) => void;
@@ -1493,6 +1497,20 @@ function TranscriptEditor({
                 {touched.length > 0 ? "Cambiar la toma" : "Poner una toma"}
               </button>
             )}
+            {touched.length === 1 &&
+              touched[0] &&
+              !touched[0].marked &&
+              view.player.person.face !== null && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="La toma en una parte y vos en la otra, los dos a la vista"
+                  aria-pressed={touched[0].split}
+                  onClick={() => touched[0] && onSplit(touched[0].first, !touched[0].split)}
+                >
+                  Pantalla partida
+                </button>
+              )}
             {touched.length > 0 && (
               <button
                 type="button"

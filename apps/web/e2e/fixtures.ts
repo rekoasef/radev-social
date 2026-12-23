@@ -115,7 +115,35 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
       { start: 7, end: 9, words: ["y", "listo"].map((w, i) => word(i + 4, w, 7 + i)) },
     ],
   });
-  await document(pool, id, "catalog", { clips: [], moments: [] });
+  const take = `edits/${id}/prepared/v2.mp4`;
+  for (const file of [take, `edits/${id}/proxy/v2.mp4`]) {
+    await media(file, { kind: "video", seconds: 6, width: 960, height: 540 });
+  }
+  await asset(pool, {
+    id: IDS.cameraTake,
+    editId: id,
+    ref: "v2",
+    kind: "video",
+    preparedFile: take,
+    seconds: 6,
+    width: 1920,
+    height: 1080,
+  });
+  await document(pool, id, "catalog", {
+    clips: [{ assetId: IDS.cameraTake, ref: "v2", seconds: 6 }],
+    moments: [
+      {
+        id: "v2.1",
+        clip: "v2",
+        from: 0,
+        to: 5,
+        shows: "Unas manos cortan tela",
+        goesWith: ["cortar"],
+        steady: true,
+        focus: "center",
+      },
+    ],
+  });
   await document(pool, id, "plan", {
     idea: "Cómo se corta la tela.",
     pieces: [

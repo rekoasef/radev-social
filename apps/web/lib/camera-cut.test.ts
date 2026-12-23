@@ -190,7 +190,16 @@ describe("cameraCutView", () => {
     });
     const cut = source ? cameraCutView(source, source.plan) : null;
     expect(cut?.covers).toEqual([
-      { index: 0, first: 2, last: 3, ref: "v2", shows: "Una mesa con tela", related: true },
+      {
+        index: 0,
+        first: 2,
+        last: 3,
+        ref: "v2",
+        shows: "Una mesa con tela",
+        related: true,
+        split: false,
+        marked: false,
+      },
     ]);
     expect(cut?.moments).toEqual([
       {

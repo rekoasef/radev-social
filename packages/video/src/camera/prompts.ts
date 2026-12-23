@@ -45,6 +45,7 @@ export function cameraPlanRules(input: { hasCatalog: boolean; hasScript?: boolea
 - \`moment\` es el \`id\` del catálogo; \`from\`, el segundo de la toma donde empieza, dentro de ese momento.
 - Si la frase cuenta un resultado («el logo va estampado»), elegí el momento donde el resultado se ve, o primero la acción y después el resultado.
 - No uses el mismo momento dos veces. Evitá las movidas (\`steady: false\`) si hay otra. Cada toma dura entre 0,8 y 3 segundos: fijate en los segundos de las palabras.
+- \`split\`: pantalla partida, la toma arriba y la persona abajo, que sigue a la vista mientras habla. \`true\` cuando conviene ver las dos cosas: explica con las manos o la cara lo mismo que muestra la toma, la toma es horizontal y perdería los costados, o hay varias tomas seguidas y cansa no ver a quien habla. \`false\` (la toma entera) cuando importa el detalle, la textura o el tamaño. Alterná: en tres o más tomas seguidas, alguna partida; no todas. La que lleva el círculo (\`mark\`) va entera.
 - El arranque y el cierre van con la persona a la vista. Tampoco la tapes cuando muestra algo con las manos: mirá los cuadros de la grabación.`
     : "- No hay tomas de apoyo: `covers` va vacío y se ve siempre a la persona.";
   const script = input.hasScript

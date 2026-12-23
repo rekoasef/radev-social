@@ -65,6 +65,8 @@ export type CameraVideoProps = {
     /** Where it is cropped, from 0 to 1 across. */
     x: number;
     enter: CoverEnter;
+    /** Split screen (C8): only on its part, with the person on the other. */
+    split: boolean;
     /** The take's picture size, to turn a point touched on the player into the take (C6c). */
     size: { width: number; height: number };
     /**
@@ -194,6 +196,15 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     .map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
   const placed = cutCovers(plan, transcript, pieces, clips).filter((c) => c.frames > 0);
   const entrances = coverEntrances(placed);
+  const framing = editFraming(edit.format, person.width ?? 0, person.height ?? 0);
+  const face =
+    framing === "cover"
+      ? faceInFrame(
+          plan.face ?? DEFAULT_FACE,
+          { width: person.width ?? 0, height: person.height ?? 0 },
+          EDIT_SIZE[edit.format],
+        )
+      : null;
   const marked = plan.mark?.box ? plan.mark : null;
   const markFrame = marked ? wordFrame(transcript, pieces, marked.at, "start") : null;
   const covers = placed.flatMap((placed, i) => {
@@ -201,9 +212,14 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     const focus = plan.covers[placed.index]?.focus ?? "center";
     if (!asset) return [];
     const size = { width: asset.width ?? 0, height: asset.height ?? 0 };
-    const framing =
-      // Two things, one on each side: cropping to the middle would lose both.
-      focus === "sides" ? ("fit" as const) : editFraming(edit.format, size.width, size.height);
+    // Without a face there is nothing to put on the other side.
+    const split = (plan.covers[placed.index]?.split ?? false) && face !== null;
+    const framing = split
+      ? ("cover" as const)
+      : // Two things, one on each side: cropping to the middle would lose both.
+        focus === "sides"
+        ? ("fit" as const)
+        : editFraming(edit.format, size.width, size.height);
     const x = FOCUS_X[focus];
     const cover = plan.covers[placed.index];
     const on =
@@ -225,22 +241,15 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         source: Math.round(placed.clipFrom * EDIT_FPS),
         framing,
         x,
-        enter: entrances[i] ?? ("whip" as const),
+        // On its part it does not cross the frame: it lands where it is.
+        enter: split && entrances[i] === "whip" ? ("zoom" as const) : (entrances[i] ?? "whip"),
+        split,
         size,
         mark: on && markFrame !== null ? { at: markFrame - placed.from, box: on } : null,
       },
     ];
   });
   const logo = usable.find((a) => a.kind === "logo");
-  const framing = editFraming(edit.format, person.width ?? 0, person.height ?? 0);
-  const face =
-    framing === "cover"
-      ? faceInFrame(
-          plan.face ?? DEFAULT_FACE,
-          { width: person.width ?? 0, height: person.height ?? 0 },
-          EDIT_SIZE[edit.format],
-        )
-      : null;
   const cardImage = (photo: CameraCardPhoto | null): CameraCardImage | null => {
     const asset = photo ? usable.find((a) => a.ref === photo.asset && a !== person) : undefined;
     if (!photo || !asset || (asset.kind !== "video" && asset.kind !== "photo")) return null;
@@ -289,7 +298,17 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         EDIT_SIZE[edit.format],
       ),
     },
-    shots: face ? openShots(cameraShots(plan, transcript, pieces, covers), texts.behind) : [],
+    shots: face
+      ? openShots(
+          cameraShots(
+            plan,
+            transcript,
+            pieces,
+            covers.filter((c) => !c.split),
+          ),
+          texts.behind,
+        )
+      : [],
     ...texts,
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
     covers,

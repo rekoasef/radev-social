@@ -367,6 +367,8 @@ export function setCover(
     moment: moment.id,
     from: moment.from,
     link: "same" as const,
+    // Changing the take keeps how it was shown.
+    split: plan.covers.find((c) => overlaps(c, { first, last }))?.split ?? false,
     why: "Elegida a mano.",
     asset: moment.clip,
     focus: moment.focus,
@@ -378,6 +380,16 @@ export function setCover(
     plan: { ...plan, covers, ...withoutMarkOn(plan, { first, last }) },
     droppedCovers: plan.covers.length - kept.length,
   };
+}
+
+/**
+ * Shows the take over a word in split screen (C8), with the person in sight, or over all the frame.
+ * Unchanged if it has the circle: that goes on the whole take.
+ */
+export function setCoverSplit(plan: CameraPlanDoc, at: number, split: boolean): CameraPlanDoc {
+  const cover = coverOfWord(plan, at);
+  if (!cover || (split && plan.mark && coverOfWord(plan, plan.mark.at) === cover)) return plan;
+  return { ...plan, covers: plan.covers.map((c) => (c === cover ? { ...c, split } : c)) };
 }
 
 /** Takes out the takes over any of those words: the person is seen there. */
@@ -416,7 +428,7 @@ export function setMark(plan: CameraPlanDoc, at: number, what: string): CameraPl
   const clean = what.trim().replace(/\s+/g, " ").slice(0, CAMERA_MARK_MAX).trim();
   if (!clean || !keptWord(plan, at) || !coverOfWord(plan, at)) return plan;
   const box = plan.mark?.at === at ? plan.mark.box : null;
-  return { ...plan, mark: { at, what: clean, box } };
+  return { ...setCoverSplit(plan, at, false), mark: { at, what: clean, box } };
 }
 
 /** Where the circle goes, in the take; null: not drawn. */

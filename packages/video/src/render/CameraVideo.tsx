@@ -26,6 +26,7 @@ import {
   cameraVideoFrames,
 } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
+import { SPLIT, splitMove, splitZoom } from "../camera/split";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
 import { FootageColor, useFootageStyle } from "./color";
@@ -94,7 +95,7 @@ function Camera({
   props,
   children,
 }: {
-  props: Pick<CameraVideoProps, "person" | "shots" | "covers">;
+  props: Pick<CameraVideoProps, "format" | "person" | "shots" | "covers">;
   children: ReactNode;
 }) {
   const frame = useCurrentFrame();
@@ -109,22 +110,73 @@ function Camera({
       : 1;
   // The spring goes a bit past where it lands: never so far that the recording leaves an edge.
   const zoom = Math.max(1, zoomAt(props.shots, frame, arrive));
-  const move = personMove(face, zoom, { width, height });
+  // In split screen the person goes on, on their part (C8).
+  const split = props.covers.some((c) => c.split && frame >= c.from && frame < c.from + c.frames);
+  const part = split ? SPLIT[props.format].person : { x: 0, y: 0, width: 1, height: 1 };
+  const close = split ? splitZoom(zoom) : zoom;
+  const move = split
+    ? splitMove(face, close, { width, height }, part)
+    : personMove(face, close, { width, height });
   const back = props.covers.find(
     (c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8,
   );
   const land = back ? interpolate(frame - back.from - back.frames, [0, 8], [1.08, 1], clamp) : 1;
   return (
     <AbsoluteFill style={{ transform: `scale(${land})` }}>
-      <AbsoluteFill
+      <div
         style={{
-          transformOrigin: "0 0",
-          transform: `translate(${move.x}px, ${move.y}px) scale(${zoom})`,
+          position: "absolute",
+          left: part.x * width,
+          top: part.y * height,
+          width: part.width * width,
+          height: part.height * height,
+          overflow: "hidden",
         }}
       >
-        {children}
-      </AbsoluteFill>
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width,
+            height,
+            transformOrigin: "0 0",
+            transform: `translate(${move.x}px, ${move.y}px) scale(${close})`,
+          }}
+        >
+          {children}
+        </div>
+      </div>
     </AbsoluteFill>
+  );
+}
+
+/** Where a take is seen: over all the frame, or on its part of a split screen (C8). */
+function TakePart({
+  split,
+  format,
+  children,
+}: {
+  split: boolean;
+  format: EditFormat;
+  children: ReactNode;
+}) {
+  if (!split) return children;
+  const { x, y, width, height } = SPLIT[format].take;
+  const percent = (n: number) => `${n * 100}%`;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: percent(x),
+        top: percent(y),
+        width: percent(width),
+        height: percent(height),
+        overflow: "hidden",
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -843,27 +895,29 @@ export function CameraVideo(props: CameraVideoProps) {
               durationInFrames={cover.frames}
               premountFor={EDIT_FPS}
             >
-              <Entering enter={cover.enter} frames={cover.frames}>
-                <Framed
-                  framing={cover.framing}
-                  x={cover.x}
-                  media={(style, copy) =>
-                    cover.kind === "photo" ? (
-                      <Img src={resolve(props.base, cover.src)} style={style} />
-                    ) : (
-                      <OffthreadVideo
-                        src={resolve(props.base, cover.src)}
-                        trimBefore={cover.source}
-                        muted={takes === 0 || copy}
-                        // Low, coming in and leaving softly: the voice goes on over it.
-                        volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
-                        style={style}
-                      />
-                    )
-                  }
-                />
-                {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
-              </Entering>
+              <TakePart split={cover.split} format={props.format}>
+                <Entering enter={cover.enter} frames={cover.frames}>
+                  <Framed
+                    framing={cover.framing}
+                    x={cover.x}
+                    media={(style, copy) =>
+                      cover.kind === "photo" ? (
+                        <Img src={resolve(props.base, cover.src)} style={style} />
+                      ) : (
+                        <OffthreadVideo
+                          src={resolve(props.base, cover.src)}
+                          trimBefore={cover.source}
+                          muted={takes === 0 || copy}
+                          // Low, coming in and leaving softly: the voice goes on over it.
+                          volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
+                          style={style}
+                        />
+                      )
+                    }
+                  />
+                  {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
+                </Entering>
+              </TakePart>
             </Sequence>
           ))}
           <AbsoluteFill

@@ -10,12 +10,16 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ C8 hecha (rama `feat/split-screen`, sale de `feat/words-behind`, 2026-12-23): pantalla partida (ADR 0037).** Una toma puede ir arriba (en horizontal, a un lado) con la persona abajo, que sigue hablando. La IA lo elige por toma; en el panel, «Pantalla partida» al elegir palabras con una toma encima. Sin migración; las tomas de antes siguen a cuadro entero. Una toma con el círculo va siempre entera.
+> - Verificado: tipos, 1.901 tests, el recorrido de Playwright (21) y una exportación real por el código del worker con una toma horizontal y una vertical, mirando los cuadros.
+> - **No probado:** una corrida real de la IA y una grabación del operador (igual que C7).
+>
 > **▶ C7 hecha (rama `feat/words-behind`, 2026-12-23): palabras gigantes detrás de la persona (ADR 0037).** La IA elige hasta 6 en el mismo pedido del corte, tal cual se dicen; el texto del comienzo va igual en los cortes nuevos (se puede pasar adelante). La cámara se abre mientras hay una. Al exportar, el `video-worker` recorta a la persona con MODNet solo en esos cuadros y ubica la palabra sobre la cabeza; si falla o no hay aire arriba, queda adelante. En el panel: «Palabras gigantes» y «Palabra gigante» en la transcripción (se ven adelante, con el aviso). Sin migración; las ediciones que ya estaban quedan iguales.
 > - Verificado: tipos, 1.893 tests, el recorrido de Playwright (20) y una exportación real por el código del worker (15 s de video, una palabra: 41 s de recorte y 52 s de render en la PC de la fábrica), mirando los cuadros.
 > - **No probado:** construir la imagen del `video-worker` (suma el modelo y `onnxruntime-node`; en esa sesión no había Docker en WSL), una corrida real de la IA eligiendo palabras y una grabación del operador.
 > - Aprendido: el Chrome del render se cayó una vez con otro proceso pesado al lado (tipos de la web); solo, no.
 >
-> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Sigue, en el orden propuesto: pantalla partida (toma arriba, persona abajo), estilo sobrio (subtítulos chicos, zoom suave, logo al costado) y varias grabaciones por edición.
+> **▶ Prueba del texto detrás de la persona (rama `spike/text-behind`, sale de `feat/script-guides-cut`, 2026-12-23).** El operador trajo un video de referencia y aprobó probar el recorte antes del paquete para publicar. Con MODNet sale bien (`spikes/text-behind/README.md`): ~0,8 s por cuadro en la PC de la fábrica y 1,03 s en el servidor (ARM): ~1 minuto por palabra de 2 s; ADR 0037 ampliado. Sigue, en el orden propuesto: estilo sobrio (subtítulos chicos, zoom suave, logo al costado) y varias grabaciones por edición.
 >
 > **▶ G1 y G2 en producción (2026-12-17, `6a5588e`, junto con el backup sin `edits/`).** Deploy suelto con el `deploy.sh` nuevo (antes, `git pull` a mano: el servidor tenía el viejo). 51 migraciones, `edits.script_request`, la ruta `edit.script` (Claude, sonnet) y su cola; sin reinicios ni errores; el contenedor `backup` ya excluye `edits/`. Falta que el operador pruebe el teleprompter en su celular.
 >

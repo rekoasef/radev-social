@@ -80,6 +80,31 @@ test("una palabra gigante se pone desde el texto, se guarda, y se saca", async (
   await expect(text).toHaveCount(0);
 });
 
+test("una toma se pone sobre una palabra, pasa a pantalla partida y se guarda", async ({
+  page,
+  db,
+}) => {
+  await page.goto(EDIT);
+  await page.getByRole("button", { name: "cortamos", exact: true }).click();
+  await page.getByRole("button", { name: "Poner una toma" }).click();
+  await page
+    .getByRole("region", { name: "Tomas de apoyo" })
+    .getByRole("button", { name: /Unas manos cortan tela/ })
+    .click();
+  const split = page.getByRole("button", { name: "Pantalla partida", exact: true });
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("button", { name: "Guardar", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data.covers).toMatchObject([
+    { first: 2, last: 2, moment: "v2.1", split: true },
+  ]);
+});
+
 test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   await page.goto(EDIT);
   await page

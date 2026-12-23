@@ -131,6 +131,10 @@ export type CameraCoverView = {
   ref: string;
   shows: string;
   related: boolean;
+  /** In split screen (C8). */
+  split: boolean;
+  /** It has the circle: it goes over all the frame. */
+  marked: boolean;
 };
 
 /** A moment of the catalog that can be put over some words, with a frame of it. */
@@ -237,6 +241,8 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
       ref: c.asset,
       shows: c.shows,
       related: c.link === "related",
+      split: c.split ?? false,
+      marked: plan.mark ? plan.mark.at >= c.first && plan.mark.at <= c.last : false,
     })),
     moments: source.catalog.moments.map((m) => ({
       id: m.id,
