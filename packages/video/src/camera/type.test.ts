@@ -78,6 +78,12 @@ describe("the types of the texts (ADR 0047)", () => {
     expect(block.lines[0]?.part).toBe("second");
     expect(block.lines.at(-1)?.part).toBe("title");
     expect(block.height).toBeLessThanOrEqual(FRAME.height * 0.2 + 0.01);
+    // Nor its last line short: the head would cover it.
+    for (const type of cameraTypeSchema.options.filter((t) => t !== "brand")) {
+      expect(behindBlock("Lo primero que vas a tirar", type, FRAME).lines.at(-1)?.text).toBe(
+        "que vas a tirar",
+      );
+    }
     // A short title behind a head would not be read: the whole phrase goes in the title's type.
     expect(behindBlock("para siempre", "impact", FRAME).lines).toHaveLength(2);
     expect(behindBlock("mis manos", "impact", FRAME).lines.every((l) => l.part === "title")).toBe(

@@ -12,7 +12,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >
 > **▶ Tipografías combinadas (rama `feat/type-pairs`, sale de `fix/signs-off-the-face`, 2026-12-23, ADR 0047).** Seis combinaciones de título grande y otra letra para el resto de la frase, en el texto del comienzo, las palabras gigantes, los carteles y la placa final. Se elige una por video («Tipografías», en el corte) y cada marca puede tener la suya (Identidad, migración `0053`); por defecto, Impacto. Las ediciones hechas no cambian.
 > - Verificado: tipos, 1.966 tests, el recorrido de Playwright (28) y cuadros reales de las seis, adelante y detrás de la persona recortada, y de dos en horizontal.
-> - **No probado:** un corte real de la IA con esto; el `video-worker` local tiene la imagen anterior y hay que reconstruirla. En horizontal con una grabación vertical, el texto del comienzo pisa la cara (ya pasaba).
+> - Video entero exportado con Impacto (copia local «Prueba de tipografías (Impacto)», imagen reconstruida): apareció que la cabeza tapaba el último renglón del comienzo («a tirar»). Corregido y mirado en las seis.
+> - **No probado:** un corte real de la IA con esto. En horizontal con una grabación vertical, el texto del comienzo pisa la cara (ya pasaba).
 > - Sigue, por confirmar: animaciones de texto, cámara y transiciones, más efectos de sonido.
 >
 > **▶ Los carteles no tapan la cara (rama `fix/signs-off-the-face`, sale de `feat/guides-from-requests`, 2026-12-23).** El cartel tenía una altura fija (14 %) y la cámara, al acercarse, llevaba la cabeza ahí. Ahora `signTop` calcula una vez por cartel si entra arriba sin tocar la cabeza; si no, va debajo del mentón y sobre los subtítulos. Con la cara sin marcar va siempre abajo; sobre una toma a cuadro entero, arriba. Sin migración: las ediciones hechas lo toman al volver a exportar.

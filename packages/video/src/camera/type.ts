@@ -265,18 +265,26 @@ const BIGGEST = 0.27;
 export const tilted = (width: number, face: TypeFace) =>
   width * Math.sin((Math.abs(face.tilt ?? 0) * Math.PI) / 180);
 
-/** A phrase as big as it fits in a box, in the two types of a pair. */
+/** How many letters a text has. */
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "").length;
+
+/**
+ * A phrase as big as it fits in a box, in the two types of a pair. `least`: the letters the title's
+ * last line needs if it has several.
+ */
 export function typeBlock(
   text: string,
   pair: TypePair,
   box: { width: number; height: number; short: number },
   title: "first" | "last" | "all" = "first",
+  least = 0,
 ): TypeBlock {
   const clean = text.trim().replace(/\s+/g, " ");
   const parts = title === "all" ? null : splitText(clean, title);
   const [big, small] = parts ? (title === "first" ? parts : [parts[1], parts[0]]) : [clean, null];
   let best: TypeBlock | null = null;
   for (const titleLines of inLines(big, parts ? 2 : 3)) {
+    if (titleLines.length > 1 && letters(titleLines.at(-1) ?? "") < least) continue;
     for (const secondLines of small ? inLines(small, 2) : [[]]) {
       const titleWidth = Math.max(...titleLines.map((line) => faceWidth(line, pair.title)));
       const secondWidth =
@@ -310,7 +318,7 @@ export function typeBlock(
   return best ?? { lines: [], size: 1, width: 1, height: 1 };
 }
 
-/** The letters a title needs to be read with a head in the middle. */
+/** The letters a line needs to be read with a head in the middle. */
 const SEEN_LETTERS = 7;
 
 /** A big text behind the person: the small part first, and the title against the head. */
@@ -327,8 +335,8 @@ export function behindBlock(
       short: Math.min(frame.width, frame.height),
     };
     // The head covers two or three letters: a short title would not be read.
-    const alone = splitText(text, "last")?.[1].replace(/[^\p{L}\p{N}]/gu, "") ?? "";
-    return typeBlock(text, pair, box, alone.length < SEEN_LETTERS ? "all" : "last");
+    const alone = splitText(text, "last")?.[1] ?? "";
+    return typeBlock(text, pair, box, letters(alone) < SEEN_LETTERS ? "all" : "last", SEEN_LETTERS);
   }
   const { lines, ...layout }: BigLayout = bigLayout(text, frame);
   return {
