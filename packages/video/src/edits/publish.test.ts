@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bigWidth } from "../camera/big";
 import type { CameraVideoProps } from "../camera/props";
+import { cameraTypeSchema } from "../camera/type";
 import type { EditTranscriptDoc } from "../transcript";
 import { EDIT_SIZE } from "./framing";
 import {
@@ -10,6 +11,7 @@ import {
   cleanCameraProps,
   coverFrame,
   coverTitleLayout,
+  coverTypeBlock,
   hashtagsFrom,
   publishAnswerSchema,
   publishFullText,
@@ -151,5 +153,42 @@ describe("the cover (ADR 0045)", () => {
       captions: { settings: { show: false } },
       sound: { music: null, takes: 0 },
     });
+  });
+});
+
+describe("the cover in the types of the video (ADR 0047)", () => {
+  const long = "Packaging de tela: lo primero que vas a tirar cuando compres ropa nueva";
+
+  it("fits with every pair, in both formats, and loses no word", () => {
+    for (const type of cameraTypeSchema.options) {
+      for (const format of ["9x16", "16x9"] as const) {
+        for (const title of ["La bolsa", "3 diferencias que vas a notar", long]) {
+          const made = coverTypeBlock(title, type, format);
+          if (type === "brand") {
+            expect(made).toBeNull();
+            continue;
+          }
+          const frame = EDIT_SIZE[format];
+          expect(made?.block.width).toBeLessThanOrEqual(frame.width * 0.87);
+          expect(made?.block.height).toBeLessThanOrEqual(frame.height * 0.47);
+          const text = made?.block.lines.map((line) => line.text).join(" ");
+          expect(text?.replace(":", "")).toBe(title.replace(":", ""));
+        }
+      }
+    }
+  });
+
+  it("cuts at the colon, and does not draw it", () => {
+    const lines = coverTypeBlock("Packaging: lo primero que tirás", "impact", "9x16")?.block.lines;
+    expect(lines?.filter((l) => l.part === "title").map((l) => l.text)).toEqual(["Packaging"]);
+    const title = coverTypeBlock(long, "editorial", "9x16")?.block.lines.filter(
+      (l) => l.part === "title",
+    );
+    expect(title?.map((l) => l.text).join(" ")).toBe("Packaging de tela");
+  });
+
+  it("does not leave a number alone on its line", () => {
+    const lines = coverTypeBlock("3 diferencias que vas a notar", "impact", "9x16")?.block.lines;
+    expect(lines?.[0]?.text).toBe("3 diferencias");
   });
 });

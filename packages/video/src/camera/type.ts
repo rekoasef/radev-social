@@ -270,7 +270,7 @@ const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "").length;
 
 /**
  * A phrase as big as it fits in a box, in the two types of a pair. `least`: the letters the title's
- * last line needs if it has several.
+ * last line needs if it has several; `cut`: the title and the rest, when the phrase says where.
  */
 export function typeBlock(
   text: string,
@@ -278,14 +278,17 @@ export function typeBlock(
   box: { width: number; height: number; short: number },
   title: "first" | "last" | "all" = "first",
   least = 0,
+  cut: [string, string] | null = null,
 ): TypeBlock {
   const clean = text.trim().replace(/\s+/g, " ");
-  const parts = title === "all" ? null : splitText(clean, title);
+  const parts = cut ?? (title === "all" ? null : splitText(clean, title));
   const [big, small] = parts ? (title === "first" ? parts : [parts[1], parts[0]]) : [clean, null];
   let best: TypeBlock | null = null;
   for (const titleLines of inLines(big, parts ? 2 : 3)) {
     if (titleLines.length > 1 && letters(titleLines.at(-1) ?? "") < least) continue;
-    for (const secondLines of small ? inLines(small, 2) : [[]]) {
+    // «3 / diferencias»: the number goes with what it counts.
+    if (titleLines.slice(0, -1).some((line) => /^\d+$/.test(line))) continue;
+    for (const secondLines of small ? inLines(small, cut ? 3 : 2) : [[]]) {
       const titleWidth = Math.max(...titleLines.map((line) => faceWidth(line, pair.title)));
       const secondWidth =
         Math.max(0, ...secondLines.map((line) => faceWidth(line, pair.second))) * pair.scale;

@@ -8,6 +8,13 @@ import { cutPieces } from "../camera/cut";
 import { cameraCaptionWords } from "../camera/edit";
 import type { CameraPlanDoc } from "../camera/plan";
 import type { CameraVideoProps } from "../camera/props";
+import {
+  type CameraType,
+  type TypeBlock,
+  type TypePair,
+  typeBlock,
+  typePair,
+} from "../camera/type";
 import type { EditVideoProps } from "../render/EditVideo";
 import { balancedLines, splitTitle } from "../render/thumb-layout";
 import type { EditTranscriptDoc } from "../transcript";
@@ -225,6 +232,35 @@ export type CoverTitle = {
   /** Dónde termina el bloque, en píxeles. */
   bottom: number;
 };
+
+/**
+ * El título en las dos letras del video (ADR 0047), o null si usa la de la marca. Los dos puntos que
+ * separan una parte de la otra no se dibujan: ya las separa el cambio de letra.
+ */
+export function coverTypeBlock(
+  title: string,
+  type: CameraType,
+  format: EditFormat,
+): { pair: TypePair; block: TypeBlock; bottom: number } | null {
+  const pair = typePair(type);
+  if (!pair) return null;
+  const frame = EDIT_SIZE[format];
+  const box = COVER_BOX[format];
+  const { head, tail } = splitTitle(title);
+  const block = typeBlock(
+    title,
+    pair,
+    {
+      width: frame.width * box.width,
+      height: frame.height * box.height,
+      short: Math.min(frame.width, frame.height),
+    },
+    "first",
+    0,
+    tail ? [head, tail] : null,
+  );
+  return { pair, block, bottom: Math.round(frame.height * box.bottom) };
+}
 
 /** Cómo entra el título: los renglones con los que la letra queda más grande. */
 export function coverTitleLayout(title: string, format: EditFormat): CoverTitle {
