@@ -22,3 +22,6 @@ Cada video a cámara (ADR 0037) usaba una sola tipografía, la de títulos de la
 ## Alternativas descartadas
 - **Elegir la letra de cada texto por separado:** más controles y fácil de que quede mal combinado.
 - **Que elija la IA:** el estilo es del operador, como el color y el movimiento.
+
+## Nota (2026-12-23): una grabación vertical en un video horizontal
+Va entera en el centro, sin recortar a la persona ni seguirle la cara, así que el texto del comienzo y las palabras gigantes le caían encima. Ahora van en la franja libre de la izquierda, en más renglones y lo más grandes que entren (`hookSide`, `sideBlock` y `besideBlock` en `camera/type.ts`). En los demás casos no cambia nada.

@@ -270,7 +270,7 @@ const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "").length;
 
 /**
  * A phrase as big as it fits in a box, in the two types of a pair. `least`: the letters the title's
- * last line needs if it has several; `cut`: the title and the rest, when the phrase says where.
+ * last line needs if it has several; `cut`: the title and the rest, when the phrase says where; `most`: how many lines each can take.
  */
 export function typeBlock(
   text: string,
@@ -279,16 +279,17 @@ export function typeBlock(
   title: "first" | "last" | "all" = "first",
   least = 0,
   cut: [string, string] | null = null,
+  most: { title: number; second: number } = { title: 2, second: cut ? 3 : 2 },
 ): TypeBlock {
   const clean = text.trim().replace(/\s+/g, " ");
   const parts = cut ?? (title === "all" ? null : splitText(clean, title));
   const [big, small] = parts ? (title === "first" ? parts : [parts[1], parts[0]]) : [clean, null];
   let best: TypeBlock | null = null;
-  for (const titleLines of inLines(big, parts ? 2 : 3)) {
+  for (const titleLines of inLines(big, parts ? most.title : 3)) {
     if (titleLines.length > 1 && letters(titleLines.at(-1) ?? "") < least) continue;
     // «3 / diferencias»: the number goes with what it counts.
     if (titleLines.slice(0, -1).some((line) => /^\d+$/.test(line))) continue;
-    for (const secondLines of small ? inLines(small, cut ? 3 : 2) : [[]]) {
+    for (const secondLines of small ? inLines(small, most.second) : [[]]) {
       const titleWidth = Math.max(...titleLines.map((line) => faceWidth(line, pair.title)));
       const secondWidth =
         Math.max(0, ...secondLines.map((line) => faceWidth(line, pair.second))) * pair.scale;
@@ -348,6 +349,27 @@ export function behindBlock(
   };
 }
 
+/** A big text in the strip beside the person: nobody is cut out there, so it would go over them. */
+export function besideBlock(
+  text: string,
+  type: CameraType,
+  side: HookSide,
+  frame: { width: number; height: number },
+): TypeBlock {
+  const pair = typePair(type);
+  const width = side.width * frame.width;
+  if (pair) {
+    const box = { width, height: frame.height * SIDE_HEIGHT, short: frame.height };
+    return typeBlock(text, pair, box, "last", 0, null, { title: 3, second: 3 });
+  }
+  // `bigLayout` leaves its own margins.
+  const { lines, ...layout } = bigLayout(text, { width: width / 0.86, height: frame.height * 2 });
+  return {
+    ...layout,
+    lines: lines.map((line) => ({ text: line, part: "title", size: layout.size })),
+  };
+}
+
 /** From one line to the next in the brand's type, behind the person. */
 export const BRAND_LINE = BIG_LINE;
 
@@ -364,6 +386,79 @@ export function signText(
 export const HOOK_TOP = 0.09;
 /** How much of the frame it can take down: at least, even over the hair, and at the most. */
 const HOOK_HEIGHT = { least: 0.17, most: 0.24 };
+
+/** The free strip at the left of a recording that does not fill the frame, in parts of its width. */
+export type HookSide = { left: number; width: number };
+/** Narrower than this, no phrase can be read in it. */
+const SIDE_LEAST = 0.18;
+const SIDE_MARGIN = 0.025;
+
+/**
+ * A recording that goes whole in the middle of the frame (an upright one in a wide video) leaves
+ * room beside it: the text at the start goes there, and not over the face. Null: there is none.
+ */
+export function hookSide(
+  video: { width: number; height: number },
+  frame: { width: number; height: number },
+): HookSide | null {
+  if (video.width <= 0 || video.height <= 0) return null;
+  const scale = Math.min(frame.width / video.width, frame.height / video.height);
+  const strip = (1 - (video.width * scale) / frame.width) / 2;
+  return strip < SIDE_LEAST ? null : { left: SIDE_MARGIN, width: strip - 2 * SIDE_MARGIN };
+}
+
+/** How much of the frame's height it can take there. */
+const SIDE_HEIGHT = 0.62;
+/** From one line to the next in the brand's type, at the start. */
+export const HOOK_LINE = 1.02;
+
+/** The letters' size in that strip for the brand's type, whose words wrap on their own. */
+export function sideSize(
+  text: string,
+  side: HookSide,
+  frame: { width: number; height: number },
+  biggest: number,
+): number {
+  const words = text.trim().split(/\s+/).map(bigWidth);
+  const width = side.width * frame.width;
+  const fits = (size: number) => {
+    let lines = 1;
+    let line = 0;
+    for (const word of words) {
+      // The gap between words, as `Hook` draws it.
+      const next = line === 0 ? word : line + 0.2 + word;
+      if (next * size > width && line > 0) {
+        lines++;
+        line = word;
+      } else line = next;
+    }
+    return lines * HOOK_LINE * size <= frame.height * SIDE_HEIGHT;
+  };
+  let size = Math.min(biggest, width / Math.max(...words));
+  while (size > 20 && !fits(size)) size *= 0.96;
+  return size;
+}
+
+/** The text at the start in that strip: in more lines, as big as they fit. */
+export const sideBlock = (
+  text: string,
+  pair: TypePair,
+  side: HookSide,
+  frame: { width: number; height: number },
+): TypeBlock =>
+  typeBlock(
+    text,
+    pair,
+    {
+      width: frame.width * side.width,
+      height: frame.height * SIDE_HEIGHT,
+      short: Math.min(frame.width, frame.height),
+    },
+    "first",
+    0,
+    null,
+    { title: 3, second: 4 },
+  );
 
 /** The text at the start in front of the person: as big as the room over the head lets it. */
 export function hookBlock(

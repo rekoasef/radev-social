@@ -38,7 +38,16 @@ import {
 } from "./shots";
 import { roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
-import { behindBlock, type CameraType, hookBlock, type TypeBlock, typePair } from "./type";
+import {
+  behindBlock,
+  type CameraType,
+  type HookSide,
+  hookBlock,
+  hookSide,
+  sideBlock,
+  type TypeBlock,
+  typePair,
+} from "./type";
 
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
 // the render build it the same way, only with other copies of the files.
@@ -114,7 +123,13 @@ export type CameraVideoProps = {
     mark: { at: number; box: [number, number, number, number] } | null;
   }[];
   /** The big text at the start (C4b); `block`: how it is drawn in a pair of types. */
-  hook: { text: string; frames: number; block?: TypeBlock } | null;
+  hook: {
+    text: string;
+    frames: number;
+    block?: TypeBlock;
+    /** Beside a recording that does not fill the frame; none: up, as always. */
+    side?: HookSide;
+  } | null;
   /**
    * The big words behind the person, and the text at the start if it goes with them (C7).
    */
@@ -164,6 +179,8 @@ export type CameraBehind = {
   at: number | null;
   /** Where it starts, from 0 to 1 down. */
   top: number;
+  /** Beside a recording that does not fill the frame, where nobody is cut out. */
+  side?: HookSide;
   /**
    * The folder with the cut out person, a PNG per frame (`0.png`...). Null: in front (the panel, or
    * a recording that could not be cut out).
@@ -262,6 +279,14 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     };
   });
   const personOf = (frame: number) => personAt({ people, pieces: placedPieces }, frame);
+  /** One that goes whole has nobody the camera follows, and room at its sides. */
+  const sideOf = (frame: number) => {
+    const person = personOf(frame);
+    const asset = person && recordings[people.indexOf(person)];
+    return asset && person.framing === "fit"
+      ? hookSide({ width: asset.width ?? 0, height: asset.height ?? 0 }, EDIT_SIZE[edit.format])
+      : null;
+  };
   const onTime: FaceOnTime = {
     faceAt: (frame) => personOf(frame)?.face ?? null,
     changeAfter: (frame) =>
@@ -340,12 +365,19 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     };
   };
   const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;
-  const texts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
+  const placedTexts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
     covers,
     ...onTime,
     format: edit.format,
     type,
   });
+  const texts = {
+    ...placedTexts,
+    behind: placedTexts.behind.map((text) => {
+      const beside = sideOf(text.from);
+      return beside ? { ...text, side: beside } : text;
+    }),
+  };
   // Sober: no word stands out in the captions, nor sounds.
   const words = cameraCaptionWords(plan, transcript, pieces).map((w) =>
     sober ? { ...w, strong: false } : w,
@@ -403,19 +435,24 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     }),
   }));
   const pair = typePair(type);
-  const hook = texts.hook &&
-    pair && {
-      ...texts.hook,
-      block: hookBlock(
-        texts.hook.text,
-        pair,
-        roomAbove(
-          { from: 0, frames: texts.hook.frames },
-          { format: edit.format, shots, covers, faceAt: onTime.faceAt },
-        ),
-        EDIT_SIZE[edit.format],
-      ),
-    };
+  const side = sideOf(0);
+  const hook = texts.hook && {
+    ...texts.hook,
+    ...(side && { side }),
+    ...(pair && {
+      block: side
+        ? sideBlock(texts.hook.text, pair, side, EDIT_SIZE[edit.format])
+        : hookBlock(
+            texts.hook.text,
+            pair,
+            roomAbove(
+              { from: 0, frames: texts.hook.frames },
+              { format: edit.format, shots, covers, faceAt: onTime.faceAt },
+            ),
+            EDIT_SIZE[edit.format],
+          ),
+    }),
+  };
   return {
     format: edit.format,
     style,
@@ -430,7 +467,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     shots,
     accents,
     ...texts,
-    hook: hook || texts.hook,
+    hook,
     signs,
     pieces: placedPieces,
     covers,

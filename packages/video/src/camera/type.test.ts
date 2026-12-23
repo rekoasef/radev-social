@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   behindBlock,
+  besideBlock,
   CAMERA_TYPES,
   cameraTypeSchema,
   faceWidth,
   HOOK_TOP,
   hookBlock,
+  hookSide,
+  sideBlock,
+  sideSize,
   signText,
   splitText,
   typeBlock,
@@ -102,6 +106,34 @@ describe("the types of the texts (ADR 0047)", () => {
     expect(over(0.27).height).toBeLessThanOrEqual((0.27 - HOOK_TOP) * FRAME.height + 0.01);
     expect(over(0.27).size).toBeLessThanOrEqual(over(null).size);
     expect(over(0.05)).toEqual(over(0.1));
+  });
+
+  it("puts it beside an upright recording in a wide video, and nowhere else", () => {
+    const wide = { width: 1920, height: 1080 };
+    const side = hookSide({ width: 1080, height: 1920 }, wide);
+    if (!side) throw new Error("no room");
+    // It ends before the recording starts.
+    expect(side.left + side.width).toBeLessThan((1 - 1080 / 1920 / (1920 / 1080)) / 2);
+    expect(hookSide({ width: 1920, height: 1080 }, wide)).toBeNull();
+    expect(hookSide({ width: 1080, height: 1920 }, FRAME)).toBeNull();
+    for (const pair of Object.values(CAMERA_TYPES)) {
+      const block = sideBlock("Lo primero que vas a tirar al comprar ropa", pair, side, wide);
+      expect(block.width).toBeLessThanOrEqual(side.width * wide.width + 0.01);
+      expect(block.height).toBeLessThanOrEqual(wide.height * 0.62 + 0.01);
+    }
+    for (const type of cameraTypeSchema.options) {
+      const block = besideBlock("Diferencias", type, side, wide);
+      expect(block.width).toBeLessThanOrEqual(side.width * wide.width + 0.01);
+    }
+  });
+
+  it("makes the brand's type smaller in that strip when the text is long", () => {
+    const wide = { width: 1920, height: 1080 };
+    const side = { left: 0.025, width: 0.29 };
+    expect(sideSize("Hola", side, wide, 132)).toBe(132);
+    const long = "Por qué la bolsa que te dan en el local termina en la basura";
+    expect(sideSize(long, side, wide, 132)).toBeLessThan(110);
+    expect(sideSize("Extraordinariamente", side, wide, 132)).toBeLessThan(60);
   });
 
   it("splits only the long signs, and none in the brand's type", () => {

@@ -42,8 +42,12 @@ import { type CameraStyle, logoPlace } from "../camera/style";
 import {
   BRAND_LINE,
   behindBlock,
+  besideBlock,
   type CameraType,
+  HOOK_LINE,
   HOOK_TOP,
+  type HookSide,
+  sideSize,
   signText,
   type TypeBlock,
   type TypePair,
@@ -339,14 +343,16 @@ function Hook({
   frames,
   accent,
   motion,
+  side,
 }: {
   text: string;
   frames: number;
   accent: string;
   motion: CameraMotion;
+  side: HookSide | null;
 }) {
   const frame = useCurrentFrame();
-  const { fps, height } = useVideoConfig();
+  const { fps, height, width } = useVideoConfig();
   const look = useLook();
   const unit = useUnit();
   const words = text.split(" ");
@@ -354,18 +360,18 @@ function Hook({
   return (
     <div
       style={{
-        position: "absolute",
-        left: 70 * unit,
-        right: 70 * unit,
-        top: height * 0.13,
+        ...(side
+          ? sideBox(side)
+          : { position: "absolute", left: 70 * unit, right: 70 * unit, top: height * 0.13 }),
         display: "flex",
         flexWrap: "wrap",
         justifyContent: "center",
         gap: `0 ${26 * unit}px`,
         fontFamily: look.family,
         fontWeight: look.weight,
-        fontSize: 132 * unit,
-        lineHeight: 1.02,
+        // Beside the person, as big as it fits.
+        fontSize: side ? sideSize(text, side, { width, height }, 132 * unit) : 132 * unit,
+        lineHeight: HOOK_LINE,
         letterSpacing: "-0.03em",
         textTransform: "uppercase",
         textAlign: "center",
@@ -402,6 +408,16 @@ function Hook({
   );
 }
 
+/** The strip beside the person, with what goes in it at the middle of its height. */
+const sideBox = (side: HookSide): CSSProperties => ({
+  position: "absolute",
+  left: `${side.left * 100}%`,
+  width: `${side.width * 100}%`,
+  top: "46%",
+  // Apart from `transform`: the words use it to come in.
+  translate: "0 -50%",
+});
+
 /** The text at the start in two types (ADR 0047): the title jumps in and the rest rises under it. */
 function PairHook({
   block,
@@ -409,7 +425,9 @@ function PairHook({
   frames,
   accent,
   motion,
+  side,
 }: {
+  side: HookSide | null;
   motion: CameraMotion;
   block: TypeBlock;
   pair: TypePair;
@@ -423,10 +441,9 @@ function PairHook({
   return (
     <div
       style={{
-        position: "absolute",
-        left: 0,
-        right: 0,
-        top: height * HOOK_TOP,
+        ...(side
+          ? sideBox(side)
+          : { position: "absolute", left: 0, right: 0, top: height * HOOK_TOP }),
         color: "white",
         opacity: out,
         textShadow: SHADOW,
@@ -476,6 +493,7 @@ function moving(text: string, motion: CameraMotion, frames: number) {
 function BigText({
   text,
   top,
+  side,
   accent,
   type,
   motion,
@@ -485,6 +503,7 @@ function BigText({
   frames: number;
   text: string;
   top: number;
+  side: HookSide | null;
   accent: string;
   type: CameraType;
 }) {
@@ -492,7 +511,12 @@ function BigText({
   const { width, height } = useVideoConfig();
   const look = useLook();
   const pair = typePair(type);
-  const block = behindBlock(text, type, { width, height });
+  const block = side
+    ? besideBlock(text, type, side, { width, height })
+    : behindBlock(text, type, { width, height });
+  const place: CSSProperties = side
+    ? sideBox(side)
+    : { position: "absolute", left: 0, right: 0, top: top * height };
   const { lines, size } = block;
   const move = moving(text, motion, frames);
   const scale = interpolate(frame, [0, 5], [1.14, 1], {
@@ -510,10 +534,7 @@ function BigText({
     return (
       <div
         style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: top * height,
+          ...place,
           transform: `scale(${scale})`,
         }}
       >
@@ -532,10 +553,7 @@ function BigText({
   return (
     <div
       style={{
-        position: "absolute",
-        left: 0,
-        right: 0,
-        top: top * height,
+        ...place,
         fontFamily: look.family,
         fontWeight: look.weight,
         fontSize: size,
@@ -1238,6 +1256,7 @@ export function CameraVideo(props: CameraVideoProps) {
               <BigText
                 text={text.text}
                 top={text.top}
+                side={text.side ?? null}
                 accent={props.accent ?? WARM}
                 type={props.type}
                 motion={props.motion}
@@ -1309,6 +1328,7 @@ export function CameraVideo(props: CameraVideoProps) {
                   frames={props.hook.frames}
                   accent={props.accent ?? WARM}
                   motion={props.motion}
+                  side={props.hook.side ?? null}
                 />
               ) : (
                 <Hook
@@ -1316,6 +1336,7 @@ export function CameraVideo(props: CameraVideoProps) {
                   frames={props.hook.frames}
                   accent={props.accent ?? WARM}
                   motion={props.motion}
+                  side={props.hook.side ?? null}
                 />
               )}
             </Sequence>

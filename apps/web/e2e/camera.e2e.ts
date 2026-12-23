@@ -143,9 +143,9 @@ test("con dos grabaciones, el texto las separa y cada una tiene su cara", async 
   await expect(page.getByText(/Grabación 2 \(v3\): sin marcar/)).toBeVisible();
   // «Ver» the first phrase of the second one, to mark the face there.
   const line = page.getByRole("listitem").filter({ hasText: "parado" }).last();
-  await line.getByTitle("Escuchar desde acá").click();
-  await page.waitForTimeout(300);
+  // Marking is on before: the video goes on playing, and a slow click would find another moment.
   await page.getByRole("button", { name: "Marcar dónde está la cara" }).click();
+  await line.getByTitle("Escuchar desde acá").click();
   await page.getByRole("button", { name: "Marcar la cara en este punto" }).click();
   await expect(page.getByText("Grabación 2 (v3): cara marcada")).toBeVisible();
   await expect(page.getByText(/Grabación 1 \(v1\): sin marcar/)).toBeVisible();
