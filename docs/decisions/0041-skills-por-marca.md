@@ -32,6 +32,7 @@ El operador quiere lo mismo para él, no solo para el amigo: escribir su criteri
 - **Límites:** 3.000 caracteres por guía y 6 activas por trabajo, contando las de todas las marcas. Se puede pegar una `SKILL.md`: el encabezado (`---` … `---`) se saca solo.
 - **Cada pedido guarda qué guías leyó y en qué versión** (`generation_runs.guides`), para saber con qué criterio salió un video. Las ideas no tienen esa fila (usan `video_idea_requests`): leen las guías pero no lo registran.
 - **«Guardar como guía»** junto a lo que se le pidió a la IA en una edición: abre una guía nueva con ese pedido, para que valga en todos los videos y no solo en ese.
+  - **Ampliado el 2026-12-23 (P1):** también en el guion para grabar, en el texto para publicar y en los documentales (las notas con las que se devolvió al guion). La guía arranca con la marca del video. Quedan para después, con guías en uso: que la IA redacte el pedido como regla (P2) y sugerir una guía cuando un pedido se repite (P3, nunca activada sola).
 - El color (más cálido, los verdes, los blancos) **no** es una guía: la IA no tiene un control de color. Va como función propia, aparte.
 
 ## Antes de pasarle el repo al amigo

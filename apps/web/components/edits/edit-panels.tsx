@@ -9,7 +9,7 @@ import {
   exportEditAction,
   makeVoiceAction,
 } from "@/app/(panel)/(studio)/edits/actions";
-import { SaveAsGuide } from "@/components/guides/save-as-guide";
+import { AskedOfAi } from "@/components/guides/save-as-guide";
 import type { EditCutView } from "@/lib/edit-cut";
 import { BackToUploadButton } from "./edit-controls";
 import { clock, discardedReasons, type Editor, type Plan, type VoiceState } from "./editor-model";
@@ -512,12 +512,7 @@ export function AiPanel({ editor }: { editor: Editor }) {
       <AskAi editId={editor.editId} dirty={editor.dirty} />
       <PanelSection title="La idea">
         <p className="text-sm text-ink">{plan.idea}</p>
-        {plan.request && (
-          <p className="text-sm text-ink-dim">
-            Le pediste: «{plan.request}»
-            <SaveAsGuide work="takes" text={plan.request} />
-          </p>
-        )}
+        {plan.request && <AskedOfAi work="takes" text={plan.request} />}
       </PanelSection>
       <List title="La IA te pregunta" items={plan.questions} />
       <List title="Lo que pediste y no está en el material" items={plan.missing} />

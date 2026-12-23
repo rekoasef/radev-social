@@ -54,6 +54,15 @@ test("el guion se pide, se edita, se guarda y se le piden cambios", async ({ pag
   await expect(page.getByLabel("Gancho")).toHaveValue(/^Desde 12\.500 tenés remeras/);
   await expect(page.getByText(/^Unos \d+ s de 30 s/)).toBeVisible();
 
+  // What was asked can become a guide of the same brand (ADR 0041).
+  const guide = page.getByRole("link", { name: "Guardar como guía" });
+  const href = new URL((await guide.getAttribute("href")) ?? "", page.url());
+  expect(Object.fromEntries(href.searchParams)).toEqual({
+    work: "recording",
+    brand: IDS.brand,
+    text: "- Que arranque con el precio.\n",
+  });
+
   // A number that is not in the data: the panel warns, and it can still be saved.
   await page.getByLabel("Punto 1").fill(`El 80 % de las remeras se deforman. ${words(22)}`);
   await expect(page.getByText(/Dice «80», y no está en el pedido/)).toBeVisible();

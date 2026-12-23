@@ -40,10 +40,15 @@ test("el texto se pide, se cambia a mano, se hace la portada y se baja todo", as
   await expect(page.getByText("La IA está escribiendo el texto")).toBeVisible();
   expect(await jobs()).toBe(1);
 
-  await answer(1, doc());
+  await answer(1, doc({ request: "Sin exagerar." }));
   await page.reload();
   const title = page.getByLabel("Título", { exact: true });
   await expect(title).toHaveValue("La bolsa que nadie tira");
+  await expect(page.getByText("Le pediste: «Sin exagerar.»")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Guardar como guía" })).toHaveAttribute(
+    "href",
+    new RegExp(`work=package.*brand=${IDS.brand}`),
+  );
   await title.fill("El 90 % la tira");
   await expect(page.getByText(/Dice «90»/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Hacer la portada" })).toBeDisabled();

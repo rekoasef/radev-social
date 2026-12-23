@@ -48,6 +48,7 @@ import { EditUploader } from "@/components/edits/edit-uploader";
 import { PublishKit } from "@/components/edits/publish-kit";
 import { RecordingScript } from "@/components/edits/recording-script";
 import { TranscriptView } from "@/components/edits/transcript-view";
+import { GuideBrandProvider } from "@/components/guides/save-as-guide";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { buildCameraCut } from "@/lib/camera-cut";
 import { db } from "@/lib/db";
@@ -169,276 +170,278 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const usable = assets.filter((a) => isSceneAssetKind(a.kind) && a.preparedAt && !a.problem);
 
   return (
-    <section aria-labelledby="edit-heading" className="flex flex-col gap-6">
-      {(view.working ||
-        edit.scriptRequest?.status === "writing" ||
-        (kit && edit.publishRequest?.status === "working")) && <AutoRefresh seconds={4} />}
-      <Link href="/edits" className="back-link">
-        ← Editar mi material
-      </Link>
-      <Plate as="h1" id="edit-heading" aside={EDIT_FORMAT_LABELS[edit.format]}>
-        {edit.name}
-      </Plate>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Tally state={view.tally}>{view.status}</Tally>
-        <span className="text-sm text-ink-dim">
-          {onCamera ? "A cámara" : VOICE_LABELS[edit.voiceSource]}
-        </span>
-      </div>
-      <DiskWarning freeBytes={free} />
+    <GuideBrandProvider brandId={edit.brandId}>
+      <section aria-labelledby="edit-heading" className="flex flex-col gap-6">
+        {(view.working ||
+          edit.scriptRequest?.status === "writing" ||
+          (kit && edit.publishRequest?.status === "working")) && <AutoRefresh seconds={4} />}
+        <Link href="/edits" className="back-link">
+          ← Editar mi material
+        </Link>
+        <Plate as="h1" id="edit-heading" aside={EDIT_FORMAT_LABELS[edit.format]}>
+          {edit.name}
+        </Plate>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Tally state={view.tally}>{view.status}</Tally>
+          <span className="text-sm text-ink-dim">
+            {onCamera ? "A cámara" : VOICE_LABELS[edit.voiceSource]}
+          </span>
+        </div>
+        <DiskWarning freeBytes={free} />
 
-      <details className="rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
-        <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>
-        <p className="mt-3 whitespace-pre-line text-ink">{edit.brief}</p>
-        {edit.facts && <p className="mt-3 whitespace-pre-line text-ink-dim">{edit.facts}</p>}
-        {usedScript?.success && (
-          <div className="mt-4 flex flex-col gap-2 border-t border-bezel pt-3">
-            <p className="plate-text text-ink-dim">
-              El guion que tenías · {usedScript.data.seconds} s
-            </p>
-            <p className="whitespace-pre-line text-ink">
-              {recordingScriptText(usedScript.data.parts)}
-            </p>
+        <details className="rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
+          <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>
+          <p className="mt-3 whitespace-pre-line text-ink">{edit.brief}</p>
+          {edit.facts && <p className="mt-3 whitespace-pre-line text-ink-dim">{edit.facts}</p>}
+          {usedScript?.success && (
+            <div className="mt-4 flex flex-col gap-2 border-t border-bezel pt-3">
+              <p className="plate-text text-ink-dim">
+                El guion que tenías · {usedScript.data.seconds} s
+              </p>
+              <p className="whitespace-pre-line text-ink">
+                {recordingScriptText(usedScript.data.parts)}
+              </p>
+            </div>
+          )}
+        </details>
+
+        {edit.failure && (
+          <div className="flex flex-col gap-3 border-l border-tally-red pl-4">
+            <p className="text-sm text-ink">{edit.failure.message}</p>
+            <div className="flex flex-wrap gap-3">
+              {edit.failure.retryable && <RetryEditButton editId={edit.id} />}
+              {edit.stage === "voicing" || edit.stage === "rendering" ? (
+                <BackToEditorButton editId={edit.id} />
+              ) : (
+                <BackToUploadButton editId={edit.id} label="Volver a subir material" />
+              )}
+            </div>
           </div>
         )}
-      </details>
 
-      {edit.failure && (
-        <div className="flex flex-col gap-3 border-l border-tally-red pl-4">
-          <p className="text-sm text-ink">{edit.failure.message}</p>
-          <div className="flex flex-wrap gap-3">
-            {edit.failure.retryable && <RetryEditButton editId={edit.id} />}
-            {edit.stage === "voicing" || edit.stage === "rendering" ? (
-              <BackToEditorButton editId={edit.id} />
-            ) : (
-              <BackToUploadButton editId={edit.id} label="Volver a subir material" />
-            )}
-          </div>
-        </div>
-      )}
-
-      {scripting && (
-        <RecordingScript
-          editId={edit.id}
-          versions={scriptVersions}
-          request={edit.scriptRequest}
-          context={{ brief: edit.brief, facts: edit.facts }}
-        />
-      )}
-
-      {edit.stage === "uploading" && (
-        <section aria-labelledby="upload-heading" className="flex flex-col gap-4">
-          <Plate id="upload-heading">Subí el material</Plate>
-          <EditUploader
+        {scripting && (
+          <RecordingScript
             editId={edit.id}
-            zones={zones}
-            usedBytes={used}
-            canFinish={assets.some((asset) =>
-              onCamera ? asset.recording : isSceneAssetKind(asset.kind),
-            )}
+            versions={scriptVersions}
+            request={edit.scriptRequest}
+            context={{ brief: edit.brief, facts: edit.facts }}
           />
-        </section>
-      )}
+        )}
 
-      {edit.stage === "preparing" && !edit.failure && (
-        <p className="text-sm text-ink">
-          Preparando el material: {done} de {assets.length} archivos. Los videos largos en 4K pueden
-          tardar varios minutos cada uno.
-        </p>
-      )}
+        {edit.stage === "uploading" && (
+          <section aria-labelledby="upload-heading" className="flex flex-col gap-4">
+            <Plate id="upload-heading">Subí el material</Plate>
+            <EditUploader
+              editId={edit.id}
+              zones={zones}
+              usedBytes={used}
+              canFinish={assets.some((asset) =>
+                onCamera ? asset.recording : isSceneAssetKind(asset.kind),
+              )}
+            />
+          </section>
+        )}
 
-      {edit.stage === "transcribing" && !edit.failure && (
-        <p className="text-sm text-ink">
-          Escuchando lo que grabaste para escribir qué se dice y cuándo. Tarda unas cinco veces lo
-          que dura: dos minutos, unos diez. Podés cerrar la página.
-        </p>
-      )}
+        {edit.stage === "preparing" && !edit.failure && (
+          <p className="text-sm text-ink">
+            Preparando el material: {done} de {assets.length} archivos. Los videos largos en 4K
+            pueden tardar varios minutos cada uno.
+          </p>
+        )}
 
-      {edit.stage === "planning" && !edit.failure && (
-        <p className="text-sm text-ink">
-          {onCamera ? (
-            "La IA está mirando las tomas y eligiendo qué frases quedan. Tarda unos minutos; podés cerrar la página."
-          ) : (
-            <>
-              La IA está mirando{" "}
-              {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando el
-              corte; después otra pasada controla cada escena. Tarda unos minutos.
-            </>
-          )}
-        </p>
-      )}
+        {edit.stage === "transcribing" && !edit.failure && (
+          <p className="text-sm text-ink">
+            Escuchando lo que grabaste para escribir qué se dice y cuándo. Tarda unas cinco veces lo
+            que dura: dos minutos, unos diez. Podés cerrar la página.
+          </p>
+        )}
 
-      {edit.stage === "voicing" && !edit.failure && (
-        <p className="text-sm text-ink">
-          {edit.voiceSource === "uploaded"
-            ? "Escuchando tu audio para armar los subtítulos. Tarda unas cinco veces lo que dura."
-            : "Generando la voz con ElevenLabs. Tarda menos de un minuto; después vuelve al editor."}
-        </p>
-      )}
+        {edit.stage === "planning" && !edit.failure && (
+          <p className="text-sm text-ink">
+            {onCamera ? (
+              "La IA está mirando las tomas y eligiendo qué frases quedan. Tarda unos minutos; podés cerrar la página."
+            ) : (
+              <>
+                La IA está mirando{" "}
+                {usable.length === 1 ? "la toma" : `las ${usable.length} tomas y fotos`} y armando
+                el corte; después otra pasada controla cada escena. Tarda unos minutos.
+              </>
+            )}
+          </p>
+        )}
 
-      {edit.stage === "rendering" && !edit.failure && (
-        <p className="text-sm text-ink">
-          Renderizando el video final con las copias en alta. Tarda unos minutos (más si hay otro
-          video renderizándose: van de a uno).
-        </p>
-      )}
+        {edit.stage === "voicing" && !edit.failure && (
+          <p className="text-sm text-ink">
+            {edit.voiceSource === "uploaded"
+              ? "Escuchando tu audio para armar los subtítulos. Tarda unas cinco veces lo que dura."
+              : "Generando la voz con ElevenLabs. Tarda menos de un minuto; después vuelve al editor."}
+          </p>
+        )}
 
-      {reviewing && (
-        <section aria-labelledby="review-heading" className="flex flex-col gap-4">
-          <Plate id="review-heading" aside={edit.stage === "approved" ? "Aprobado" : "Revisión"}>
-            El video
-          </Plate>
-          {render.success ? (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              {/* biome-ignore lint/a11y/useMediaCaption: the captions are burned into the video */}
-              <video
-                controls
-                preload="metadata"
-                src={`/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`}
-                className={`rounded-md border border-bezel bg-black ${edit.format === "9x16" ? "mx-auto max-h-[70vh] w-auto" : "w-full"}`}
-              />
-              <div className="flex flex-col gap-4 text-sm">
-                <p className="text-ink-dim">
-                  {render.data.seconds.toFixed(1).replace(".", ",")} s ·{" "}
-                  {(render.data.bytes / 1024 ** 2).toFixed(1).replace(".", ",")} MB · versión{" "}
-                  {render.data.planVersion} del corte
-                </p>
-                {edit.stage === "in_review" ? (
-                  <>
-                    <p className="text-ink">
-                      Miralo entero con sonido. Si está bien, aprobalo y se puede descargar; si no,
-                      volvé al editor o pedile el cambio a la IA.
-                    </p>
-                    <div className="flex flex-wrap gap-3">
-                      <ApproveEditButton editId={edit.id} />
-                      <BackToEditorButton editId={edit.id} />
-                    </div>
-                    <AskAi editId={edit.id} dirty={false} />
-                  </>
-                ) : (
-                  <>
-                    <a
-                      href={`/edits/${edit.id}/download`}
-                      className="console-button console-button-primary w-fit"
-                      download
-                    >
-                      Descargar el video
-                    </a>
-                    {edit.originalsDeletedAt ? (
-                      <p className="text-ink-dim">
-                        El material original ya se borró: queda solo este video. No se puede volver
-                        a editar.
+        {edit.stage === "rendering" && !edit.failure && (
+          <p className="text-sm text-ink">
+            Renderizando el video final con las copias en alta. Tarda unos minutos (más si hay otro
+            video renderizándose: van de a uno).
+          </p>
+        )}
+
+        {reviewing && (
+          <section aria-labelledby="review-heading" className="flex flex-col gap-4">
+            <Plate id="review-heading" aside={edit.stage === "approved" ? "Aprobado" : "Revisión"}>
+              El video
+            </Plate>
+            {render.success ? (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                {/* biome-ignore lint/a11y/useMediaCaption: the captions are burned into the video */}
+                <video
+                  controls
+                  preload="metadata"
+                  src={`/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`}
+                  className={`rounded-md border border-bezel bg-black ${edit.format === "9x16" ? "mx-auto max-h-[70vh] w-auto" : "w-full"}`}
+                />
+                <div className="flex flex-col gap-4 text-sm">
+                  <p className="text-ink-dim">
+                    {render.data.seconds.toFixed(1).replace(".", ",")} s ·{" "}
+                    {(render.data.bytes / 1024 ** 2).toFixed(1).replace(".", ",")} MB · versión{" "}
+                    {render.data.planVersion} del corte
+                  </p>
+                  {edit.stage === "in_review" ? (
+                    <>
+                      <p className="text-ink">
+                        Miralo entero con sonido. Si está bien, aprobalo y se puede descargar; si
+                        no, volvé al editor o pedile el cambio a la IA.
                       </p>
-                    ) : (
-                      <>
-                        {edit.approvedAt && (
-                          <p className="text-tally-amber">
-                            El material original se borra el{" "}
-                            {formatDateTime(
-                              new Date(
-                                edit.approvedAt.getTime() +
-                                  EDIT_ORIGINALS_KEEP_DAYS * 24 * 60 * 60_000,
-                              ),
-                              STUDIO_TIME_ZONE,
-                            )}{" "}
-                            ({EDIT_ORIGINALS_KEEP_DAYS} días después de aprobar). Este video queda;
-                            después ya no se puede volver a editar.
-                          </p>
-                        )}
-                        <ReopenEditButton editId={edit.id} />
-                      </>
-                    )}
-                  </>
-                )}
+                      <div className="flex flex-wrap gap-3">
+                        <ApproveEditButton editId={edit.id} />
+                        <BackToEditorButton editId={edit.id} />
+                      </div>
+                      <AskAi editId={edit.id} dirty={false} />
+                    </>
+                  ) : (
+                    <>
+                      <a
+                        href={`/edits/${edit.id}/download`}
+                        className="console-button console-button-primary w-fit"
+                        download
+                      >
+                        Descargar el video
+                      </a>
+                      {edit.originalsDeletedAt ? (
+                        <p className="text-ink-dim">
+                          El material original ya se borró: queda solo este video. No se puede
+                          volver a editar.
+                        </p>
+                      ) : (
+                        <>
+                          {edit.approvedAt && (
+                            <p className="text-tally-amber">
+                              El material original se borra el{" "}
+                              {formatDateTime(
+                                new Date(
+                                  edit.approvedAt.getTime() +
+                                    EDIT_ORIGINALS_KEEP_DAYS * 24 * 60 * 60_000,
+                                ),
+                                STUDIO_TIME_ZONE,
+                              )}{" "}
+                              ({EDIT_ORIGINALS_KEEP_DAYS} días después de aprobar). Este video
+                              queda; después ya no se puede volver a editar.
+                            </p>
+                          )}
+                          <ReopenEditButton editId={edit.id} />
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          ) : (
-            <p className="text-sm text-tally-red">No encontré el video exportado.</p>
-          )}
-        </section>
-      )}
+            ) : (
+              <p className="text-sm text-tally-red">No encontré el video exportado.</p>
+            )}
+          </section>
+        )}
 
-      {kit && render.success && (
-        <PublishKit
-          editId={edit.id}
-          latest={kit.latest}
-          request={edit.publishRequest}
-          known={kit.known}
-          video={{
-            src: `/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`,
-            seconds: render.data.seconds,
-            planVersion: render.data.planVersion,
-            vertical: edit.format === "9x16",
-          }}
-          canDraw={edit.originalsDeletedAt === null}
-        />
-      )}
+        {kit && render.success && (
+          <PublishKit
+            editId={edit.id}
+            latest={kit.latest}
+            request={edit.publishRequest}
+            known={kit.known}
+            video={{
+              src: `/media/edits/${edit.id}/${render.data.file}?v=${renderDoc?.version ?? 1}`,
+              seconds: render.data.seconds,
+              planVersion: render.data.planVersion,
+              vertical: edit.format === "9x16",
+            }}
+            canDraw={edit.originalsDeletedAt === null}
+          />
+        )}
 
-      {cut && (
-        <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
-          <Plate id="cut-heading" aside="Editor">
-            El corte
-          </Plate>
-          <EditCut editId={edit.id} name={edit.name} cut={cut} brandColor={brandColor} />
-        </section>
-      )}
-      {watching && (
-        <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
-          <Plate id="cut-heading" aside="A cámara">
-            El corte
-          </Plate>
-          {cameraCut ? (
-            <>
-              <p className="text-sm text-ink-dim">
-                Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música, las
-                transiciones y la exportación todavía no están.
-              </p>
-              <CameraCut editId={edit.id} source={cameraCut} brandColor={brandColor} />
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-ink">
-                Todavía no hay un corte de esta grabación. Pedíselo a la IA.
-              </p>
-              <AskAi
-                editId={edit.id}
-                dirty={false}
-                placeholder="Ej.: armá un video de 30 segundos con lo más importante."
-              />
-              {transcript.success && <TranscriptView transcript={transcript.data} />}
-            </>
-          )}
-        </section>
-      )}
-      {editing && !cut && (
-        <p className="text-sm text-tally-red">
-          No se pudo leer el corte. Pedile a la IA que lo arme de nuevo o volvé a subir material.
-        </p>
-      )}
+        {cut && (
+          <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
+            <Plate id="cut-heading" aside="Editor">
+              El corte
+            </Plate>
+            <EditCut editId={edit.id} name={edit.name} cut={cut} brandColor={brandColor} />
+          </section>
+        )}
+        {watching && (
+          <section aria-labelledby="cut-heading" className="flex flex-col gap-4">
+            <Plate id="cut-heading" aside="A cámara">
+              El corte
+            </Plate>
+            {cameraCut ? (
+              <>
+                <p className="text-sm text-ink-dim">
+                  Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música,
+                  las transiciones y la exportación todavía no están.
+                </p>
+                <CameraCut editId={edit.id} source={cameraCut} brandColor={brandColor} />
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-ink">
+                  Todavía no hay un corte de esta grabación. Pedíselo a la IA.
+                </p>
+                <AskAi
+                  editId={edit.id}
+                  dirty={false}
+                  placeholder="Ej.: armá un video de 30 segundos con lo más importante."
+                />
+                {transcript.success && <TranscriptView transcript={transcript.data} />}
+              </>
+            )}
+          </section>
+        )}
+        {editing && !cut && (
+          <p className="text-sm text-tally-red">
+            No se pudo leer el corte. Pedile a la IA que lo arme de nuevo o volvé a subir material.
+          </p>
+        )}
 
-      {edit.stage === "editing" && (
-        <BackToUploadButton editId={edit.id} label="Sumar más material" />
-      )}
+        {edit.stage === "editing" && (
+          <BackToUploadButton editId={edit.id} label="Sumar más material" />
+        )}
 
-      {!edit.originalsDeletedAt && (
-        <section aria-labelledby="material-heading" className="flex flex-col gap-4">
-          <Plate id="material-heading" aside={`${assets.length} archivos`}>
-            Material
-          </Plate>
-          {cut || cameraCut || reviewing ? (
-            <details>
-              <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
-              <div className="mt-4">
-                <AssetList assets={assets} deletable={false} />
-              </div>
-            </details>
-          ) : (
-            <AssetList assets={assets} deletable={edit.stage === "uploading"} />
-          )}
-        </section>
-      )}
+        {!edit.originalsDeletedAt && (
+          <section aria-labelledby="material-heading" className="flex flex-col gap-4">
+            <Plate id="material-heading" aside={`${assets.length} archivos`}>
+              Material
+            </Plate>
+            {cut || cameraCut || reviewing ? (
+              <details>
+                <summary className="cursor-pointer text-sm text-ink-dim">Ver el material</summary>
+                <div className="mt-4">
+                  <AssetList assets={assets} deletable={false} />
+                </div>
+              </details>
+            ) : (
+              <AssetList assets={assets} deletable={edit.stage === "uploading"} />
+            )}
+          </section>
+        )}
 
-      <DiscardEditButton editId={edit.id} />
-    </section>
+        <DiscardEditButton editId={edit.id} />
+      </section>
+    </GuideBrandProvider>
   );
 }

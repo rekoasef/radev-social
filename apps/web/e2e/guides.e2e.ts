@@ -1,5 +1,5 @@
 // Guías (ADR 0041): create one for a brand, change it (a new version), pause it and delete it.
-import { BRAND_NAME } from "./env";
+import { BRAND_NAME, IDS } from "./env";
 import { expect, test } from "./test";
 
 test("una guía de punta a punta", async ({ page, db }) => {
@@ -41,4 +41,23 @@ test("una guía de punta a punta", async ({ page, db }) => {
   await expect(page.getByText("Cortes más dinámicos")).toHaveCount(0);
   const left = await db.query("select count(*)::int as n from guides where id = $1", [id]);
   expect(left.rows[0].n).toBe(0);
+});
+
+test("lo que se le pidió a un documental arranca una guía de su marca", async ({ page, db }) => {
+  const video = await db.query(
+    `insert into videos (brand_id, topic, stage) values ($1, 'Prueba de pedidos', 'approved') returning id`,
+    [IDS.brand],
+  );
+  await db.query(
+    `insert into usage_events (video_id, kind, office, quantity, unit, data)
+     values ($1, 'return', 'scripting', 1, 'returns', '{"note":"Sin preguntas al final."}')`,
+    [video.rows[0].id],
+  );
+  await page.goto(`/videos/${video.rows[0].id}`);
+  await expect(page.getByText("Le pediste: «Sin preguntas al final.»")).toBeVisible();
+  await page.getByRole("link", { name: "Guardar como guía" }).click();
+  await expect(page).toHaveURL(/\/guides\/new\?/);
+  await expect(page.getByLabel("Para qué trabajo")).toHaveValue("script");
+  await expect(page.getByRole("radio", { name: BRAND_NAME })).toBeChecked();
+  await expect(page.locator("textarea[name=content]")).toHaveValue(/^- Sin preguntas al final\./);
 });

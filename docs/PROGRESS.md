@@ -10,6 +10,10 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Guías desde los pedidos, P1 (rama `feat/guides-from-requests`, sale de `feat/fixed-parts`, 2026-12-23, ADR 0041 ampliado).** «Guardar como guía» ya estaba en el corte; ahora también en el guion para grabar, en el texto para publicar y en los documentales («Lo que le pediste al guion»: las notas con las que se devolvió). La guía arranca con la marca del video. Sin migración y sin gastar IA.
+> - Verificado: tipos, 1.951 tests y el recorrido de Playwright (27). **No probado:** una corrida real de la IA con una guía.
+> - Quedan para cuando haya guías en uso: que la IA redacte el pedido como regla (P2) y sugerirla si un pedido se repite (P3).
+>
 > **▶ T1 hecho (rama `feat/fixed-parts`, sale de `feat/publish-kit`, 2026-12-23): el cierre fijo de la marca (ADR 0046).** En Identidad, «Cierre de los videos»: la frase de la placa final de los videos a cámara nuevos. La pone el código; la de la IA se guarda aparte y se puede volver a ella en cada video. Migración `0052` (aplicada en la base de la fábrica).
 > - Verificado: tipos, 1.950 tests y el recorrido de Playwright (26). **No probado:** un corte real de la IA con una frase cargada (el `video-worker` local tiene la imagen anterior a T1).
 > - Sigue: que el operador vea T1; T2 (clips fijos) espera sus clips.
@@ -21,10 +25,9 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
-> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
 > - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
 > - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
-> - Sigue, en el orden del operador: los tramos fijos y las guías desde los pedidos.
 >
 > **▶ Consejos para grabar (misma rama que C10, 2026-12-23):** en «Guion para grabar», una lista plegada con lo que ayuda al corte (aire sobre la cabeza, pared lisa, tomas en horizontal, repetir la frase entera).
 >

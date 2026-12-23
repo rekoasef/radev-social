@@ -1,7 +1,5 @@
 "use client";
 
-// «Para publicar» (ADR 0045): once the video is approved, its title, description and hashtags (the AI
-// writes them, the operator changes them) and its cover, from a moment of the video. All in a ZIP.
 import { type EditPublishRequest, MAX_PUBLISH_NOTE_CHARS } from "@radev/core";
 import {
   checkPublishText,
@@ -19,6 +17,9 @@ import {
   writePublishTextAction,
 } from "@/app/(panel)/(studio)/edits/publish-actions";
 import { Plate } from "@/components/console/plate";
+// «Para publicar» (ADR 0045): once the video is approved, its title, description and hashtags (the AI
+// writes them, the operator changes them) and its cover, from a moment of the video. All in a ZIP.
+import { AskedOfAi } from "@/components/guides/save-as-guide";
 import { CopyButton } from "@/components/posts/copy-button";
 
 type Fields = { title: string; description: string; hashtags: string };
@@ -203,6 +204,7 @@ export function PublishKit({
         </p>
       )}
 
+      {doc?.request && <AskedOfAi work="package" text={doc.request} />}
       {!working && (
         <AskText
           editId={editId}

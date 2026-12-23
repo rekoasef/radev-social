@@ -1,7 +1,5 @@
 "use client";
 
-// «Guion para grabar» (ADR 0044): on camera, before recording. The AI writes it (the video-worker);
-// here it is read, changed by hand, asked to change and brought back from an older version.
 import {
   EDIT_RECORDINGS_MAX,
   type EditScriptRequest,
@@ -26,6 +24,9 @@ import {
   writeScriptAction,
 } from "@/app/(panel)/(studio)/edits/script-actions";
 import { Plate } from "@/components/console/plate";
+// «Guion para grabar» (ADR 0044): on camera, before recording. The AI writes it (the video-worker);
+// here it is read, changed by hand, asked to change and brought back from an older version.
+import { AskedOfAi } from "@/components/guides/save-as-guide";
 import { Teleprompter } from "./teleprompter";
 
 export type ScriptVersion = {
@@ -189,6 +190,7 @@ export function RecordingScript({
 
       {reading && <Teleprompter parts={parts} onClose={closePrompter} />}
 
+      {latest?.doc.request && <AskedOfAi work="recording" text={latest.doc.request} />}
       {!writing && (
         <AskScript editId={editId} hasScript={latest !== null} seconds={seconds} dirty={dirty} />
       )}

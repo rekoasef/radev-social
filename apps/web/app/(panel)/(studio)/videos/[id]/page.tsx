@@ -1,11 +1,12 @@
 import { stageLabel } from "@radev/core";
-import { getVideo, listVideos, studioUsage } from "@radev/db";
+import { getVideo, listUsageEvents, listVideos, studioUsage } from "@radev/db";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
+import { AskedOfAi, GuideBrandProvider } from "@/components/guides/save-as-guide";
 import { AutoRefresh } from "@/components/videos/auto-refresh";
 import { FolderTab } from "@/components/videos/folder-tab";
 import { ScriptDesk } from "@/components/videos/script-desk";
@@ -18,6 +19,7 @@ import { loadDelivery } from "@/lib/video-delivery";
 import { describeVideo, folders } from "@/lib/video-display";
 import { loadScriptDocuments } from "@/lib/video-documents";
 import { combineRecordings, loadRecordings } from "@/lib/video-recording";
+import { scriptRequests } from "@/lib/video-requests";
 import { scriptDesk } from "@/lib/video-script";
 import { loadSimilarity } from "@/lib/video-similarity";
 import { STUDIO_TIME_ZONE, startOfDay, startOfMonth } from "@/lib/video-time";
@@ -46,6 +48,8 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
     desk !== null && desk.framesPending > 0 && (await framesQueued(video.id).catch(() => false));
   const recordings = documents ? await loadRecordings(video.id, documents.script) : [];
   const recording = combineRecordings(recordings);
+  // What was asked of the script, to turn it into a guide (ADR 0041).
+  const asked = documents || finished ? scriptRequests(await listUsageEvents(db, video.id)) : [];
   const now = new Date();
   const quota = documents
     ? (
@@ -113,6 +117,18 @@ export default async function VideoPage({ params }: PageProps<"/videos/[id]">) {
         <p role="alert" className="text-sm text-ink">
           Faltan documentos de este video o no se pueden leer: no se puede mostrar.
         </p>
+      )}
+      {asked.length > 0 && (
+        <GuideBrandProvider brandId={video.brandId}>
+          <section aria-labelledby="asked-heading" className="flex flex-col gap-2">
+            <h2 id="asked-heading" className="plate-text text-ink">
+              Lo que le pediste al guion
+            </h2>
+            {asked.map((text) => (
+              <AskedOfAi key={text} work="script" text={text} />
+            ))}
+          </section>
+        </GuideBrandProvider>
       )}
       {stopped && video.pauseReason !== "provider_limit" && video.stage !== "archived" && (
         <RetryVideoForm videoId={video.id} label={video.failure ? "Reintentar" : "Retomar"} />
