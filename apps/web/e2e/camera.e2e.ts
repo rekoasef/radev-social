@@ -59,6 +59,27 @@ test("el color de la edición pasa a ser el de la marca, y se saca", async ({ pa
   expect(cleared.rows[0].footage_color).toBeNull();
 });
 
+test("una palabra gigante se pone desde el texto, se guarda, y se saca", async ({ page, db }) => {
+  await page.goto(EDIT);
+  await page.getByRole("button", { name: "tela", exact: true }).click();
+  await page.getByRole("button", { name: "Palabra gigante", exact: true }).click();
+  const text = page.getByLabel("Qué dice la palabra gigante en «tela»");
+  await expect(text).toHaveValue("tela");
+  await expect(page.getByText("en el video final quedan detrás")).toBeVisible();
+  await text.fill("La tela");
+  const save = page.getByRole("button", { name: "Guardar", exact: true }).filter({ visible: true });
+  await save.click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data.big).toEqual([
+    { at: 3, text: "La tela" },
+  ]);
+
+  await page.reload();
+  await expect(text).toHaveValue("La tela");
+  await page.getByRole("button", { name: "Sacar la palabra gigante" }).click();
+  await expect(text).toHaveCount(0);
+});
+
 test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   await page.goto(EDIT);
   await page

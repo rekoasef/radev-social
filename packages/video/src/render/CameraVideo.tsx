@@ -14,10 +14,12 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { BIG_LINE, bigLayout } from "../camera/big";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import { signParts } from "../camera/plan";
 import {
+  type CameraBehind,
   type CameraCardImage,
   type CameraCompareProps,
   type CameraVideoProps,
@@ -30,6 +32,7 @@ import { FootageColor, useFootageStyle } from "./color";
 import {
   Captions,
   FontGate,
+  isDark,
   LookContext,
   lookOf,
   readableOn,
@@ -104,7 +107,8 @@ function Camera({
     shot?.soft === true
       ? spring({ frame: frame - shot.at, fps, config: { damping: 17, stiffness: 190 } })
       : 1;
-  const zoom = zoomAt(props.shots, frame, arrive);
+  // The spring goes a bit past where it lands: never so far that the recording leaves an edge.
+  const zoom = Math.max(1, zoomAt(props.shots, frame, arrive));
   const move = personMove(face, zoom, { width, height });
   const back = props.covers.find(
     (c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8,
@@ -206,6 +210,85 @@ function Hook({ text, frames }: { text: string; frames: number }) {
         );
       })}
     </div>
+  );
+}
+
+/** A big text behind the person (C7): huge, in the brand's color, landing on its word. */
+function BigText({ text, top, accent }: { text: string; top: number; accent: string }) {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const look = useLook();
+  const { lines, size } = bigLayout(text, { width, height });
+  const scale = interpolate(frame, [0, 5], [1.14, 1], {
+    ...clamp,
+    easing: Easing.out(Easing.cubic),
+  });
+  // A dark color needs a light edge, or it is lost on a dark wall.
+  const edge = isDark(accent) ? "white" : INK;
+  const step = size * 0.035;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: top * height,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        fontSize: size,
+        lineHeight: BIG_LINE,
+        letterSpacing: "-0.02em",
+        textTransform: "uppercase",
+        textAlign: "center",
+        whiteSpace: "nowrap",
+        color: accent,
+        textShadow: [1, 2]
+          .map((n) => `${step * n * 0.6}px ${step * n * 0.6}px 0 ${edge}`)
+          .join(","),
+        transform: `scale(${scale})`,
+      }}
+    >
+      {lines.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What is shown again over a big text (C7): the person, cut out with the mask of this frame. The
+ * same mask goes as a picture nobody sees: Remotion waits for a picture, not for a CSS mask.
+ */
+function CutOut({
+  behind,
+  masks,
+  fill,
+  base,
+  children,
+}: {
+  behind: CameraBehind;
+  masks: string;
+  fill: { x: number; y: number };
+  base: string;
+  children: ReactNode;
+}) {
+  const frame = Math.min(behind.frames - 1, Math.max(0, useCurrentFrame() - behind.from));
+  const src = resolve(base, `${masks}/${frame}.png`);
+  const size = `${fill.x * 100}% ${fill.y * 100}%`;
+  return (
+    <>
+      <Img src={src} style={{ position: "absolute", width: 1, height: 1, opacity: 0.001 }} />
+      <AbsoluteFill
+        style={{
+          maskImage: `url("${src}")`,
+          maskSize: size,
+          maskPosition: "50% 50%",
+          maskRepeat: "no-repeat",
+        }}
+      >
+        {children}
+      </AbsoluteFill>
+    </>
   );
 }
 
@@ -681,6 +764,22 @@ export function CameraVideo(props: CameraVideoProps) {
   const groups = useMemo(() => captionGroups(props.captions.words), [props.captions.words]);
   const frames = cameraVideoFrames(props);
   const { music, effects, takes } = props.sound;
+  const frame = useCurrentFrame();
+  const under = props.behind.find((b) => frame >= b.from && frame < b.from + b.frames);
+  // The shade above makes the texts in front readable; over a big word it only dirties its color.
+  const shade = props.behind.reduce(
+    (least, b) =>
+      Math.min(
+        least,
+        interpolate(
+          frame,
+          [b.from - 6, b.from, b.from + b.frames, b.from + b.frames + 6],
+          [1, 0, 0, 1],
+          clamp,
+        ),
+      ),
+    1,
+  );
   return (
     <LookContext.Provider value={look}>
       <FootageColor color={props.color}>
@@ -710,6 +809,33 @@ export function CameraVideo(props: CameraVideoProps) {
               </Sequence>
             ))}
           </Camera>
+          {props.behind.map((text) => (
+            <Sequence key={text.from} from={text.from} durationInFrames={text.frames}>
+              <BigText text={text.text} top={text.top} accent={props.accent ?? WARM} />
+            </Sequence>
+          ))}
+          {under?.masks ? (
+            <Camera props={props}>
+              <CutOut behind={under} masks={under.masks} fill={props.person.fill} base={props.base}>
+                {props.pieces.map((piece) => (
+                  <Sequence key={piece.from} from={piece.from} durationInFrames={piece.frames}>
+                    <Framed
+                      framing={props.person.framing}
+                      x={0.5}
+                      media={(style) => (
+                        <OffthreadVideo
+                          src={person}
+                          trimBefore={piece.source}
+                          muted
+                          style={style}
+                        />
+                      )}
+                    />
+                  </Sequence>
+                ))}
+              </CutOut>
+            </Camera>
+          ) : null}
           {props.covers.map((cover) => (
             <Sequence
               key={cover.from}
@@ -742,8 +868,7 @@ export function CameraVideo(props: CameraVideoProps) {
           ))}
           <AbsoluteFill
             style={{
-              background:
-                "linear-gradient(to bottom, rgba(0,0,0,.34), transparent 24%, transparent 55%, rgba(0,0,0,.42))",
+              background: `linear-gradient(to bottom, rgba(0,0,0,${0.34 * shade}), transparent 24%, transparent 55%, rgba(0,0,0,.42))`,
             }}
           />
           {props.hook ? (

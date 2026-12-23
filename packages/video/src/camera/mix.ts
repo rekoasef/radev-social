@@ -56,6 +56,8 @@ export function cameraSoundMake(input: {
     mark?: { at: number } | null;
   })[];
   signs: readonly Frames[];
+  /** The big words (C7), without the text at the start. */
+  big?: readonly Frames[];
   /** The list of steps (C6a): `at`, where each one is named. */
   steps: (Frames & { items: readonly { at: number }[] }) | null;
   /** The comparison (C6b): `at`, where each card comes in. */
@@ -125,6 +127,9 @@ export function cameraSoundMake(input: {
   if (last && last.from + last.frames < talk)
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
+  for (const word of input.big ?? []) {
+    cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });
+  }
   if (input.steps) {
     whoosh(second(input.steps.from) - 0.1, 0.26, -0.5, 0.3);
     // When its tick is drawn, a little after the word (as in C0).

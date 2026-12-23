@@ -9,6 +9,8 @@ import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import {
+  CAMERA_BIG_MAX,
+  CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
   CAMERA_MARK_MAX,
   CAMERA_SIGN_MAX,
@@ -97,6 +99,7 @@ export function setWordsKept(
   const covers = plan.covers.filter((c) => kept.has(c.first) && kept.has(c.last));
   const signs = plan.signs?.filter((s) => kept.has(s.at));
   const steps = plan.steps?.filter((s) => kept.has(s.at));
+  const big = plan.big?.filter((b) => kept.has(b.at));
   // The comparison goes if a thing it compares went out; the «≠», if its word did.
   const compare =
     plan.compare && kept.has(plan.compare.a.at) && kept.has(plan.compare.b.at)
@@ -116,6 +119,7 @@ export function setWordsKept(
     covers,
     ...(signs ? { signs } : {}),
     ...(steps ? { steps } : {}),
+    ...(big ? { big } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
   };
@@ -150,6 +154,34 @@ export function setSignText(plan: CameraPlanDoc, at: number, text: string): Came
 export function removeSign(plan: CameraPlanDoc, at: number): CameraPlanDoc {
   return { ...plan, signs: (plan.signs ?? []).filter((s) => s.at !== at) };
 }
+
+/**
+ * Puts a big word behind the person (C7) on a word that stayed, instead of the one that was there.
+ * Unchanged if the word is not in the video or there are too many.
+ */
+export function addBig(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.trim().replace(/\s+/g, " ").slice(0, CAMERA_BIG_MAX).trim();
+  const others = (plan.big ?? []).filter((b) => b.at !== at);
+  if (!clean || !keptWord(plan, at) || others.length >= CAMERA_BIGS_MAX) return plan;
+  return { ...plan, big: [...others, { at, text: clean }].sort((a, b) => a.at - b.at) };
+}
+
+/** Changes what the big word on a word says; empty takes it out. */
+export function setBigText(plan: CameraPlanDoc, at: number, text: string): CameraPlanDoc {
+  const clean = text.replace(/\s+/g, " ").slice(0, CAMERA_BIG_MAX);
+  if (!clean.trim()) return removeBig(plan, at);
+  return { ...plan, big: (plan.big ?? []).map((b) => (b.at === at ? { ...b, text: clean } : b)) };
+}
+
+export function removeBig(plan: CameraPlanDoc, at: number): CameraPlanDoc {
+  return { ...plan, big: (plan.big ?? []).filter((b) => b.at !== at) };
+}
+
+/** The text at the start behind the person, like the big words, or in front. */
+export const setHookBehind = (plan: CameraPlanDoc, hookBehind: boolean): CameraPlanDoc => ({
+  ...plan,
+  hookBehind,
+});
 
 /**
  * Puts a step on a word that stayed, saying `text` (cut to fit), instead of a step that was there
@@ -255,6 +287,13 @@ export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
           signs: plan.signs
             .map((s) => ({ ...s, text: s.text.trim() }))
             .filter((s) => s.text.length > 0),
+        }
+      : {}),
+    ...(plan.big
+      ? {
+          big: plan.big
+            .map((b) => ({ ...b, text: b.text.trim() }))
+            .filter((b) => b.text.length > 0),
         }
       : {}),
     ...(plan.compare

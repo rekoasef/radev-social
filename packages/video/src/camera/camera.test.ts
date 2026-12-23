@@ -135,6 +135,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   strong: [],
   hook: "",
   signs: [],
+  big: [],
   steps: [],
   compare: null,
   mark: null,
@@ -1000,7 +1001,7 @@ describe("the steps ticked as they are named (C6a)", () => {
     ]);
     // Without steps, the same as before.
     expect(props(doc({ hook: "Así se hace" }))?.steps).toBeNull();
-    expect(props(doc({ hook: "Así se hace" }))?.hook?.frames).toBe(72);
+    expect(props({ ...doc({ hook: "Así se hace" }), hookBehind: false })?.hook?.frames).toBe(72);
   });
 });
 
@@ -1192,7 +1193,7 @@ describe("two things side by side (C6b)", () => {
     });
     const pieces = cutPieces(said, plan.pieces);
     const at = (id: number) => wordFrame(said, pieces, id, "start") ?? -1;
-    const found = props(plan);
+    const found = props({ ...plan, hookBehind: false });
     expect(found?.steps?.from).toBe(at(6));
     expect((found?.steps?.from ?? 0) + (found?.steps?.frames ?? 0)).toBe(at(24));
     expect(found?.compare?.from).toBe(at(24));

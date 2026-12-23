@@ -113,6 +113,7 @@ import { drawFrames } from "./frames";
 import { proposeIdeas } from "./ideas";
 import { decodeFileToPcm, decodeToPcm, fetchPage, runTool, shrinkImage, sizeOf } from "./io";
 import { createLogger } from "./logger";
+import { withCutOut } from "./matte";
 import type { Office, OfficeContext } from "./office";
 import { createImagesOffice } from "./offices/images";
 import { createPackageOffice } from "./offices/package";
@@ -743,6 +744,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                 ...common,
                 currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
                 write: (path, bytes) => writeMediaFile(path, bytes),
+                read: (path) => readFile(mediaPath(path)),
+                removeFolder: (path) => removeMediaFolder(path),
+                // Heavy like a render: never both at once on the server's two cores.
+                withCutOut: (work) => renderLock.run(() => withCutOut(work, jobLog)),
                 makeDir: async (path) => {
                   await mkdir(mediaPath(path), { recursive: true });
                 },

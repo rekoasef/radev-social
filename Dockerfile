@@ -100,6 +100,11 @@ CMD ["node", "--import", "tsx", "src/index.ts"]
 # --- video-worker-deploy: las oficinas del video con solo sus dependencias de producción -------
 FROM source AS video-worker-deploy
 RUN pnpm --filter @radev/video-worker deploy --prod /out
+# onnxruntime trae los binarios de todos los sistemas (250 MB): queda solo el de esta imagen.
+RUN case "$(uname -m)" in x86_64) keep=x64 ;; aarch64) keep=arm64 ;; *) exit 1 ;; esac \
+    && find /out/node_modules -path '*onnxruntime-node/bin/napi-v*' -mindepth 1 -type d \
+       \( -path '*/darwin' -o -path '*/win32' -o -path '*/linux/*' ! -name "$keep" \) -prune -exec rm -rf {} + \
+    && find /out/node_modules -path "*onnxruntime-node/bin/napi-v*/linux/$keep/onnxruntime_binding.node" | grep -q .
 
 # --- whisper: lo que se dice en una grabación (ADR 0033 y 0037) ------------------------------
 # whisper.cpp compilado (estático, amd64 y arm64) y el modelo `large-v3-turbo` comprimido (q5, 547 MB),
@@ -119,6 +124,18 @@ RUN mkdir -p /opt/whisper-models \
     && echo "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  /opt/whisper-models/ggml-large-v3-turbo-q5_0.bin" \
        | sha256sum -c -
 
+# --- matte: el modelo que recorta a la persona (ADR 0037, C7) --------------------------------
+# MODNet (Apache 2.0, 26 MB), para las palabras gigantes detrás. El nombre del archivo va también en
+# apps/video-worker/src/matte.ts.
+FROM node:${NODE_VERSION}-bookworm-slim AS matte
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/matte-models \
+    && curl -fL --retry 3 -o /opt/matte-models/modnet.onnx \
+       https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx \
+    && echo "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9  /opt/matte-models/modnet.onnx" | sha256sum -c -
+
 # --- video-worker (T13) --------------------------------------------------------------------
 # RAdev Studio (ADR 0029): Claude Code (viene con las dependencias, como en el worker), ffmpeg (la
 # voz, las copias chicas de las imágenes, ffprobe) y el Chrome de Remotion para el render, bajado
@@ -137,7 +154,9 @@ RUN apt-get update \
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY --from=whisper /opt/whisper.cpp/build/bin/whisper-cli /opt/whisper.cpp/build/bin/whisper-cli
 COPY --from=whisper /opt/whisper-models /opt/whisper-models
-ENV WHISPER_DIR=/opt/whisper.cpp WHISPER_MODEL_DIR=/opt/whisper-models
+COPY --from=matte /opt/matte-models /opt/matte-models
+ENV WHISPER_DIR=/opt/whisper.cpp WHISPER_MODEL_DIR=/opt/whisper-models \
+    MATTE_MODEL_DIR=/opt/matte-models
 COPY --from=video-worker-deploy --chown=node:node /out ./
 USER node
 RUN node -e "import('@remotion/renderer').then((r) => r.ensureBrowser())"

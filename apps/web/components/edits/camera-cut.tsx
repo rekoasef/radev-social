@@ -1,9 +1,13 @@
 "use client";
 
 import {
+  addBig,
   addSign,
   addStep,
   beatWord,
+  CAMERA_BIG_MAX,
+  CAMERA_BIG_WORDS,
+  CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
@@ -20,6 +24,7 @@ import {
   keptSilence,
   phraseRange,
   pointInTake,
+  removeBig,
   removeCompare,
   removeCovers,
   removeMark,
@@ -27,12 +32,14 @@ import {
   removeStep,
   SPELLING_MAX,
   setBeat,
+  setBigText,
   setCameraSound,
   setCameraText,
   setCardPhoto,
   setCardText,
   setCompare,
   setCover,
+  setHookBehind,
   setMark,
   setMarkBox,
   setSignText,
@@ -442,6 +449,9 @@ export function CameraCut({
           onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
           onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
           onRemoveSign={(at) => change((p) => removeSign(p, at))}
+          onBig={(at, value) => change((p) => setBigText(p, at, value), `big-${at}`)}
+          onRemoveBig={(at) => change((p) => removeBig(p, at))}
+          onHookBehind={(on) => change((p) => setHookBehind(p, on))}
           onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
           onRemoveStep={(at) => change((p) => removeStep(p, at))}
           onCardText={(side, value) => change((p) => setCardText(p, side, value), `card-${side}`)}
@@ -492,6 +502,7 @@ export function CameraCut({
           }}
           onUncover={(r) => change((p) => removeCovers(p, r))}
           onSign={(at, text) => change((p) => addSign(p, at, text))}
+          onBig={(at, text) => change((p) => addBig(p, at, text))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
           onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
           onMark={(at, what) => change((p) => setMark(p, at, what))}
@@ -787,6 +798,7 @@ function SoundPanel({
 }
 
 const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at === id);
+const bigAt = (plan: CameraPlanDoc, id: number) => plan.big?.find((b) => b.at === id);
 const stepAt = (plan: CameraPlanDoc, id: number) => plan.steps?.find((s) => s.at === id);
 
 /**
@@ -801,6 +813,9 @@ function Texts({
   onText,
   onSign,
   onRemoveSign,
+  onBig,
+  onRemoveBig,
+  onHookBehind,
   onStep,
   onRemoveStep,
   onCardText,
@@ -819,6 +834,9 @@ function Texts({
   onText: (text: "hook" | "closing", value: string) => void;
   onSign: (at: number, value: string) => void;
   onRemoveSign: (at: number) => void;
+  onBig: (at: number, value: string) => void;
+  onRemoveBig: (at: number) => void;
+  onHookBehind: (on: boolean) => void;
   onStep: (at: number, value: string) => void;
   onRemoveStep: (at: number) => void;
   onCardText: (side: "a" | "b", value: string) => void;
@@ -860,6 +878,71 @@ function Texts({
         />
         <p className="text-xs text-ink-faint">
           Grande, arriba, los primeros segundos. Hasta 6 palabras se lee bien.
+        </p>
+        <Toggle checked={plan.hookBehind ?? false} onChange={onHookBehind}>
+          Detrás de la persona, como las palabras gigantes
+        </Toggle>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink">Palabras gigantes</span>
+        {(plan.big ?? []).length === 0 ? (
+          <p className="text-xs text-ink-faint">
+            Ninguna. Elegí en el texto de una a {CAMERA_BIG_WORDS} palabras seguidas y tocá «Palabra
+            gigante».
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {(plan.big ?? []).map((big) => {
+              const word = words.get(big.at);
+              const shown = view.player.behind.some((b) => b.at === big.at);
+              return (
+                <li key={big.at} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="w-28 shrink-0 truncate text-left text-xs text-ink-dim hover:text-ink"
+                      onClick={() => seek(word?.frame)}
+                      title="Ver dónde aparece"
+                    >
+                      en «{word?.text ?? "?"}»
+                    </button>
+                    <label className="sr-only" htmlFor={`big-${big.at}`}>
+                      Qué dice la palabra gigante en «{word?.text}»
+                    </label>
+                    <input
+                      id={`big-${big.at}`}
+                      value={big.text}
+                      maxLength={CAMERA_BIG_MAX}
+                      lang="es"
+                      onChange={(e) => onBig(big.at, e.currentTarget.value)}
+                      onFocus={() => seek(word?.frame === null ? null : (word?.frame ?? 0) + 8)}
+                      className="studio-field h-8 min-w-0 flex-1 text-sm"
+                    />
+                    <button
+                      type="button"
+                      className="studio-secondary h-8"
+                      onClick={() => onRemoveBig(big.at)}
+                      title="Sacar la palabra gigante"
+                    >
+                      <X size={14} aria-hidden />
+                      <span className="sr-only">Sacar la palabra gigante</span>
+                    </button>
+                  </div>
+                  {!shown && (
+                    <p className="text-xs text-tally-amber">
+                      No se ve: ahí hay una toma u otro texto (el del comienzo, un cartel, los pasos
+                      o la comparación).
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-ink-faint">
+          Acá se ven por delante: en el video final quedan detrás de la persona, arriba de la
+          cabeza. Hasta {CAMERA_BIGS_MAX}; cada una suma cerca de un minuto al exportar.
         </p>
       </div>
 
@@ -1265,6 +1348,7 @@ function TranscriptEditor({
   onCover,
   onUncover,
   onSign,
+  onBig,
   onStep,
   onCompare,
   onVersus,
@@ -1284,6 +1368,7 @@ function TranscriptEditor({
   onCover: (range: { first: number; last: number }, momentId: string) => void;
   onUncover: (range: { first: number; last: number }) => void;
   onSign: (at: number, text: string) => void;
+  onBig: (at: number, text: string) => void;
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
@@ -1455,6 +1540,23 @@ function TranscriptEditor({
                 {signAt(plan, range.first) ? "Rehacer el cartel" : "Poner un cartel"}
               </button>
             )}
+            {allKept &&
+              selected.length <= CAMERA_BIG_WORDS &&
+              (bigAt(plan, range.first) || (plan.big ?? []).length < CAMERA_BIGS_MAX) && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="Enorme, detrás de la persona, mientras lo dice"
+                  onClick={() =>
+                    onBig(
+                      range.first,
+                      selected.map((w) => w.text.replace(/[.,;:]+/g, "")).join(" "),
+                    )
+                  }
+                >
+                  {bigAt(plan, range.first) ? "Rehacer la palabra gigante" : "Palabra gigante"}
+                </button>
+              )}
             {selected[0]?.kept &&
               (stepAt(plan, range.first) || (plan.steps ?? []).length < CAMERA_STEPS_MAX) && (
                 <button
@@ -1617,6 +1719,14 @@ function TranscriptEditor({
                           title={`Cartel: ${signAt(plan, word.id)?.text}`}
                         >
                           cartel
+                        </span>
+                      )}
+                      {bigAt(plan, word.id) && (
+                        <span
+                          className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                          title={`Palabra gigante: ${bigAt(plan, word.id)?.text}`}
+                        >
+                          gigante
                         </span>
                       )}
                       {(plan.compare?.a.at === word.id ||

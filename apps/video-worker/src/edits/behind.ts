@@ -1,0 +1,137 @@
+import { crc32, deflateSync } from "node:zlib";
+import {
+  behindRuns,
+  type CameraVideoProps,
+  EDIT_FPS,
+  EDIT_SIZE,
+  type Matte,
+  matteSize,
+  placeBehind,
+} from "@radev/video";
+import type { Logger } from "../logger";
+import type { CutOut } from "../matte";
+
+// The big words behind the person (ADR 0037, C7), before the render: the person is cut out of the
+// frames of each text only, and with that the text finds its place over the head. A text that would
+// be too covered, or a cut out that fails, leaves the text in front: the video comes out the same.
+
+/** Inside the edit's folder; it is thrown away after the render. */
+export const MASKS_FOLDER = "masks";
+const RAW = `${MASKS_FOLDER}/frames.raw`;
+
+export type BehindDeps = {
+  makeDir(path: string): Promise<void>;
+  write(path: string, bytes: Uint8Array): Promise<void>;
+  read(path: string): Promise<Uint8Array>;
+  absolute(path: string): string;
+  ffmpeg(args: readonly string[]): Promise<unknown>;
+  /** Loads the model for `work`; it gets null if there is none. */
+  withCutOut<T>(work: (cutOut: CutOut | null) => Promise<T>): Promise<T>;
+  log: Logger;
+};
+
+export async function placeTextsBehind(
+  deps: BehindDeps,
+  input: {
+    props: CameraVideoProps;
+    /** The edit's folder in MEDIA_DIR and the recording's copy. */
+    folder: string;
+    recording: { file: string; width: number; height: number };
+  },
+): Promise<CameraVideoProps> {
+  const { props, folder, recording } = input;
+  if (props.behind.length === 0 || !props.person.face) return props;
+  const started = Date.now();
+  try {
+    return await deps.withCutOut(async (cutOut) => {
+      if (!cutOut) return props;
+      const size = matteSize(recording);
+      const behind: CameraVideoProps["behind"] = [];
+      for (const [i, text] of props.behind.entries()) {
+        const masks = `${MASKS_FOLDER}/${i}`;
+        await deps.makeDir(`${folder}/${masks}`);
+        const mattes: Matte[] = [];
+        for (const run of behindRuns(props.pieces, text)) {
+          await deps.ffmpeg(
+            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(`${folder}/${RAW}`)),
+          );
+          const found = await cutOut({ data: await deps.read(`${folder}/${RAW}`), ...size });
+          // The recording can end a frame early: its last one stays.
+          for (let f = 0; f < run.frames; f++) {
+            const matte = found[f] ?? found.at(-1);
+            if (!matte) throw new Error("No frames of the recording.");
+            mattes.push(matte);
+          }
+        }
+        const place = placeBehind(text.text, mattes, props.person.fill, EDIT_SIZE[props.format]);
+        if (place?.behind) {
+          for (const [f, matte] of mattes.entries()) {
+            await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));
+          }
+        }
+        behind.push({
+          ...text,
+          top: place?.top ?? text.top,
+          masks: place?.behind ? masks : null,
+        });
+      }
+      deps.log.info("person cut out", {
+        texts: behind.length,
+        inFront: behind.filter((b) => !b.masks).length,
+        ms: Date.now() - started,
+      });
+      return { ...props, behind };
+    });
+  } catch (error) {
+    deps.log.warn("person not cut out: the texts go in front", {
+      error: error instanceof Error ? error.message : error,
+    });
+    return props;
+  }
+}
+
+/** ffmpeg: some frames of the recording, small and raw. Half a frame early, so none is skipped. */
+export function framesArgs(
+  input: string,
+  run: { source: number; frames: number },
+  size: { width: number; height: number },
+  output: string,
+): string[] {
+  return [
+    ...["-v", "error", "-y"],
+    ...["-ss", Math.max(0, (run.source - 0.5) / EDIT_FPS).toFixed(4), "-i", input, "-an"],
+    ...["-frames:v", String(run.frames)],
+    ...["-vf", `scale=${size.width}:${size.height}:flags=area`],
+    ...["-f", "rawvideo", "-pix_fmt", "rgb24", output],
+  ];
+}
+
+/** A PNG that is only transparency: the person opaque, the rest not there. */
+export function maskPng({ width, height, alpha }: Matte): Uint8Array {
+  const rows = Buffer.alloc((width * 2 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 2 + 1) + 1;
+    for (let x = 0; x < width; x++) {
+      rows[row + x * 2] = 255;
+      rows[row + x * 2 + 1] = alpha[y * width + x] ?? 0;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  // 8 bits, gray with transparency.
+  header.set([8, 4, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows, { level: 6 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}

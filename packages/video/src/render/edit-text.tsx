@@ -63,16 +63,23 @@ export function useUnit() {
   return Math.min(width, height) / 1080;
 }
 
-/** Negro o blanco, lo que se lea mejor sobre un color `#rrggbb`. */
-export function readableOn(hex: string): string {
+/** La luz de un color `#rrggbb`, de 0 (negro) a 1 (blanco); null si no es un color. */
+function luminance(hex: string): number | null {
   const n = Number.parseInt(hex.slice(1, 7), 16);
-  if (!/^#[0-9a-f]{6}$/i.test(hex) || Number.isNaN(n)) return "#1c1a16";
+  if (!/^#[0-9a-f]{6}$/i.test(hex) || Number.isNaN(n)) return null;
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1c1a16" : "#ffffff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+/** Negro o blanco, lo que se lea mejor sobre un color `#rrggbb`. */
+export const readableOn = (hex: string): string =>
+  (luminance(hex) ?? 1) > 0.4 ? "#1c1a16" : "#ffffff";
+
+/** Un color tan oscuro que un borde negro no lo despega del fondo. */
+export const isDark = (hex: string): boolean => (luminance(hex) ?? 1) < 0.1;
 
 /** How much bigger the strong word of a phrase is (C3). */
 const STRONG_SCALE = 1.3;

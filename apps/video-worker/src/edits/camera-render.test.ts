@@ -9,6 +9,8 @@ import {
 } from "@radev/video";
 import { describe, expect, it } from "vitest";
 import { createLogger } from "../logger";
+import type { CutOut } from "../matte";
+import { framesArgs, maskPng } from "./behind";
 import { type RenderCameraDeps, renderCameraEdit } from "./camera-render";
 
 const at = new Date("2026-12-15T12:00:00Z");
@@ -107,7 +109,14 @@ const plan = (over: Partial<CameraPlanDoc> = {}): CameraPlanDoc => ({
 });
 
 function setup(
-  over: { edit?: Edit; plan?: CameraPlanDoc; assets?: EditAsset[]; files?: string[] } = {},
+  over: {
+    edit?: Edit;
+    plan?: CameraPlanDoc;
+    assets?: EditAsset[];
+    files?: string[];
+    cutOut?: CutOut;
+    raw?: number;
+  } = {},
 ) {
   const files = new Set(over.files ?? ["edits/e1/prepared/v1.mp4", "edits/e1/prepared/v2.mp4"]);
   const calls = {
@@ -117,6 +126,7 @@ function setup(
     copied: [] as [string, string][],
     written: [] as string[],
     dirs: [] as string[],
+    removed: [] as string[],
     ffmpeg: [] as (readonly string[])[],
   };
   const deps: RenderCameraDeps = {
@@ -137,6 +147,11 @@ function setup(
     write: async (path) => {
       calls.written.push(path);
     },
+    read: async () => new Uint8Array(over.raw ?? 0),
+    removeFolder: async (path) => {
+      calls.removed.push(path);
+    },
+    withCutOut: async (work) => work(over.cutOut ?? null),
     makeDir: async (path) => {
       calls.dirs.push(path);
     },
@@ -240,5 +255,55 @@ describe("renderCameraEdit", () => {
     expect(
       await renderCameraEdit(setup({ edit: edit({ stage: "editing" }) }).deps, { editId: "e1" }),
     ).toBe("skipped");
+  });
+});
+
+describe("the big words behind the person (C7)", () => {
+  /** A person from 30 % down, in the middle, on every frame asked for. */
+  const person: CutOut = async ({ data, width, height }) =>
+    Array.from({ length: data.length / (width * height * 3) }, () => {
+      const alpha = new Uint8Array(width * height);
+      for (let y = Math.round(height * 0.3); y < height; y++) {
+        alpha.fill(255, y * width + width * 0.35, y * width + width * 0.65);
+      }
+      return { width, height, alpha };
+    });
+  const withBig = plan({ big: [{ at: 12, text: "palabra12" }] });
+
+  it("cuts the person out only on the frames of the text, and throws the masks away", async () => {
+    const t = setup({ plan: withBig, cutOut: person, raw: 512 * 896 * 3 * 2 });
+    expect(await renderCameraEdit(t.deps, { editId: "e1" })).toBe("rendered");
+    const text = t.calls.rendered[0]?.props.behind[0];
+    expect(text).toMatchObject({ at: 12, masks: "masks/0" });
+    const masks = t.calls.written.filter((path) => path.startsWith("edits/e1/masks/0/"));
+    expect(masks).toHaveLength(text?.frames ?? 0);
+    expect(masks[0]).toBe("edits/e1/masks/0/0.png");
+    expect(t.calls.removed).toEqual(["edits/e1/masks"]);
+  });
+
+  it("leaves the text in front, and the video comes out, without a model or if it fails", async () => {
+    const broken: CutOut = async () => {
+      throw new Error("no memory");
+    };
+    for (const cutOut of [undefined, broken]) {
+      const t = setup({ plan: withBig, ...(cutOut ? { cutOut } : {}) });
+      expect(await renderCameraEdit(t.deps, { editId: "e1" })).toBe("rendered");
+      expect(t.calls.rendered[0]?.props.behind).toMatchObject([{ at: 12, masks: null }]);
+    }
+  });
+
+  it("does not touch a cut without them", async () => {
+    const t = setup({ cutOut: person });
+    await renderCameraEdit(t.deps, { editId: "e1" });
+    expect(t.calls.written.some((path) => path.includes("masks"))).toBe(false);
+    expect(t.calls.removed).toEqual([]);
+  });
+
+  it("asks ffmpeg from half a frame before, and writes a PNG with transparency", () => {
+    const args = framesArgs("in.mp4", { source: 90, frames: 36 }, { width: 512, height: 896 }, "o");
+    expect(args.join(" ")).toContain("-ss 2.9833 -i in.mp4 -an -frames:v 36");
+    const png = Buffer.from(maskPng({ width: 2, height: 1, alpha: new Uint8Array([0, 255]) }));
+    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20), png[25]]).toEqual([2, 1, 4]);
   });
 });

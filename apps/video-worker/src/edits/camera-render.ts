@@ -32,6 +32,7 @@ import {
   withCameraSound,
 } from "@radev/video";
 import type { Logger } from "../logger";
+import { type BehindDeps, MASKS_FOLDER, placeTextsBehind } from "./behind";
 
 // `edit.render` of an on-camera video (ADR 0037, C4c), after «Exportar»: the recording's voice
 // cleaned as in C0, the music and the effects the code makes for this cut (the same numbers the
@@ -52,6 +53,10 @@ export type RenderCameraDeps = {
   exists(path: string): Promise<boolean>;
   copy(from: string, to: string): Promise<void>;
   write(path: string, bytes: Uint8Array): Promise<void>;
+  read: BehindDeps["read"];
+  removeFolder(path: string): Promise<void>;
+  /** Loads the model that cuts the person out (C7), in the same turn as the renders. */
+  withCutOut: BehindDeps["withCutOut"];
   /** Makes a folder of MEDIA_DIR (ffmpeg does not). */
   makeDir(path: string): Promise<void>;
   remove(path: string): Promise<void>;
@@ -163,7 +168,16 @@ export async function renderCameraEdit(
         wavBytes(makeEffects(make.effects, make.seconds)),
       );
     }
-    const props = withCameraSound(bare, {
+    const placed = await placeTextsBehind(deps, {
+      props: bare,
+      folder,
+      recording: {
+        file: recording.preparedFile,
+        width: recording.width ?? 0,
+        height: recording.height ?? 0,
+      },
+    });
+    const props = withCameraSound(placed, {
       music: make.music ? CAMERA_MUSIC_FILE : null,
       effects: make.effects ? CAMERA_EFFECTS_FILE : null,
       voice: CAMERA_VOICE_FILE,
@@ -179,6 +193,7 @@ export async function renderCameraEdit(
     const out = deps.absolute(`${folder}/${EDIT_RENDER_FILE}`);
     await deps.ffmpeg(editLoudnessArgs(deps.absolute(`${folder}/${RAW}`), out));
     await deps.remove(`${folder}/${RAW}`);
+    if (bare.behind.length > 0) await deps.removeFolder(`${folder}/${MASKS_FOLDER}`);
 
     const probe = await deps.probe(out);
     const errors = checkEditRender(edit.format, probe, frames);
@@ -203,6 +218,7 @@ export async function renderCameraEdit(
     deps.log.warn("camera render failed", {
       error: error instanceof Error ? error.message : error,
     });
+    await deps.removeFolder(`${folder}/${MASKS_FOLDER}`).catch(() => {});
     // Thrown: pg-boss tries once more, and the last try leaves the failure (start.ts).
     throw error;
   }

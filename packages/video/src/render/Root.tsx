@@ -63,10 +63,17 @@ export const Root = () => (
         {
           format: "9x16",
           color: null,
-          person: { src: "", framing: "cover", face: null, voice: null },
+          person: {
+            src: "",
+            framing: "cover",
+            face: null,
+            voice: null,
+            fill: { x: 1, y: 1 },
+          },
           shots: [],
           pieces: [],
           hook: null,
+          behind: [],
           signs: [],
           steps: null,
           compare: null,

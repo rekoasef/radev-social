@@ -7,7 +7,14 @@ import { colorSchema } from "../color";
 import { EDIT_FPS } from "../edits/framing";
 import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
-import { cutCovers, cutPieces, cutSeconds, MIN_COVER_SECONDS, phraseOfWord } from "./cut";
+import {
+  cutCovers,
+  cutPieces,
+  cutSeconds,
+  MIN_COVER_SECONDS,
+  phraseOfWord,
+  wordFrame,
+} from "./cut";
 import { markBoxSchema } from "./mark";
 
 const focusSchema = z.enum(["left", "center", "right", "sides"]);
@@ -123,6 +130,22 @@ const signSchema = z.object({
 });
 export type CameraSign = z.infer<typeof signSchema>;
 
+/** How long the big text at the start and a sign last, in seconds (as in C0). */
+export const CAMERA_HOOK_SECONDS = 2.4;
+export const CAMERA_SIGN_SECONDS = 2.3;
+
+/** A big word has up to three words (C7), and there are up to six in a video. */
+export const CAMERA_BIG_MAX = 24;
+export const CAMERA_BIG_WORDS = 3;
+export const CAMERA_BIGS_MAX = 6;
+/** A big word behind the person (C7): what is said there, huge, over the head. */
+const bigSchema = z.object({
+  /** The word where it starts being said. */
+  at: z.number().int().min(0),
+  text: z.string().trim().min(1).max(CAMERA_BIG_MAX),
+});
+export type CameraBig = z.infer<typeof bigSchema>;
+
 /** The most a step can have: one or two words. */
 export const CAMERA_STEP_MAX = 20;
 /** A list of steps has between 3 and 6 (C6a). */
@@ -219,6 +242,8 @@ export const cameraPlanAnswerSchema = z.object({
   hook: z.string().trim().max(CAMERA_TEXT_MAX),
   /** One sign for each thing counted, if the talk counts things. */
   signs: z.array(signSchema).max(10),
+  /** The big words behind the person (C7); empty: none. */
+  big: z.array(bigSchema).max(CAMERA_BIGS_MAX),
   /** The steps ticked as they are named (C6a); empty: none. */
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX),
   /** Two things side by side, each with a photo (C6b); null: none. */
@@ -267,6 +292,10 @@ export const cameraPlanDocSchema = z.object({
   /** The texts over the video (C4b); cuts made before have none. null: the operator took it out. */
   hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   signs: z.array(signSchema).optional(),
+  /** The big words behind the person (C7); cuts made before have none. */
+  big: z.array(bigSchema).max(CAMERA_BIGS_MAX).optional(),
+  /** The text at the start goes like the big words, behind; cuts made before: in front. */
+  hookBehind: z.boolean().optional(),
   /** The steps (C6a); cuts made before have none. */
   steps: z.array(stepSchema).max(CAMERA_STEPS_MAX).optional(),
   /** The comparison (C6b); cuts made before have none. null: none. */
@@ -415,7 +444,9 @@ export function cameraPlanDoc(
     spelling,
     strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
     hook: answer.hook || null,
+    hookBehind: true,
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
+    big: [...answer.big].sort((a, b) => a.at - b.at),
     steps: [...answer.steps].sort((a, b) => a.at - b.at),
     compare: answer.compare
       ? {
@@ -449,6 +480,8 @@ export type CameraPlanProblem = {
   cover: number | null;
   sign?: number;
   text?: "hook" | "closing";
+  /** A big word. */
+  big?: number;
   /** The list of steps, whole: half a list tells nothing. */
   steps?: true;
   /** The comparison, whole. */
@@ -551,15 +584,23 @@ export function withoutBadParts(
   problems: readonly CameraPlanProblem[],
 ): CameraPlanDoc | null {
   const part = (p: CameraPlanProblem) =>
-    p.cover !== null || p.sign !== undefined || p.text || p.steps || p.compare || p.mark;
+    p.cover !== null ||
+    p.sign !== undefined ||
+    p.big !== undefined ||
+    p.text ||
+    p.steps ||
+    p.compare ||
+    p.mark;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
   const signs = new Set(problems.map((p) => p.sign));
+  const big = new Set(problems.map((p) => p.big));
   const texts = new Set(problems.map((p) => p.text));
   return {
     ...plan,
     covers: plan.covers.filter((_, i) => !covers.has(i)),
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
+    big: plan.big?.filter((_, i) => !big.has(i)),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,
@@ -636,7 +677,7 @@ function numbersIn(text: string, articles: boolean): Set<string> {
 export function checkCameraTexts(
   plan: Pick<
     CameraPlanDoc,
-    "pieces" | "covers" | "hook" | "signs" | "steps" | "compare" | "mark" | "closing"
+    "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare" | "mark" | "closing"
   >,
   transcript: Transcript,
 ): CameraPlanProblem[] {
@@ -673,6 +714,7 @@ export function checkCameraTexts(
   }
   problems.push(...checkCameraSteps(plan, invented));
   problems.push(...checkCameraCompare(plan, invented));
+  problems.push(...checkCameraBig(plan, transcript));
   const { mark } = plan;
   if (mark) {
     const name = `El círculo en la palabra ${mark.at}`;
@@ -682,6 +724,60 @@ export function checkCameraTexts(
         ? "va sobre una palabra sin toma encima: se marca algo que se ve en la toma."
         : null;
     if (why) problems.push({ message: `${name}: ${why}`, cover: null, mark: true });
+  }
+  return problems;
+}
+
+/**
+ * The big words (C7): said as they are written, from their word on, with the person in sight (no
+ * take over them), and not while the text at the start, a sign, the steps or the comparison are there.
+ */
+function checkCameraBig(
+  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare">,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const big = plan.big ?? [];
+  if (big.length === 0 || checkCameraPieces(plan, transcript).length > 0) return [];
+  const heard = new Map(transcript.phrases.flatMap((p) => p.words).map((w) => [w.id, w.word]));
+  const pieces = cutPieces(transcript, plan.pieces);
+  const second = (id: number) => (wordFrame(transcript, pieces, id, "start") ?? 0) / EDIT_FPS;
+  const steps = plan.steps ?? [];
+  const spans = [
+    steps[0] ? { first: steps[0].at, last: steps.at(-1)?.at ?? 0 } : null,
+    plan.compare ? compareSpan(plan.compare) : null,
+  ];
+  const problems: CameraPlanProblem[] = [];
+  let before = -1;
+  for (const [i, { at, text }] of big.entries()) {
+    const words = text.split(/\s+/).filter((w) => letters(w) !== "");
+    const ids = words.map((_, n) => at + n);
+    const signNear = (plan.signs ?? []).some((s) => {
+      const after = second(at) - second(s.at);
+      return keptWord(plan, s.at) && after >= 0 && after < CAMERA_SIGN_SECONDS;
+    });
+    let why: string | null = null;
+    if (!ids.every((id) => keptWord(plan, id)))
+      why = "va sobre palabras que no quedaron en el video.";
+    else if (words.length === 0 || words.length > CAMERA_BIG_WORDS)
+      why = `van de una a ${CAMERA_BIG_WORDS} palabras.`;
+    else if (words.some((w, n) => letters(w) !== letters(heard.get(at + n) ?? "")))
+      why = "no es lo que se dice desde esa palabra: copialo tal cual.";
+    else if (at <= before) why = "no va en orden o se pisa con la anterior.";
+    else if (ids.some((id) => coverOfWord(plan, id)))
+      why = "hay una toma encima: ahí no se ve a la persona.";
+    else if (plan.hook && second(at) < CAMERA_HOOK_SECONDS)
+      why = "todavía está el texto del comienzo.";
+    else if (signNear) why = "se pisa con un cartel.";
+    else if (spans.some((s) => s && at <= s.last && at + words.length > s.first))
+      why = "se pisa con los pasos o la comparación.";
+    else before = at + words.length - 1;
+    if (why) {
+      problems.push({
+        message: `La palabra gigante «${text}» (palabra ${at}): ${why}`,
+        cover: null,
+        big: i,
+      });
+    }
   }
   return problems;
 }

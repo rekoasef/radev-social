@@ -6,11 +6,18 @@ import type { EditPropsAsset } from "../edits/props";
 import type { EditCaptions } from "../edits/voice";
 import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
+import { bigLayout, bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { markInFrame } from "./mark";
 import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
-import { type CameraCardPhoto, type CameraPlanDoc, keptWord } from "./plan";
+import {
+  CAMERA_HOOK_SECONDS,
+  CAMERA_SIGN_SECONDS,
+  type CameraCardPhoto,
+  type CameraPlanDoc,
+  keptWord,
+} from "./plan";
 import {
   type CameraFace,
   type CameraShot,
@@ -41,6 +48,8 @@ export type CameraVideoProps = {
      * of the recording's own sound; null in the panel.
      */
     voice: string | null;
+    /** How big the recording is over the frame, for the cut out person to fall on itself (C7). */
+    fill: { x: number; y: number };
   };
   /** How close the camera is on the person, from each frame on (C4a). */
   shots: CameraShot[];
@@ -66,6 +75,10 @@ export type CameraVideoProps = {
   }[];
   /** The big text at the start (C4b). */
   hook: { text: string; frames: number } | null;
+  /**
+   * The big words behind the person, and the text at the start if it goes with them (C7).
+   */
+  behind: CameraBehind[];
   /** The signs when the talk counts things, from the word where each point starts. */
   signs: { text: string; from: number; frames: number }[];
   /**
@@ -100,6 +113,22 @@ export type CameraVideoProps = {
   base: string;
 };
 
+/** A big text behind the person. */
+export type CameraBehind = {
+  text: string;
+  from: number;
+  frames: number;
+  /** The word it is on; null: the text at the start. */
+  at: number | null;
+  /** Where it starts, from 0 to 1 down. */
+  top: number;
+  /**
+   * The folder with the cut out person, a PNG per frame (`0.png`...). Null: in front (the panel, or
+   * a recording that could not be cut out).
+   */
+  masks: string | null;
+};
+
 /** The photo of a card: a photo, or a still of a take (`source`, its frame). */
 export type CameraCardImage = {
   kind: "video" | "photo";
@@ -129,7 +158,9 @@ export type CameraVideoPropsInput = {
     | "captions"
     | "face"
     | "hook"
+    | "hookBehind"
     | "signs"
+    | "big"
     | "steps"
     | "compare"
     | "mark"
@@ -226,6 +257,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     pieces,
     logo?.preparedFile ? src(logo) : input.brandLogo,
     cardImage,
+    { covers, face, format: edit.format },
   );
   const words = cameraCaptionWords(plan, transcript, pieces);
   const sound = cameraSoundOf(plan);
@@ -236,6 +268,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     pieces,
     covers,
     signs: texts.signs,
+    big: texts.behind.filter((b) => b.at !== null),
     steps: texts.steps,
     compare: texts.compare,
     closing: texts.closing,
@@ -246,8 +279,17 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   return {
     format: edit.format,
     color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
-    person: { src: src(person), framing, face, voice: null },
-    shots: face ? cameraShots(plan, transcript, pieces, covers) : [],
+    person: {
+      src: src(person),
+      framing,
+      face,
+      voice: null,
+      fill: fillOf(
+        { width: person.width ?? 0, height: person.height ?? 0 },
+        EDIT_SIZE[edit.format],
+      ),
+    },
+    shots: face ? openShots(cameraShots(plan, transcript, pieces, covers), texts.behind) : [],
     ...texts,
     pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
     covers,
@@ -274,9 +316,11 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
 }
 export type { EditFont } from "../render/edit-text";
 
-/** How long the big text at the start, a sign and the end card last, in seconds (as in C0). */
-export const CAMERA_HOOK_SECONDS = 2.4;
-export const CAMERA_SIGN_SECONDS = 2.3;
+/** How long a big word stays (C7): until it is said and a bit more, between these (seconds). */
+const CAMERA_BIG_SECONDS = { after: 0.5, least: 1.2, most: 2 } as const;
+/** A text behind the person for less than this is not seen: the one at the start goes in front. */
+const HOOK_LEAST = EDIT_FPS;
+/** How long the end card lasts, in seconds (as in C0). */
 export const CAMERA_CLOSING_SECONDS = 2.7;
 /** How long the list of steps stays after the last one is named. */
 export const CAMERA_STEPS_HOLD_SECONDS = 2;
@@ -310,12 +354,20 @@ type Span = { from: number; until: number };
  * before it leaves when it comes, like the big text at the start.
  */
 function cameraTexts(
-  plan: Pick<CameraPlanDoc, "pieces" | "hook" | "signs" | "steps" | "compare" | "closing">,
+  plan: Pick<
+    CameraPlanDoc,
+    "pieces" | "hook" | "hookBehind" | "signs" | "big" | "steps" | "compare" | "closing"
+  >,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
   logo: string | null,
   image: (photo: CameraCardPhoto | null) => CameraCardImage | null,
-): Pick<CameraVideoProps, "hook" | "signs" | "steps" | "compare" | "closing"> {
+  picture: {
+    covers: readonly { from: number; frames: number }[];
+    face: CameraFace | null;
+    format: EditFormat;
+  },
+): Pick<CameraVideoProps, "hook" | "behind" | "signs" | "steps" | "compare" | "closing"> {
   const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
   const hold = (seconds: number) => Math.round(seconds * EDIT_FPS);
   const frameOf = (id: number) =>
@@ -380,8 +432,55 @@ function cameraTexts(
     })
     .filter((sign) => sign.frames >= EDIT_FPS / 2);
   const hookFrames = Math.min(talk, graphicAfter(0), hold(CAMERA_HOOK_SECONDS));
+  const showsHook = Boolean(plan.hook) && hookFrames >= EDIT_FPS / 2;
+
+  // Behind the person: only where the person is seen, and never with another text up there.
+  const size = EDIT_SIZE[picture.format];
+  const top = (text: string) => bigTop(bigLayout(text, size), headFromFace(picture.face), size);
+  const busy = [...picture.covers, ...signs].sort((a, b) => a.from - b.from);
+  const busyAt = (frame: number) => busy.some((b) => frame >= b.from && frame < b.from + b.frames);
+  const busyAfter = (frame: number) => busy.find((b) => b.from >= frame)?.from ?? talk;
+  const behind: CameraBehind[] = [];
+  const openFrames = busyAt(0) ? 0 : Math.min(hookFrames, busyAfter(0));
+  const hookBehind =
+    plan.hook && plan.hookBehind && picture.face && openFrames >= HOOK_LEAST ? plan.hook : null;
+  if (hookBehind) {
+    behind.push({
+      text: hookBehind,
+      from: 0,
+      frames: openFrames,
+      at: null,
+      top: top(hookBehind),
+      masks: null,
+    });
+  }
+  const bigs = placedAt(plan.big ?? [], plan, transcript, pieces).filter(
+    ({ from }) => !(showsHook && from < hookFrames) && !covered(from) && !busyAt(from),
+  );
+  for (const [i, { text, at, from }] of bigs.entries()) {
+    const said = wordFrame(transcript, pieces, at + text.trim().split(/\s+/).length - 1, "end");
+    const long = Math.min(
+      hold(CAMERA_BIG_SECONDS.most),
+      Math.max(
+        hold(CAMERA_BIG_SECONDS.least),
+        (said ?? from) - from + hold(CAMERA_BIG_SECONDS.after),
+      ),
+    );
+    const until = Math.min(
+      from + long,
+      bigs[i + 1]?.from ?? talk,
+      busyAfter(from),
+      graphicAfter(from),
+      // Once said, it does not go on over the next piece: it would look like a mistake.
+      pieces.find((p) => p.from >= (said ?? from) && p.from > from)?.from ?? talk,
+      talk,
+    );
+    if (until - from < EDIT_FPS / 2) continue;
+    behind.push({ text, from, frames: until - from, at, top: top(text), masks: null });
+  }
   return {
-    hook: plan.hook && hookFrames >= EDIT_FPS / 2 ? { text: plan.hook, frames: hookFrames } : null,
+    hook: showsHook && plan.hook && !hookBehind ? { text: plan.hook, frames: hookFrames } : null,
+    behind,
     signs,
     steps:
       steps && shows(steps)

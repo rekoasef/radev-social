@@ -109,6 +109,8 @@ Etapas:
 ## Texto detrás de la persona (2026-12-23)
 Estaba afuera; el operador lo aprobó al ver un video de referencia, si la prueba del recorte salía bien. `spikes/text-behind`: con **MODNet** (gratis, Apache 2.0, corre en CPU) el pelo y las manos quedan bien. Se recortan solo los segundos con palabra, en el `video-worker`. En el servidor (ARM) tarda 1,03 s por cuadro: ~1 minuto por cada palabra de 2 s. Las demás máscaras siguen afuera.
 
+**C7, programada el 2026-12-23** (plan aprobado por el operador): la IA elige hasta 6 palabras gigantes en el mismo pedido del corte, tal cual se dicen; el texto del comienzo va con el mismo estilo; la cámara se abre mientras hay una; se recorta al exportar y, si falla, la palabra queda adelante. En el editor se ven adelante, con el aviso: verlas detrás en vivo obligaría a recortar con cada cambio.
+
 ## Queda afuera
 Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; publicar solo en redes; instalaciones para otros clientes (se decide después).
 

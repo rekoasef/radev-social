@@ -16,6 +16,8 @@ allowBuilds:
   esbuild: true
   # Elige el binario de Claude Code de la plataforma (packages/ai, fase 3 T4).
   '@anthropic-ai/claude-code': true
+  # Su script solo baja soporte para placas NVIDIA: los binarios de CPU (x64 y arm64) ya vienen.
+  onnxruntime-node: false
 
 # pnpm no instala versiones publicadas hace muy poco (protección ante paquetes comprometidos).
 # Excepciones explícitas para versiones fijadas que eran muy recientes al instalarlas.
