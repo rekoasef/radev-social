@@ -13,6 +13,7 @@ import {
   type EditScriptJob,
   type EditStage,
   editJobKey,
+  type GuideDraftJob,
   IDEA_REQUEST_TASKS,
   type IdeaRequestTask,
   ideaRequestKey,
@@ -81,6 +82,7 @@ function boss(): Promise<PgBoss> {
     await client.createQueue(VIDEO_JOBS.pin, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.pin]);
     await client.createQueue(VIDEO_JOBS.recreation, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.recreation]);
     await client.createQueue(VIDEO_JOBS.ideas, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.ideas]);
+    await client.createQueue(VIDEO_JOBS.guideDraft, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.guideDraft]);
     await client.createQueue(VIDEO_JOBS.frames, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.frames]);
     await client.createQueue(EDIT_JOBS.prepare, EDIT_QUEUE_OPTIONS[EDIT_JOBS.prepare]);
     await client.createQueue(EDIT_JOBS.plan, EDIT_QUEUE_OPTIONS[EDIT_JOBS.plan]);
@@ -260,6 +262,12 @@ export async function framesQueued(videoId: string): Promise<boolean> {
 export async function queueVideoIdeas(requestId: string): Promise<void> {
   const data: VideoIdeasJob = { requestId };
   await (await boss()).send(VIDEO_JOBS.ideas, data);
+}
+
+/** Queues «Redactar como regla»: the video-worker answers it. */
+export async function queueGuideDraft(draftId: string): Promise<void> {
+  const data: GuideDraftJob = { draftId };
+  await (await boss()).send(VIDEO_JOBS.guideDraft, data);
 }
 
 export type PinStatus = { state: "waiting" } | { state: "done"; result: VideoPinResult };

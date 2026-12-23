@@ -14,6 +14,7 @@ import {
   type GuideFormState,
   saveGuideAction,
 } from "@/app/(panel)/(studio)/guides/actions";
+import { DraftGuide } from "@/components/guides/draft-guide";
 
 const idle: GuideFormState = { status: "idle" };
 
@@ -34,7 +35,10 @@ export function GuideForm({
     idle,
   );
   const [work, setWork] = useState<GuideWork>(initial.work);
+  const [title, setTitle] = useState(initial.title);
+  const [brandId, setBrandId] = useState(initial.brandId ?? "");
   const [content, setContent] = useState(initial.content);
+  const [drafting, setDrafting] = useState(false);
   const titleId = useId();
   const workId = useId();
   const textId = useId();
@@ -51,7 +55,8 @@ export function GuideForm({
         <input
           id={titleId}
           name="title"
-          defaultValue={initial.title}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
           maxLength={MAX_GUIDE_TITLE_CHARS}
           required
           placeholder="Ej.: Cortes más dinámicos"
@@ -83,7 +88,13 @@ export function GuideForm({
         <legend className="plate-text mb-2 text-ink-dim">Marca</legend>
         <div className="segmented">
           <label>
-            <input type="radio" name="brandId" value="" defaultChecked={!initial.brandId} />
+            <input
+              type="radio"
+              name="brandId"
+              value=""
+              checked={brandId === ""}
+              onChange={() => setBrandId("")}
+            />
             Todas
           </label>
           {brands.map((brand) => (
@@ -92,7 +103,8 @@ export function GuideForm({
                 type="radio"
                 name="brandId"
                 value={brand.id}
-                defaultChecked={initial.brandId === brand.id}
+                checked={brandId === brand.id}
+                onChange={() => setBrandId(brand.id)}
               />
               <span className="callsign">{brand.codePrefix}</span>
               {brand.name}
@@ -120,6 +132,8 @@ export function GuideForm({
           rows={16}
           value={content}
           onChange={(event) => setContent(event.target.value)}
+          readOnly={drafting}
+          aria-busy={drafting}
           spellCheck
           lang="es"
           placeholder={
@@ -133,13 +147,27 @@ export function GuideForm({
           las reglas de la plataforma (el formato, los límites, los números). Podés pegar el texto
           de una skill: el encabezado se saca solo.
         </p>
+        {!guideId && (
+          <DraftGuide
+            work={work}
+            brandId={brandId}
+            text={content}
+            onWaiting={setDrafting}
+            onDraft={(draft) => {
+              setContent(draft.content);
+              // A title the operator already wrote stays.
+              if (title.trim() === "") setTitle(draft.title);
+            }}
+            onUndo={setContent}
+          />
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
         <button
           type="submit"
           className="console-button console-button-primary"
-          disabled={pending || over || content.trim() === ""}
+          disabled={pending || drafting || over || content.trim() === ""}
         >
           {pending ? "Guardando…" : guideId ? "Guardar" : "Crear la guía"}
         </button>

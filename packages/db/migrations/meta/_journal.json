@@ -379,6 +379,13 @@
       "when": 1798038148185,
       "tag": "0053_pale_warstar",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798049976332,
+      "tag": "0054_superb_black_cat",
+      "breakpoints": true
     }
   ]
 }

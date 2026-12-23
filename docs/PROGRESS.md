@@ -10,6 +10,9 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Guías: «Redactar como regla» y aviso de lo no cumplido (rama `feat/guide-draft`, sale de `fix/keep-sound-settings`, 2026-12-23, ADR 0041).** En una guía nueva, la IA pasa lo escrito a reglas claras y propone el título; vuelve al formulario y no se guarda solo (tabla `guide_drafts`, migración `0054`, tarea `guide.draft`). En el corte a cámara, lo que una guía pidió y no se pudo hacer sale en «Para revisar» («De tu guía: …»).
+> - Verificado: tipos, tests, el recorrido de Playwright (29) y la IA real con tres pedidos.
+>
 > **▶ El sonido elegido se conserva (rama `fix/keep-sound-settings`, sale de `fix/side-hook`, 2026-12-23).** Al pedirle un cambio a la IA, el corte nuevo volvía a los valores de fábrica en Sonido. Ahora conserva el juego de efectos, el volumen y lo que se apagó; el ritmo y el silencio los sigue ubicando el corte nuevo.
 > - **Primera corrida real con una guía (ADR 0041):** el mismo video de prueba, con y sin. Siguió el tope de 25 s (19 s contra 44,7) y «sin palabras gigantes», y no puso un precio que nadie dijo. No cambió la frase del cierre (nuestras reglas piden que salga de lo dicho) y no avisó qué no cumplió: se programa el aviso.
 >
@@ -50,7 +53,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > **▶ Paquete para publicar hecho (rama `feat/publish-kit`, sale de `feat/several-recordings`, 2026-12-23, ADR 0045).** Con la edición aprobada: la IA escribe título, descripción y hashtags desde lo que quedó en el corte (se editan, se piden cambios, se copian); la portada sale del momento que elegís, sin subtítulos ni carteles y con el título encima; todo se baja en un ZIP.
 > - Verificado: tipos, 1.948 tests, el recorrido de Playwright (24) y cuatro portadas reales con Remotion (a cámara y por tomas, vertical y horizontal), miradas.
 > - De paso: en los títulos (también los de las miniaturas), con el mismo tamaño de letra gana el reparto más parejo de los renglones.
-> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face` → `feat/type-pairs` → `feat/text-motion` → `feat/energetic-style` → `feat/sound-kits` → `feat/cover-types` → `fix/side-hook` → `fix/keep-sound-settings`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
+> - **Estado de las ramas:** `feat/words-behind` → `feat/split-screen` → `feat/sober-style` → `feat/several-recordings` → `feat/publish-kit` → `feat/fixed-parts` → `feat/guides-from-requests` → `fix/signs-off-the-face` → `feat/type-pairs` → `feat/text-motion` → `feat/energetic-style` → `feat/sound-kits` → `feat/cover-types` → `fix/side-hook` → `fix/keep-sound-settings` → `feat/guide-draft`, una sobre otra, **solo en local**: ni GitHub ni producción hasta que el operador las vea.
 > - **Hecho en la fábrica (2026-12-23):** migración `0051` y seed en la base local (52 migraciones; rutas `edit.script` y `edit.publish`), e imagen del `video-worker` construida (amd64, 3,45 GB): MODNet recorta un cuadro real adentro de la imagen. El contenedor local ya usa la imagen nueva.
 > - **Antes de producción (hace falta el operador):** una grabación suya sin editar de 20 a 30 s (pared lisa, aire arriba de la cabeza) y una o dos tomas en horizontal, en Descargas, para una pasada completa con la IA y Whisper.
 >

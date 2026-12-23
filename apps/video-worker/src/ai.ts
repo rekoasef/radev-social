@@ -91,7 +91,13 @@ function runOwned<T>(
       : [];
     const files =
       guides.length > 0
-        ? { ...request.files, "CLAUDE.md": withGuides(request.files["CLAUDE.md"] ?? "", guides) }
+        ? {
+            ...request.files,
+            // Only the cut on camera answers with doubts, which the panel shows.
+            "CLAUDE.md": withGuides(request.files["CLAUDE.md"] ?? "", guides, {
+              doubts: request.guides === "camera",
+            }),
+          }
         : request.files;
     const routed = await deps.router.generate(route, {
       task: request.task,

@@ -61,3 +61,42 @@ test("lo que se le pidió a un documental arranca una guía de su marca", async 
   await expect(page.getByRole("radio", { name: BRAND_NAME })).toBeChecked();
   await expect(page.locator("textarea[name=content]")).toHaveValue(/^- Sin preguntas al final\./);
 });
+
+test("un pedido redactado como regla vuelve al formulario sin guardarse", async ({ page, db }) => {
+  await page.goto("/guides/new?work=camera");
+  const text = page.locator("textarea[name=content]");
+  await text.fill("quiero que las tomas sean mas cortitas");
+  await page.getByRole("button", { name: "Redactar como regla" }).click();
+  await expect(page.getByRole("button", { name: "Redactando…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Crear la guía" })).toBeDisabled();
+
+  // There is no worker here: the request is queued, and the answer is written by hand.
+  // The row is written first and queued a moment later.
+  const queued = () =>
+    db.query(
+      `select d.id, d.work, d.request, d.status from guide_drafts d
+       join pgboss.job j on j.name = 'guide.draft' and j.data->>'draftId' = d.id::text
+       where d.status = 'queued'`,
+    );
+  await expect.poll(async () => (await queued()).rows.length).toBe(1);
+  const { rows } = await queued();
+  expect(rows[0]).toMatchObject({
+    work: "camera",
+    request: "quiero que las tomas sean mas cortitas",
+    status: "queued",
+  });
+  await db.query(
+    "update guide_drafts set status = 'succeeded', title = 'Tomas cortas', content = '- Cortá las tomas antes.' where id = $1",
+    [rows[0].id],
+  );
+
+  await expect(text).toHaveValue("- Cortá las tomas antes.");
+  await expect(page.getByLabel("Título")).toHaveValue("Tomas cortas");
+  const saved = await db.query(
+    "select count(*)::int as n from guides where title = 'Tomas cortas'",
+  );
+  expect(saved.rows[0].n).toBe(0);
+
+  await page.getByRole("button", { name: "Volver a mi texto" }).click();
+  await expect(text).toHaveValue("quiero que las tomas sean mas cortitas");
+});

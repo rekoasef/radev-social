@@ -33,4 +33,5 @@ export const seedAiRoutes: {
   { task: "edit.check", primary: claude, fallback: null },
   { task: "edit.script", primary: claude, fallback: null },
   { task: "edit.publish", primary: claude, fallback: null },
+  { task: "guide.draft", primary: claude, fallback: null },
 ];

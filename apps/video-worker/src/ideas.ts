@@ -141,7 +141,11 @@ export async function proposeIdeas(deps: IdeasDeps, job: VideoIdeasJob): Promise
   return fail("La respuesta de la IA no cumplió el formato.");
 }
 
-function addUsage(total: VideoIdeaUsage, result: GenerationResult<unknown>, model: string): void {
+export function addUsage(
+  total: VideoIdeaUsage,
+  result: GenerationResult<unknown>,
+  model: string,
+): void {
   const { usage } = result;
   total.model = usage?.model ?? model;
   total.inputTokens += usage?.inputTokens ?? 0;

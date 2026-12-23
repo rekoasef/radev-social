@@ -19,6 +19,8 @@ export const VIDEO_JOBS = {
   recording: "video.recording",
   /** "Proponer ideas" and "Investigar temas" of a new video. */
   ideas: "video.ideas",
+  /** «Redactar como regla»: the operator's request, written as a guide (ADR 0041). */
+  guideDraft: "guide.draft",
   /** Draws again the still frames of the scenes the operator changed at the script desk. */
   frames: "video.frames",
   /** Cron: queues again the videos at a working stage that have no job (a lost send). */
@@ -69,6 +71,8 @@ export type VideoRecreationResult = VideoPinResult;
 
 /** Every 10 minutes. */
 export type VideoIdeasJob = { requestId: string };
+
+export type GuideDraftJob = { draftId: string };
 
 export type VideoFramesJob = { videoId: string };
 /** One waiting job per video: a later edit is drawn by the same run (it draws what is missing). */
@@ -144,6 +148,8 @@ export const VIDEO_QUEUE_OPTIONS = {
   [VIDEO_JOBS.recording]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 60 * 60 },
   // A research is up to 10 minutes, and it may wait for the office that holds the AI lock.
   [VIDEO_JOBS.ideas]: { retryLimit: 1, retryDelay: 60, expireInSeconds: 45 * 60 },
+  // One short request, but it may wait for the office that holds the AI lock.
+  [VIDEO_JOBS.guideDraft]: { retryLimit: 1, retryDelay: 30, expireInSeconds: 45 * 60 },
   // One bundle and a few stills: under a minute.
   [VIDEO_JOBS.frames]: { retryLimit: 1, retryDelay: 20, expireInSeconds: 10 * 60 },
   [VIDEO_JOBS.sweep]: { retryLimit: 0 },

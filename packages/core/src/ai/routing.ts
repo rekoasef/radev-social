@@ -23,6 +23,7 @@ export const AI_TASK_LABELS: Record<AiTask, string> = {
   "edit.check": "Edición: controlar el corte",
   "edit.script": "Edición: escribir el guion para grabar",
   "edit.publish": "Edición: escribir el texto para publicar",
+  "guide.draft": "Guías: redactar un pedido como regla",
 };
 
 export const AI_PROVIDER_LABELS: Record<AiProviderId, string> = {

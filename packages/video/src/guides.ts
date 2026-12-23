@@ -3,8 +3,17 @@
 
 export type GuideText = { title: string; content: string; brandName: string | null };
 
+/**
+ * `doubts`: the answer has a `doubts` list the operator reads, so what a guide asked and was not
+ * done is said there. Without it they would think the guide does not work.
+ */
+export type GuideOptions = { doubts?: boolean };
+
+const UNMET =
+  "Si algo de una guía no se pudo cumplir en este video, decilo en `doubts`: una por cada cosa, aparte de las demás dudas y aunque sean más de cinco, empezando con «De tu guía:», con qué no hiciste y por qué, en una frase. Lo que sí cumpliste no se nombra.";
+
 /** The section that goes at the end of the request's CLAUDE.md, or "" without guides. */
-export function guidesSection(guides: readonly GuideText[]): string {
+export function guidesSection(guides: readonly GuideText[], options: GuideOptions = {}): string {
   if (guides.length === 0) return "";
   const parts = guides.map((g) => {
     const head = `## ${g.title}${g.brandName ? ` (${g.brandName})` : ""}`;
@@ -19,13 +28,18 @@ export function guidesSection(guides: readonly GuideText[]): string {
     "",
     "Mandan las instrucciones de arriba si una guía pide algo que no permiten: la forma de la respuesta, los límites, los números (nunca inventes uno) y los hechos. En ese caso hacé lo que dicen las de arriba, sin cumplir la guía a medias.",
     "",
+    ...(options.doubts ? [UNMET, ""] : []),
     parts.join("\n\n"),
     "",
   ].join("\n");
 }
 
 /** The request's CLAUDE.md with the guides after it. */
-export function withGuides(rules: string, guides: readonly GuideText[]): string {
-  const section = guidesSection(guides);
+export function withGuides(
+  rules: string,
+  guides: readonly GuideText[],
+  options: GuideOptions = {},
+): string {
+  const section = guidesSection(guides, options);
   return section ? `${rules.trimEnd()}\n\n${section}` : rules;
 }

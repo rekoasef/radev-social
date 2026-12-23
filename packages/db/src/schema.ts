@@ -1263,5 +1263,35 @@ export const guideVersions = pgTable(
   ],
 );
 
+/** «Redactar como regla» (ADR 0041): what the operator wrote and the AI's text for the form. */
+export const guideDrafts = pgTable(
+  "guide_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    work: text("work", { enum: GUIDE_WORKS }).notNull(),
+    brandId: uuid("brand_id").references(() => brands.id, { onDelete: "cascade" }),
+    request: text("request").notNull(),
+    status: text("status", { enum: IDEA_REQUEST_STATUSES }).notNull().default("queued"),
+    /** Why it failed, for the panel. */
+    error: text("error"),
+    title: text("title"),
+    content: text("content"),
+    model: text("model"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    /** What the same tokens would cost through the API (claude -p reports it; not paid). */
+    costUsd: real("cost_usd"),
+    durationMs: integer("duration_ms"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("guide_drafts_created_idx").on(t.createdAt),
+    check("guide_drafts_work_valid", sql`${t.work} in (${inList(GUIDE_WORKS)})`),
+    check("guide_drafts_status_valid", sql`${t.status} in (${inList(IDEA_REQUEST_STATUSES)})`),
+  ],
+);
+
+export type GuideDraft = typeof guideDrafts.$inferSelect;
 export type Guide = typeof guides.$inferSelect;
 export type GuideVersion = typeof guideVersions.$inferSelect;

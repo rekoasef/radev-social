@@ -10,6 +10,12 @@ describe("the operator's guides in a request (ADR 0041)", () => {
     expect(withGuides("# Reglas\n", [])).toBe("# Reglas\n");
   });
 
+  it("asks to say what could not be done only where the answer has doubts", () => {
+    expect(guidesSection([cuts])).not.toContain("doubts");
+    expect(guidesSection([cuts], { doubts: true })).toContain("«De tu guía:»");
+    expect(withGuides("# Reglas\n", [], { doubts: true })).toBe("# Reglas\n");
+  });
+
   it("goes after the rules, says they win, and puts each guide under its title", () => {
     const text = withGuides("# Reglas\n\nRespondé en JSON.\n", [cuts, parce]);
     expect(text.indexOf("# Reglas")).toBeLessThan(text.indexOf("# Guías del operador"));

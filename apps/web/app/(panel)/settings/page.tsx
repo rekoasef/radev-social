@@ -59,6 +59,8 @@ const TASK_HINTS: Record<AiTask, string> = {
     "Edición: escribe el guion para grabar un video a cámara. Lo controla el código (forma y números); sin imágenes, puede ir un modelo gratuito.",
   "edit.publish":
     "Edición: escribe el título, la descripción y los hashtags de un video aprobado. Los números los controla el código; puede ir un modelo gratuito.",
+  "guide.draft":
+    "Guías: pasa a reglas claras lo que escribiste con tus palabras. Los números los controla el código.",
 };
 
 // Which provider and model each AI task uses, and its fallback (docs/ARCHITECTURE.md §7).

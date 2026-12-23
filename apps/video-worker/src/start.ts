@@ -27,6 +27,7 @@ import {
   type EditVoiceJob,
   editJobKey,
   formatsFor,
+  type GuideDraftJob,
   madeVideoTopics,
   OFFICE_JOB,
   VIDEO_JOBS,
@@ -52,6 +53,7 @@ import {
   type EditDocumentOut,
   finishEditPublish,
   finishEditScript,
+  finishGuideDraft,
   finishVideoIdeaRequest,
   getBrandById,
   getCurrentEditDocument,
@@ -83,6 +85,7 @@ import {
   resolveMediaPath,
   setEditAssetPrepared,
   setEditAssetProblem,
+  startGuideDraft,
   startVideoIdeaRequest,
   statMediaFile,
   type Video,
@@ -113,6 +116,7 @@ import { writeEditScript } from "./edits/script";
 import { transcribeEdit } from "./edits/transcribe";
 import { voiceEdit } from "./edits/voice";
 import { drawFrames } from "./frames";
+import { draftGuide } from "./guide-draft";
 import { proposeIdeas } from "./ideas";
 import { decodeFileToPcm, decodeToPcm, fetchPage, runTool, shrinkImage, sizeOf } from "./io";
 import { createLogger } from "./logger";
@@ -538,6 +542,23 @@ export async function startVideoWorker(): Promise<VideoWorker> {
         log: log.child({ job: VIDEO_JOBS.ideas }),
       },
       job.data as VideoIdeasJob,
+    );
+  });
+
+  // «Redactar como regla» (ADR 0041): one short request, answered in its own row.
+  await ensureQueue(boss, VIDEO_JOBS.guideDraft, VIDEO_QUEUE_OPTIONS[VIDEO_JOBS.guideDraft]);
+  await boss.work(VIDEO_JOBS.guideDraft, { batchSize: 1 }, async ([job]) => {
+    if (!job) return;
+    await draftGuide(
+      {
+        start: (id) => startGuideDraft(db, id),
+        finish: (id, outcome, usage) => finishGuideDraft(db, id, outcome, usage),
+        routes: () => listAiRoutes(db),
+        router,
+        lock,
+        log: log.child({ job: VIDEO_JOBS.guideDraft }),
+      },
+      job.data as GuideDraftJob,
     );
   });
 

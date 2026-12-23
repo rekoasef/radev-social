@@ -25,6 +25,8 @@ export const AI_TASKS = [
   "edit.script",
   // Once approved: its title, description and hashtags (ADR 0045).
   "edit.publish",
+  // What the operator asked, written as a guide (ADR 0041).
+  "guide.draft",
 ] as const;
 
 export type AiTask = (typeof AI_TASKS)[number];

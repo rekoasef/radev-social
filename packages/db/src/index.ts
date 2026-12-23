@@ -133,6 +133,13 @@ export {
   setGenerationRetryAt,
 } from "./queries/generation";
 export {
+  createGuideDraft,
+  finishGuideDraft,
+  type GuideDraftOutcome,
+  getGuideDraft,
+  startGuideDraft,
+} from "./queries/guide-drafts";
+export {
   activeGuidesFor,
   createGuide,
   deleteGuide,
