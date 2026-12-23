@@ -42,8 +42,10 @@ import {
   markBoxOf,
   mergeCatalog,
   pickPlanFrames,
+  recordingParts,
   recordingScriptDocSchema,
   recordingScriptText,
+  sameRecordings,
   uncataloguedClips,
   withoutBadParts,
   wordFrame,
@@ -92,7 +94,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   };
 
   const assets = (await deps.listAssets(edit.id)).filter((a) => a.preparedAt && !a.problem);
-  const recording = assets.find((a) => a.recording);
+  const recordings = assets.filter((a) => a.recording);
   const [transcriptDoc, catalogDoc, planDoc, scriptDoc] = await Promise.all([
     deps.currentDocument(edit.id, "transcript"),
     deps.currentDocument(edit.id, "catalog"),
@@ -100,7 +102,12 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     deps.currentDocument(edit.id, "script"),
   ]);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
-  if (!recording || !transcript.success || transcript.data.assetId !== recording.id) {
+  const parts = transcript.success ? recordingParts(transcript.data) : [];
+  if (
+    !transcript.success ||
+    recordings.length !== parts.length ||
+    !parts.every((part, i) => part.assetId === recordings[i]?.id)
+  ) {
     return failed("No está la transcripción de la grabación: volvé a subirla.", false);
   }
 
@@ -146,13 +153,14 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
 
   // A cut of another recording has other words: its numbers mean nothing here.
   const previous = cameraPlanDocSchema.safeParse(planDoc?.data);
-  const current = previous.success && previous.data.assetId === recording.id ? previous.data : null;
+  const current =
+    previous.success && sameRecordings(previous.data, transcript.data) ? previous.data : null;
   const hasCatalog = catalog.moments.length > 0;
   // What the person meant to say, if they recorded from a script (ADR 0044, G3).
   const script = recordingScriptDocSchema.safeParse(scriptDoc?.data);
   const hasScript = script.success;
   const files: Record<string, string> = {
-    "CLAUDE.md": cameraPlanRules({ hasCatalog, hasScript }),
+    "CLAUDE.md": cameraPlanRules({ hasCatalog, hasScript, several: recordings.length > 1 }),
     "pedido.txt": edit.brief,
     "datos.txt": edit.facts.trim() || "(el cliente no cargó datos)",
     "transcripcion.txt": cameraTranscriptText(transcript.data),
@@ -165,7 +173,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       : {}),
   };
   // To know when not to cover the person (they are showing something).
-  const images = hasCatalog ? await frames(deps, [recording]) : [];
+  const images = hasCatalog ? await frames(deps, recordings) : [];
   const ask = (prompt: string) =>
     deps.ai.run(edit, {
       task: "edit.plan",
@@ -179,7 +187,12 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       timeoutMs: AI_TIMEOUT_MS,
     });
   const prompt = cameraPlanPrompt({ hasPlan: current !== null, note: edit.note, hasScript });
-  const meta = { assetId: recording.id, request: edit.note };
+  const ids = recordings.map((r) => r.id);
+  const meta = {
+    assetId: transcript.data.assetId,
+    ...(ids.length > 1 ? { recordings: ids } : {}),
+    request: edit.note,
+  };
 
   let answer = await ask(prompt);
   if (!answer.ok) return failed(aiMessage(answer.error), true);
@@ -346,14 +359,15 @@ async function frames(
     assets.map((a) => ({ ref: a.ref, frames: a.frames ?? [] })),
     MAX_PLAN_FRAMES,
   );
+  const several = assets.filter((a) => a.recording).length > 1;
   const images: TaskImage[] = [];
   for (const { ref, frames: shots } of picked) {
     const asset = assets.find((a) => a.ref === ref);
     for (const shot of shots) {
       const at = shot.at.toFixed(1);
-      const name = asset?.recording ? "grabación" : ref;
+      const name = asset?.recording ? (several ? `grabación ${ref}` : "grabación") : ref;
       images.push({
-        id: `${asset?.recording ? "grabacion" : ref}@${at}`,
+        id: `${asset?.recording && !several ? "grabacion" : ref}@${at}`,
         note: asset?.kind === "photo" ? `${ref}, foto` : `${name}, segundo ${at}`,
         mime: "image/jpeg",
         data: await deps.readFile(deps.absolute(shot.file)),

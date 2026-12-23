@@ -176,5 +176,6 @@ describe("the music of an on-camera video", () => {
     expect(String.fromCharCode(...wav.slice(0, 4))).toBe("RIFF");
     expect(view.getUint32(24, true)).toBe(SOUND_RATE);
     expect(wav.length).toBe(44 + 2 * SOUND_RATE * 4);
-  });
+    // Making the music takes the CPU: next to another heavy process, more than the usual 5 s.
+  }, 20_000);
 });

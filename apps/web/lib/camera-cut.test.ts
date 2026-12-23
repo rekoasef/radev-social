@@ -1,5 +1,12 @@
 import type { EditAsset } from "@radev/db";
-import { type CameraPlanDoc, setWordsKept, toggleStrong } from "@radev/video";
+import {
+  type CameraPlanDoc,
+  joinTranscripts,
+  setFace,
+  setWordsKept,
+  splitTranscript,
+  toggleStrong,
+} from "@radev/video";
 import { describe, expect, it } from "vitest";
 import { buildCameraCut, cameraCutView } from "./camera-cut";
 
@@ -123,6 +130,27 @@ describe("buildCameraCut", () => {
 });
 
 describe("cameraCutView", () => {
+  it("says which recording each phrase is from, and whose face is marked (C10)", () => {
+    const source = build({ assets: [asset("rec", "v1"), asset("a2", "v2"), asset("rec2", "v3")] });
+    if (!source) throw new Error("no source");
+    const [first] = splitTranscript(source.transcript);
+    if (!first) throw new Error("no transcript");
+    const transcript = joinTranscripts([first, { ...first, assetId: "rec2", ref: "v3" }]);
+    const marked = setFace(source.plan, "rec2", { x: 0.4, y: 0.3 });
+    const cut = cameraCutView({ ...source, transcript }, marked);
+    const half = first.transcript.phrases.length;
+    expect(cut?.phrases.map((p) => p.recording)).toEqual([
+      ...Array(half).fill(0),
+      ...Array(half).fill(1),
+    ]);
+    expect(cut?.phrases[half]?.at).toBe(cut?.phrases[0]?.at);
+    expect(cut?.recordings.map((r) => [r.ref, r.faceMarked])).toEqual([
+      ["v1", false],
+      ["v3", true],
+    ]);
+    expect(cut?.recordingSeconds).toBeCloseTo(first.transcript.seconds * 2);
+  });
+
   it("lists what stayed, well written, with the take over it", () => {
     const cut = view();
     expect(cut?.lines.map((l) => l.text)).toEqual(["Se corta tela", "y comprás."]);
@@ -209,9 +237,11 @@ describe("cameraCutView", () => {
         thumb: "/media/edits/e1/frames/v2/4.jpg",
       },
     ]);
-    expect(cut?.recording).toEqual({ width: 1080, height: 1920 });
+    expect(cut?.recordings).toEqual([
+      { id: "rec", ref: "v1", width: 1080, height: 1920, faceMarked: false },
+    ]);
     // A vertical recording fills a vertical video: the camera moves, aiming at the default face.
-    expect(cut?.player.person.face).toMatchObject({ x: 0.5 });
+    expect(cut?.player.people[0]?.face).toMatchObject({ x: 0.5 });
     expect(cut?.player.shots.length).toBeGreaterThan(0);
   });
 });

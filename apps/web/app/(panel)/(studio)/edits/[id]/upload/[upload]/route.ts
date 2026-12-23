@@ -65,7 +65,7 @@ export async function POST(request: Request, context: Context) {
     bytes: meta.size,
     usedBytes: await editBytes(db, edit.id),
     existingKinds: assets.map((asset) => asset.kind),
-    hasRecording: assets.some((asset) => asset.recording),
+    recordings: assets.filter((asset) => asset.recording).length,
     editKind: edit.kind,
     voiceSource: edit.voiceSource,
     hasBrand: edit.brandId !== null,

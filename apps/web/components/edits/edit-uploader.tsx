@@ -2,6 +2,7 @@
 
 import {
   EDIT_MAX_TOTAL_BYTES,
+  EDIT_RECORDINGS_MAX,
   EDIT_ZONE_EXTENSIONS,
   type EditUploadZone,
   formatBytes,
@@ -18,7 +19,7 @@ import { type EditActionState, finishUploadingAction } from "@/app/(panel)/(stud
 const ZONES = {
   recording: {
     title: "Grabación a cámara",
-    hint: "Un solo video: la persona hablando, con sus errores y pausas.",
+    hint: `La persona hablando, con sus errores y pausas. Si grabaste en más de un lugar, hasta ${EDIT_RECORDINGS_MAX} videos: subilos de a uno, en el orden en que van.`,
   },
   media: { title: "Tomas y fotos", hint: "Videos MP4, MOV o WebM y fotos JPG, PNG o WebP." },
   logo: { title: "Logo", hint: "PNG con fondo transparente, si tenés." },

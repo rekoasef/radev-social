@@ -52,6 +52,9 @@ const SINGLE: Partial<Record<EditUploadZone, { kind: EditAssetKind; label: strin
   voice: { kind: "voice", label: "un audio de voz" },
 };
 
+/** The recordings of an on-camera video: Whisper listens to all of them. */
+export const EDIT_RECORDINGS_MAX = 4;
+
 export type EditUploadInput = {
   zone: EditUploadZone;
   name: string;
@@ -60,8 +63,8 @@ export type EditUploadInput = {
   usedBytes: number;
   /** The kinds already uploaded, to keep a single logo, music and voice. */
   existingKinds: readonly EditAssetKind[];
-  /** Whether the recording of an on-camera video is already there (it is a single one). */
-  hasRecording: boolean;
+  /** How many recordings an on-camera video has already (up to `EDIT_RECORDINGS_MAX`). */
+  recordings: number;
   editKind: EditKind;
   voiceSource: EditVoiceSource;
   hasBrand: boolean;
@@ -91,8 +94,8 @@ export function checkEditUpload(input: EditUploadInput): EditUploadCheck {
   if (input.zone === "recording" && input.editKind !== "camera") {
     return refuse("Esta edición es por tomas: la grabación va en las que son a cámara.");
   }
-  if (input.zone === "recording" && input.hasRecording) {
-    return refuse("Ya subiste la grabación: borrala para subir otra.");
+  if (input.zone === "recording" && input.recordings >= EDIT_RECORDINGS_MAX) {
+    return refuse(`Ya subiste ${EDIT_RECORDINGS_MAX} grabaciones: borrá una para subir otra.`);
   }
   if (input.zone === "voice" && input.voiceSource !== "uploaded") {
     return refuse("Esta edición no va con tu audio de voz: lo elegiste al crearla.");

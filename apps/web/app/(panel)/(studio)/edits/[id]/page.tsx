@@ -244,8 +244,8 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
 
       {edit.stage === "transcribing" && !edit.failure && (
         <p className="text-sm text-ink">
-          Escuchando la grabación para escribir qué se dice y cuándo. Tarda unas cinco veces lo que
-          dura: una de dos minutos, unos diez. Podés cerrar la página.
+          Escuchando lo que grabaste para escribir qué se dice y cuándo. Tarda unas cinco veces lo
+          que dura: dos minutos, unos diez. Podés cerrar la página.
         </p>
       )}
 

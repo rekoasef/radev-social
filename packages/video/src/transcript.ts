@@ -29,6 +29,18 @@ const phraseSchema = z.object({
 export const transcriptSchema = z.object({
   seconds: z.number().positive(),
   phrases: z.array(phraseSchema),
+  /** Several recordings, one after the other (ADR 0037, C10): where each one is. */
+  parts: z
+    .array(
+      z.object({
+        assetId: z.string().min(1),
+        ref: z.string().min(1),
+        from: z.number().int().nonnegative(),
+        seconds: z.number().positive(),
+      }),
+    )
+    .min(2)
+    .optional(),
 });
 export type Transcript = z.infer<typeof transcriptSchema>;
 
@@ -187,7 +199,7 @@ export function transcriptWords(transcript: Transcript): HeardWord[] {
 
 /** The transcript an on-camera edit keeps (`edit_documents`, kind `transcript`). */
 export const editTranscriptDocSchema = transcriptSchema.extend({
-  /** The recording it comes from (`edit_assets.id` and its short name). */
+  /** The recording it comes from, the first if there are several (`edit_assets.id` and its short name). */
   assetId: z.string().min(1),
   ref: z.string().min(1),
 });

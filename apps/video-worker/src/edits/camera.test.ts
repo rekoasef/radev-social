@@ -1,6 +1,7 @@
 import type { EditFailure } from "@radev/core";
 import type { Edit, EditAsset, EditDocumentOut } from "@radev/db";
 import type { CameraCatalogAnswer, CameraPlanAnswer, EditTranscriptDoc } from "@radev/video";
+import { joinTranscripts } from "@radev/video";
 import { describe, expect, it } from "vitest";
 import type { AiRequest, EditAi } from "../ai";
 import { createLogger } from "../logger";
@@ -327,6 +328,29 @@ describe("planCameraEdit", () => {
     const without = setup([seen, cut()], { brandColor: warm });
     await without.run();
     expect(planOf(without.calls)?.data).not.toHaveProperty("color");
+  });
+
+  it("cuts several recordings as one, telling the AI which is which (C10)", async () => {
+    const second = { ...recording, id: "rec2", ref: "v9" };
+    const joined = joinTranscripts([
+      { assetId: transcript.assetId, ref: transcript.ref, transcript },
+      { assetId: "rec2", ref: "v9", transcript },
+    ]);
+    const t = setup([seen, cut()], {
+      assets: [recording, filler, second],
+      documents: { transcript: joined },
+    });
+    expect(await t.run()).toBe("planned");
+    const files = t.requests[1]?.files;
+    expect(files?.["transcripcion.txt"]).toContain("## Grabación 2 (v9)");
+    expect(files?.["CLAUDE.md"]).toContain("varias grabaciones");
+    expect(planOf(t.calls)?.data).toMatchObject({
+      assetId: recording.id,
+      recordings: [recording.id, "rec2"],
+    });
+    // Heard before the second one was uploaded: not the transcript of these files.
+    const old = setup([seen, cut()], { assets: [recording, filler, second] });
+    expect(await old.run()).toBe("failed");
   });
 
   it("keeps the operator's color and style when the cut is made again (K1, C9)", async () => {

@@ -108,13 +108,16 @@ describe("uploading a file in parts", () => {
     expect((await end(upload)).status).toBe(404);
   });
 
-  it("marks the recording of an on-camera video, and takes only one", async () => {
+  it("marks the recordings of an on-camera video, and takes up to four (C10)", async () => {
     expect((await begin("yo.mp4", 5, "recording")).response.status).toBe(422);
     state.kind = "camera";
-    const upload = String((await begin("yo.mp4", 5, "recording")).body.uploadId);
-    await part(upload, 0, new Uint8Array(5));
-    await end(upload);
-    expect(state.assets).toMatchObject([{ kind: "video", recording: true }]);
+    for (const name of ["sentado.mp4", "parado.mp4", "afuera.mp4", "taller.mp4"]) {
+      const upload = String((await begin(name, 5, "recording")).body.uploadId);
+      await part(upload, 0, new Uint8Array(5));
+      await end(upload);
+    }
+    expect(state.assets).toHaveLength(4);
+    expect(state.assets).toMatchObject(Array(4).fill({ kind: "video", recording: true }));
     expect((await begin("otra.mp4", 5, "recording")).response.status).toBe(422);
     expect((await begin("toma.mp4", 5)).response.status).toBe(200);
   });

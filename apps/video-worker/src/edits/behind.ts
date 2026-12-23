@@ -6,6 +6,7 @@ import {
   EDIT_SIZE,
   type Matte,
   matteSize,
+  personAt,
   placeBehind,
 } from "@radev/video";
 import type { Logger } from "../logger";
@@ -34,20 +35,27 @@ export async function placeTextsBehind(
   deps: BehindDeps,
   input: {
     props: CameraVideoProps;
-    /** The edit's folder in MEDIA_DIR and the recording's copy. */
+    /** The edit's folder in MEDIA_DIR and the recordings' copies, as in `props.people`. */
     folder: string;
-    recording: { file: string; width: number; height: number };
+    recordings: readonly { file: string; width: number; height: number }[];
   },
 ): Promise<CameraVideoProps> {
-  const { props, folder, recording } = input;
-  if (props.behind.length === 0 || !props.person.face) return props;
+  const { props, folder, recordings } = input;
+  if (props.behind.length === 0) return props;
   const started = Date.now();
   try {
     return await deps.withCutOut(async (cutOut) => {
       if (!cutOut) return props;
-      const size = matteSize(recording);
       const behind: CameraVideoProps["behind"] = [];
       for (const [i, text] of props.behind.entries()) {
+        // A text never goes past its recording (`cameraVideoProps`).
+        const person = personAt(props, text.from);
+        const recording = person && recordings[props.people.indexOf(person)];
+        if (!person?.face || !recording) {
+          behind.push(text);
+          continue;
+        }
+        const size = matteSize(recording);
         const masks = `${MASKS_FOLDER}/${i}`;
         await deps.makeDir(`${folder}/${masks}`);
         const mattes: Matte[] = [];
@@ -63,7 +71,7 @@ export async function placeTextsBehind(
             mattes.push(matte);
           }
         }
-        const place = placeBehind(text.text, mattes, props.person.fill, EDIT_SIZE[props.format]);
+        const place = placeBehind(text.text, mattes, person.fill, EDIT_SIZE[props.format]);
         if (place?.behind) {
           for (const [f, matte] of mattes.entries()) {
             await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));

@@ -7,6 +7,7 @@ import type {
   CameraPlanAnswer,
   CameraPlanDoc,
 } from "./plan";
+import { partIndexAt } from "./recordings";
 
 // What `claude -p` is told to cut an on-camera video (ADR 0037, C2). Two requests, as the test with a
 // real recording taught (spikes/video-camera): first it writes down what every take shows, second by
@@ -38,7 +39,16 @@ export const cameraClipsJson = (clips: readonly CameraClip[]) =>
   );
 
 /** The CLAUDE.md of the cut. */
-export function cameraPlanRules(input: { hasCatalog: boolean; hasScript?: boolean }): string {
+export function cameraPlanRules(input: {
+  hasCatalog: boolean;
+  hasScript?: boolean;
+  /** More than one recording (C10). */
+  several?: boolean;
+}): string {
+  const several = input.several
+    ? `
+- **Son varias grabaciones** (\`## Grabación 1\`, \`## Grabación 2\`...), en el orden en que van en el video: una detrás de otra, sin volver a una anterior. Los segundos son los de cada una; los números de palabra siguen de corrido. Si algo se dijo en más de una, dejá la mejor. Usalas todas si aportan: el cambio de lugar le da ritmo al video. Al pasar de una a otra se tiene que entender de corrido.`
+    : "";
   const covers = input.hasCatalog
     ? `- \`catalogo.json\` dice qué muestra cada momento de las tomas de apoyo. La toma va sobre LAS PALABRAS que ilustra, no sobre la frase entera: en «se corta, se cose y se plancha» van tres tomas, una por acción. \`first\` y \`last\` son esas palabras; una toma puede seguir sobre el principio de la frase siguiente. Van en orden y no se pisan.
 - **Tiene que ser lógica.** Para cada palabra o acción buscá en el catálogo: 1) el momento que muestra exactamente eso (\`link: same\`); 2) si no hay, el que muestra el material o el resultado de ESO mismo (\`link: related\`): «se tiñe» con la pintura, «costuras» con la prenda terminada en la mano. **Otra acción no vale, aunque sea del mismo proceso:** «costuras» con alguien cortando tela, no; «se estira» con alguien midiendo, no. Si no hay ninguna de las dos, se queda la persona: es mejor que una toma que cuenta otra cosa. Nunca una toma que muestre OTRA cosa de las que nombra.
@@ -68,7 +78,7 @@ Una persona grabó un video hablando a cámara, con errores, repeticiones y paus
 - Sacá la charla de antes de empezar («estamos grabando», «hola, hola»), aunque suene bien: el video arranca en la primera frase del tema. Sacá también los arranques fallidos, las frases a medias y lo que se dice al cortar.
 - Si algo se dijo más de una vez, dejá UNA sola: la más completa y fluida. Entre una que se dijo de corrido y otra partida por una pausa, la de corrido.
 - Duración: la que pida el cliente; si no la dice, todo lo que aporte, entre 20 y 60 segundos. Nunca menos de 10 ni más de 90.
-- Leído de corrido tiene que ser un discurso completo, que respete lo que la persona quiso decir. Nunca cortes un «no», un «pero» ni una condición que cambie el sentido. Revisalo palabra por palabra.${script}
+- Leído de corrido tiene que ser un discurso completo, que respete lo que la persona quiso decir. Nunca cortes un «no», un «pero» ni una condición que cambie el sentido. Revisalo palabra por palabra.${several}${script}
 
 ## Qué se ve (\`covers\`)
 ${covers}
@@ -104,11 +114,23 @@ ${covers}
 
 /** `transcripcion.txt`: the phrases with their words numbered and timed. */
 export function cameraTranscriptText(transcript: Transcript): string {
+  const parts = transcript.parts ?? [];
+  let current = -1;
   return transcript.phrases
     .filter((p) => p.words.length > 0)
     .map((p, i) => {
-      const words = p.words.map((w) => `${w.id}:${w.word}@${w.start.toFixed(1)}`).join(" ");
-      return `Tramo ${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s]: ${words}`;
+      // Several recordings: each one with its name and its own seconds, as in its frames.
+      const index = parts.length > 0 ? partIndexAt(parts, p.start) : -1;
+      const part = parts[index];
+      const from = part?.from ?? 0;
+      const at = (second: number) => (second - from).toFixed(1);
+      const title =
+        part && index !== current
+          ? `${current >= 0 ? "\n" : ""}## Grabación ${index + 1} (${part.ref})\n`
+          : "";
+      current = index;
+      const words = p.words.map((w) => `${w.id}:${w.word}@${at(w.start)}`).join(" ");
+      return `${title}Tramo ${i + 1} [${at(p.start)}-${at(p.end)} s]: ${words}`;
     })
     .join("\n");
 }

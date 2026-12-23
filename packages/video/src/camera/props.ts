@@ -7,7 +7,7 @@ import type { EditCaptions } from "../edits/voice";
 import type { EditFont } from "../render/edit-text";
 import type { Transcript } from "../transcript";
 import { bigLayout, bigTop, fillOf, headFromFace, openShots } from "./big";
-import { cutCovers, cutPieces, wordFrame } from "./cut";
+import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { markInFrame } from "./mark";
 import { CAMERA_TAKES_VOLUME, type CameraSoundMake, cameraSoundMake, cameraSoundOf } from "./mix";
@@ -18,6 +18,7 @@ import {
   type CameraPlanDoc,
   keptWord,
 } from "./plan";
+import { markedFace, partIndexAt } from "./recordings";
 import {
   type CameraFace,
   type CameraShot,
@@ -32,30 +33,46 @@ import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
 // What the on-camera composition gets (ADR 0037, C2). Like `editVideoProps`: the panel's player and
 // the render build it the same way, only with other copies of the files.
 
+/** Whoever talks, in one of the recordings. */
+export type CameraPerson = {
+  /** `edit_assets.id` of the recording. */
+  asset: string;
+  src: string;
+  framing: EditFraming;
+  /**
+   * Where the face is in the frame (0 to 1), for the camera to move in on it; null when the
+   * recording does not fill the frame (then it does not move).
+   */
+  face: CameraFace | null;
+  /**
+   * The voice cleaned for the export (`cameraVoiceFile`), on the recording's timeline, instead of
+   * the recording's own sound; null in the panel.
+   */
+  voice: string | null;
+  /** How big the recording is over the frame, for the cut out person to fall on itself (C7). */
+  fill: { x: number; y: number };
+};
+
+/** The recording that plays on a frame. */
+export function personAt(
+  props: Pick<CameraVideoProps, "people" | "pieces">,
+  frame: number,
+): CameraPerson | null {
+  const piece = props.pieces.filter((p) => p.from <= frame).at(-1) ?? props.pieces[0];
+  return props.people[piece?.person ?? 0] ?? null;
+}
+
 export type CameraVideoProps = {
   format: EditFormat;
   style: CameraStyle;
   /** The footage's color (K1); null: as it was filmed. */
   color: ColorSettings | null;
-  /**
-   * `face`: where the face is in the frame (0 to 1), for the camera to move in on it; null when the
-   * recording does not fill the frame (then it does not move).
-   */
-  person: {
-    src: string;
-    framing: EditFraming;
-    face: CameraFace | null;
-    /**
-     * The voice cleaned for the export (`CAMERA_VOICE_FILE`), on the recording's timeline, instead
-     * of the recording's own sound; null in the panel.
-     */
-    voice: string | null;
-    /** How big the recording is over the frame, for the cut out person to fall on itself (C7). */
-    fill: { x: number; y: number };
-  };
+  /** The recordings, in order: usually one (several: C10). */
+  people: CameraPerson[];
   /** How close the camera is on the person, from each frame on (C4a). */
   shots: CameraShot[];
-  pieces: { from: number; frames: number; source: number }[];
+  /** `source`: the frame of its recording, `people[person]`. */
+  pieces: { from: number; frames: number; source: number; person: number }[];
   covers: {
     kind: "video" | "photo";
     src: string;
@@ -163,6 +180,7 @@ export type CameraVideoPropsInput = {
     | "strong"
     | "captions"
     | "face"
+    | "faces"
     | "hook"
     | "hookBehind"
     | "style"
@@ -191,28 +209,53 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const style = plan.style ?? "lively";
   const sober = style === "sober";
   const usable = input.assets.filter((a) => a.preparedFile && a.preparedAt && !a.problem);
-  const person = usable.find((a) => a.id === plan.assetId);
-  if (!person) return null;
+  // Without its places (a transcript of a single recording), it is the plan's.
+  const parts = transcript.parts ?? [{ assetId: plan.assetId, from: 0 }];
+  const recordings = parts.map((part) => usable.find((a) => a.id === part.assetId));
+  const isRecording = (asset: { id: string }) => parts.some((part) => part.assetId === asset.id);
   const src = (asset: EditPropsAsset) =>
     asset.kind === "video" && input.copies === "editor"
       ? proxyPath(asset.ref)
       : (asset.preparedFile ?? "").replace(`edits/${edit.id}/`, "");
 
   const pieces = cutPieces(transcript, plan.pieces);
+  const placedPieces = pieces.map(({ from, frames, source }) => {
+    const person = partIndexAt(parts, source / EDIT_FPS);
+    return { from, frames, source: source - (parts[person]?.from ?? 0) * EDIT_FPS, person };
+  });
+  // One that no piece uses may be gone.
+  if (!recordings.some(Boolean) || placedPieces.some((p) => !recordings[p.person])) return null;
+  const people = parts.map((part, i): CameraPerson => {
+    const asset = recordings[i];
+    const size = { width: asset?.width ?? 0, height: asset?.height ?? 0 };
+    const framing = editFraming(edit.format, size.width, size.height);
+    const face = markedFace(plan, part.assetId) ?? DEFAULT_FACE;
+    return {
+      asset: part.assetId,
+      src: asset ? src(asset) : "",
+      framing,
+      face: framing === "cover" ? faceInFrame(face, size, EDIT_SIZE[edit.format]) : null,
+      voice: null,
+      fill: fillOf(size, EDIT_SIZE[edit.format]),
+    };
+  });
+  const personOf = (frame: number) => personAt({ people, pieces: placedPieces }, frame);
+  const onTime: FaceOnTime = {
+    faceAt: (frame) => personOf(frame)?.face ?? null,
+    changeAfter: (frame) =>
+      placedPieces.find((p) => p.from > frame && people[p.person] !== personOf(frame))?.from ??
+      cutFrames(pieces),
+  };
   const clips = usable
-    .filter((a) => a !== person && (a.kind === "video" || a.kind === "photo"))
+    .filter((a) => !isRecording(a) && (a.kind === "video" || a.kind === "photo"))
     .map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
   const placed = cutCovers(plan, transcript, pieces, clips).filter((c) => c.frames > 0);
   const entrances = coverEntrances(placed);
-  const framing = editFraming(edit.format, person.width ?? 0, person.height ?? 0);
-  const face =
-    framing === "cover"
-      ? faceInFrame(
-          plan.face ?? DEFAULT_FACE,
-          { width: person.width ?? 0, height: person.height ?? 0 },
-          EDIT_SIZE[edit.format],
-        )
-      : null;
+  /** In split screen there is a face to put on the other side all along. */
+  const facesAll = (span: { from: number; frames: number }) =>
+    placedPieces
+      .filter((p) => p.from < span.from + span.frames && p.from + p.frames > span.from)
+      .every((p) => people[p.person]?.face);
   const marked = plan.mark?.box ? plan.mark : null;
   const markFrame = marked ? wordFrame(transcript, pieces, marked.at, "start") : null;
   const covers = placed.flatMap((placed, i) => {
@@ -221,7 +264,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     if (!asset) return [];
     const size = { width: asset.width ?? 0, height: asset.height ?? 0 };
     // Without a face there is nothing to put on the other side.
-    const split = (plan.covers[placed.index]?.split ?? false) && face !== null;
+    const split = (plan.covers[placed.index]?.split ?? false) && facesAll(placed);
     const framing = split
       ? ("cover" as const)
       : // Two things, one on each side: cropping to the middle would lose both.
@@ -265,7 +308,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   });
   const logo = usable.find((a) => a.kind === "logo");
   const cardImage = (photo: CameraCardPhoto | null): CameraCardImage | null => {
-    const asset = photo ? usable.find((a) => a.ref === photo.asset && a !== person) : undefined;
+    const asset = photo ? usable.find((a) => a.ref === photo.asset && !isRecording(a)) : undefined;
     if (!photo || !asset || (asset.kind !== "video" && asset.kind !== "photo")) return null;
     return {
       kind: asset.kind,
@@ -277,7 +320,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;
   const texts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
     covers,
-    face,
+    ...onTime,
     format: edit.format,
   });
   // Sober: no word stands out in the captions, nor sounds.
@@ -304,21 +347,10 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     format: edit.format,
     style,
     sideLogo:
-      sober && face && logoSrc
-        ? sideLogo(plan, transcript, pieces, texts, covers, face, logoSrc)
-        : null,
+      sober && logoSrc ? sideLogo(plan, transcript, pieces, texts, covers, onTime, logoSrc) : null,
     color: plan.color && !isNaturalColor(plan.color) ? plan.color : null,
-    person: {
-      src: src(person),
-      framing,
-      face,
-      voice: null,
-      fill: fillOf(
-        { width: person.width ?? 0, height: person.height ?? 0 },
-        EDIT_SIZE[edit.format],
-      ),
-    },
-    shots: face
+    people,
+    shots: people.some((p) => p.face)
       ? openShots(
           cameraShots(
             plan,
@@ -331,7 +363,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         )
       : [],
     ...texts,
-    pieces: pieces.map(({ from, frames, source }) => ({ from, frames, source })),
+    pieces: placedPieces,
     covers,
     sound: {
       make,
@@ -381,6 +413,15 @@ function placedAt<T extends { at: number }>(
     .sort((a, b) => a.from - b.from);
 }
 
+/**
+ * Where the face is on each frame of the video, and the first frame after one with another
+ * recording: nothing that follows a face goes past it.
+ */
+type FaceOnTime = {
+  faceAt: (frame: number) => CameraFace | null;
+  changeAfter: (frame: number) => number;
+};
+
 /** The logo beside the face: only while the person is seen, without another text over them. */
 function sideLogo(
   plan: Pick<CameraPlanDoc, "pieces" | "logoAt">,
@@ -388,13 +429,14 @@ function sideLogo(
   pieces: ReturnType<typeof cutPieces>,
   texts: Pick<CameraVideoProps, "hook" | "behind" | "signs" | "steps" | "compare">,
   covers: readonly { from: number; frames: number }[],
-  face: CameraFace,
+  { faceAt, changeAfter }: FaceOnTime,
   src: string,
 ): CameraVideoProps["sideLogo"] {
   const at = plan.logoAt ?? null;
   const from =
     at !== null && keptWord(plan, at) ? wordFrame(transcript, pieces, at, "start") : null;
-  if (from === null) return null;
+  const face = from === null ? null : faceAt(from);
+  if (from === null || !face) return null;
   const busy = [
     ...covers,
     ...texts.behind,
@@ -408,6 +450,7 @@ function sideLogo(
   const until = Math.min(
     talk,
     from + Math.round(CAMERA_LOGO_SECONDS * EDIT_FPS),
+    changeAfter(from),
     ...busy.filter((b) => b.from > from).map((b) => b.from),
   );
   return until - from < EDIT_FPS / 2
@@ -438,9 +481,8 @@ function cameraTexts(
   image: (photo: CameraCardPhoto | null) => CameraCardImage | null,
   picture: {
     covers: readonly { from: number; frames: number }[];
-    face: CameraFace | null;
     format: EditFormat;
-  },
+  } & FaceOnTime,
 ): Pick<CameraVideoProps, "hook" | "behind" | "signs" | "steps" | "compare" | "closing"> {
   const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
   const hold = (seconds: number) => Math.round(seconds * EDIT_FPS);
@@ -510,21 +552,24 @@ function cameraTexts(
 
   // Behind the person: only where the person is seen, and never with another text up there.
   const size = EDIT_SIZE[picture.format];
-  const top = (text: string) => bigTop(bigLayout(text, size), headFromFace(picture.face), size);
+  const top = (text: string, from: number) =>
+    bigTop(bigLayout(text, size), headFromFace(picture.faceAt(from)), size);
   const busy = [...picture.covers, ...signs].sort((a, b) => a.from - b.from);
   const busyAt = (frame: number) => busy.some((b) => frame >= b.from && frame < b.from + b.frames);
   const busyAfter = (frame: number) => busy.find((b) => b.from >= frame)?.from ?? talk;
   const behind: CameraBehind[] = [];
-  const openFrames = busyAt(0) ? 0 : Math.min(hookFrames, busyAfter(0));
+  const openFrames = busyAt(0) ? 0 : Math.min(hookFrames, busyAfter(0), picture.changeAfter(0));
   const hookBehind =
-    plan.hook && plan.hookBehind && picture.face && openFrames >= HOOK_LEAST ? plan.hook : null;
+    plan.hook && plan.hookBehind && picture.faceAt(0) && openFrames >= HOOK_LEAST
+      ? plan.hook
+      : null;
   if (hookBehind) {
     behind.push({
       text: hookBehind,
       from: 0,
       frames: openFrames,
       at: null,
-      top: top(hookBehind),
+      top: top(hookBehind, 0),
       masks: null,
     });
   }
@@ -545,12 +590,13 @@ function cameraTexts(
       bigs[i + 1]?.from ?? talk,
       busyAfter(from),
       graphicAfter(from),
+      picture.changeAfter(from),
       // Once said, it does not go on over the next piece: it would look like a mistake.
       pieces.find((p) => p.from >= (said ?? from) && p.from > from)?.from ?? talk,
       talk,
     );
     if (until - from < EDIT_FPS / 2) continue;
-    behind.push({ text, from, frames: until - from, at, top: top(text), masks: null });
+    behind.push({ text, from, frames: until - from, at, top: top(text, from), masks: null });
   }
   return {
     hook: showsHook && plan.hook && !hookBehind ? { text: plan.hook, frames: hookFrames } : null,
@@ -587,12 +633,13 @@ export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "clos
 /** The props with the files of the sound: the code's (the panel's or the worker's) and the clean voice. */
 export function withCameraSound(
   props: CameraVideoProps,
-  files: { music: string | null; effects: string | null; voice?: string | null },
+  /** `voices`: one per recording, null for the ones no piece uses. */
+  files: { music: string | null; effects: string | null; voices?: readonly (string | null)[] },
 ): CameraVideoProps {
   const { music } = props.sound;
   return {
     ...props,
-    person: { ...props.person, voice: files.voice ?? props.person.voice },
+    people: props.people.map((p, i) => ({ ...p, voice: files.voices?.[i] ?? p.voice })),
     sound: {
       ...props.sound,
       music: music && !music.uploaded ? { ...music, src: files.music } : music,

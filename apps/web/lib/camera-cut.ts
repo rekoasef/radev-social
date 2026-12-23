@@ -16,6 +16,11 @@ import {
   type EditTranscriptDoc,
   editTranscriptDocSchema,
   keptWord,
+  markedFace,
+  partIndexAt,
+  recordedSeconds,
+  recordingParts,
+  sameRecordings,
   spelledWord,
   strongWords,
   wordFrame,
@@ -71,7 +76,7 @@ export function buildCameraCut(input: BuildCameraCutInput): CameraCutSource | nu
   const plan = cameraPlanDocSchema.safeParse(input.plan?.data);
   const transcript = editTranscriptDocSchema.safeParse(input.transcript);
   if (!input.plan || !plan.success || !transcript.success) return null;
-  if (plan.data.assetId !== transcript.data.assetId) return null;
+  if (!sameRecordings(plan.data, transcript.data)) return null;
   const catalog = cameraCatalogSchema.safeParse(input.catalog);
   const source: CameraCutSource = {
     edit: { id: input.edit.id, format: input.edit.format },
@@ -121,7 +126,15 @@ export type CameraWord = {
   frame: number | null;
 };
 
-export type CameraPhrase = { at: string; first: number; last: number; words: CameraWord[] };
+export type CameraPhrase = {
+  /** The second of its recording where it starts. */
+  at: string;
+  /** Which recording it is from: its place in `recordings`. */
+  recording: number;
+  first: number;
+  last: number;
+  words: CameraWord[];
+};
 
 /** A filler take over some words, as the transcript shows it. */
 export type CameraCoverView = {
@@ -154,8 +167,11 @@ export type CameraCutView = {
   problems: string[];
   covers: CameraCoverView[];
   moments: CameraMoment[];
-  /** The recording's size, to turn a point marked on the player into the face (C4a). */
-  recording: { width: number; height: number };
+  /**
+   * The recordings, in the order of `player.people`, with their size: to turn a point marked on the
+   * player into the face (C4a). `faceMarked`: the operator already did.
+   */
+  recordings: { id: string; ref: string; width: number; height: number; faceMarked: boolean }[];
 };
 
 /** What a cut looks like, or null if its recording is gone. */
@@ -194,12 +210,12 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
       .map((c) => c.index),
   );
   const strong = strongWords(plan, transcript);
-  const recording = source.assets.find((a) => a.id === plan.assetId);
+  const parts = recordingParts(transcript);
 
   return {
     player,
     seconds: cutSeconds(placed),
-    recordingSeconds: transcript.seconds,
+    recordingSeconds: recordedSeconds(transcript),
     idea: plan.idea,
     request: plan.request,
     lines: placed.map((piece) => ({
@@ -219,7 +235,8 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
     phrases: transcript.phrases
       .filter((p) => p.words.length > 0)
       .map((phrase) => ({
-        at: clock(phrase.start),
+        at: clock(phrase.start - (parts[partIndexAt(parts, phrase.start)]?.from ?? 0)),
+        recording: partIndexAt(parts, phrase.start),
         first: phrase.words[0]?.id ?? 0,
         last: phrase.words.at(-1)?.id ?? 0,
         words: phrase.words.map((w) => ({
@@ -253,10 +270,16 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
         (m.from + m.to) / 2,
       ),
     })),
-    recording: {
-      width: recording?.width ?? 0,
-      height: recording?.height ?? 0,
-    },
+    recordings: parts.map((part) => {
+      const asset = source.assets.find((a) => a.id === part.assetId);
+      return {
+        id: part.assetId,
+        ref: part.ref,
+        width: asset?.width ?? 0,
+        height: asset?.height ?? 0,
+        faceMarked: markedFace(plan, part.assetId) !== undefined,
+      };
+    }),
   };
 }
 

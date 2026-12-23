@@ -24,6 +24,7 @@ import {
   type CameraCompareProps,
   type CameraVideoProps,
   cameraVideoFrames,
+  personAt,
 } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
@@ -87,13 +88,16 @@ function Framed({
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-type CameraProps = Pick<CameraVideoProps, "format" | "style" | "person" | "shots" | "covers">;
+type CameraProps = Pick<
+  CameraVideoProps,
+  "format" | "style" | "people" | "pieces" | "shots" | "covers"
+>;
 
 /** Where the camera is on this frame; null when it does not move (no face to follow). */
 function useCamera(props: CameraProps) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
-  const face = props.person.face;
+  const face = personAt(props, frame)?.face;
   if (!face || props.shots.length === 0) return null;
   let shot = props.shots[0];
   for (const s of props.shots) if (s.at <= frame) shot = s;
@@ -861,10 +865,39 @@ function Music({
   );
 }
 
+/** A piece of the talk, from its recording. In the export, with the voice cleaned by the worker. */
+function Talk({
+  piece,
+  props,
+  silent = false,
+}: {
+  piece: CameraVideoProps["pieces"][number];
+  props: Pick<CameraVideoProps, "people" | "base">;
+  silent?: boolean;
+}) {
+  const person = props.people[piece.person];
+  if (!person) return null;
+  const voice = person.voice ? resolve(props.base, person.voice) : null;
+  return (
+    <>
+      <Framed
+        framing={person.framing}
+        x={0.5}
+        media={(style, copy) => (
+          <OffthreadVideo
+            src={resolve(props.base, person.src)}
+            trimBefore={piece.source}
+            muted={silent || copy || voice !== null}
+            style={style}
+          />
+        )}
+      />
+      {voice && !silent ? <Audio src={voice} trimBefore={piece.source} /> : null}
+    </>
+  );
+}
+
 export function CameraVideo(props: CameraVideoProps) {
-  const person = resolve(props.base, props.person.src);
-  // In the export, the voice cleaned by the worker instead of the recording's own sound.
-  const voice = props.person.voice ? resolve(props.base, props.person.voice) : null;
   const look = lookOf(props.font);
   const groups = useMemo(() => captionGroups(props.captions.words), [props.captions.words]);
   const frames = cameraVideoFrames(props);
@@ -898,19 +931,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 durationInFrames={piece.frames}
                 premountFor={EDIT_FPS}
               >
-                <Framed
-                  framing={props.person.framing}
-                  x={0.5}
-                  media={(style, copy) => (
-                    <OffthreadVideo
-                      src={person}
-                      trimBefore={piece.source}
-                      muted={copy || voice !== null}
-                      style={style}
-                    />
-                  )}
-                />
-                {voice ? <Audio src={voice} trimBefore={piece.source} /> : null}
+                <Talk piece={piece} props={props} />
               </Sequence>
             ))}
           </Camera>
@@ -921,21 +942,15 @@ export function CameraVideo(props: CameraVideoProps) {
           ))}
           {under?.masks ? (
             <Camera props={props}>
-              <CutOut behind={under} masks={under.masks} fill={props.person.fill} base={props.base}>
+              <CutOut
+                behind={under}
+                masks={under.masks}
+                fill={personAt(props, under.from)?.fill ?? { x: 1, y: 1 }}
+                base={props.base}
+              >
                 {props.pieces.map((piece) => (
                   <Sequence key={piece.from} from={piece.from} durationInFrames={piece.frames}>
-                    <Framed
-                      framing={props.person.framing}
-                      x={0.5}
-                      media={(style) => (
-                        <OffthreadVideo
-                          src={person}
-                          trimBefore={piece.source}
-                          muted
-                          style={style}
-                        />
-                      )}
-                    />
+                    <Talk piece={piece} props={props} silent />
                   </Sequence>
                 ))}
               </CutOut>

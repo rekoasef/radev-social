@@ -96,6 +96,22 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
     width: 1080,
     height: 1920,
   });
+  // A second recording (C10), after the first on the timeline.
+  const other = `edits/${id}/prepared/v3.mp4`;
+  for (const file of [other, `edits/${id}/proxy/v3.mp4`]) {
+    await media(file, { kind: "video", seconds: 5, width: 540, height: 960 });
+  }
+  await asset(pool, {
+    id: IDS.cameraSecond,
+    editId: id,
+    ref: "v3",
+    kind: "video",
+    recording: true,
+    preparedFile: other,
+    seconds: 5,
+    width: 1080,
+    height: 1920,
+  });
   const word = (n: number, text: string, start: number) => ({
     id: n,
     word: text,
@@ -105,7 +121,11 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
   await document(pool, id, "transcript", {
     assetId: IDS.cameraRecording,
     ref: "v1",
-    seconds: 12,
+    seconds: 18,
+    parts: [
+      { assetId: IDS.cameraRecording, ref: "v1", from: 0, seconds: 12 },
+      { assetId: IDS.cameraSecond, ref: "v3", from: 13, seconds: 5 },
+    ],
     phrases: [
       {
         start: 1,
@@ -113,6 +133,7 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
         words: ["bueno", "hoy", "cortamos", "tela"].map((w, i) => word(i, w, 1 + i)),
       },
       { start: 7, end: 9, words: ["y", "listo"].map((w, i) => word(i + 4, w, 7 + i)) },
+      { start: 14, end: 16, words: ["ahora", "parado"].map((w, i) => word(i + 6, w, 14 + i)) },
     ],
   });
   const take = `edits/${id}/prepared/v2.mp4`;
@@ -149,12 +170,14 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
     pieces: [
       { first: 1, last: 3, why: "El paso." },
       { first: 4, last: 5, why: "El cierre." },
+      { first: 6, last: 7, why: "La otra grabación." },
     ],
     covers: [],
     spelling: [{ id: 1, word: "Hoy" }],
     removed: ["La charla del principio."],
     doubts: [],
     assetId: IDS.cameraRecording,
+    recordings: [IDS.cameraRecording, IDS.cameraSecond],
     request: null,
   });
 }

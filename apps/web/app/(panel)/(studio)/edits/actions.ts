@@ -32,6 +32,7 @@ import {
   editVoiceTake,
   normalizeEditPlan,
   proxyPath,
+  sameRecordings,
   strongWords,
 } from "@radev/video";
 import { revalidatePath } from "next/cache";
@@ -233,7 +234,7 @@ async function cameraExportProblem(id: string): Promise<string | null> {
   const plan = cameraPlanDocSchema.safeParse(planDoc?.data);
   if (!plan.success) return "No se pudo leer el corte guardado.";
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
-  if (!transcript.success || transcript.data.assetId !== plan.data.assetId) {
+  if (!transcript.success || !sameRecordings(plan.data, transcript.data)) {
     return "El corte es de otra grabación: pedile a la IA que lo arme de nuevo.";
   }
   const catalog = cameraCatalogSchema.safeParse(catalogDoc?.data);
@@ -446,7 +447,7 @@ async function saveCameraPlan(
     getCurrentEditDocument(db, edit.id, "catalog"),
   ]);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
-  if (!transcript.success || transcript.data.assetId !== plan.assetId) {
+  if (!transcript.success || !sameRecordings(plan, transcript.data)) {
     return {
       ok: false,
       message: "Ese corte es de otra grabación: recargá la página.",

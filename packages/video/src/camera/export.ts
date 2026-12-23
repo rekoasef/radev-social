@@ -3,6 +3,9 @@
 
 /** The recording's voice, cleaned, on the recording's own timeline. */
 export const CAMERA_VOICE_FILE = "sound/voice.wav";
+/** One per recording (C10); the first keeps the name of always. */
+export const cameraVoiceFile = (index: number) =>
+  index === 0 ? CAMERA_VOICE_FILE : `sound/voice-${index + 1}.wav`;
 /** The music and the effects the code made for this cut. */
 export const CAMERA_MUSIC_FILE = "sound/music.wav";
 export const CAMERA_EFFECTS_FILE = "sound/effects.wav";

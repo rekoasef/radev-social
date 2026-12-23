@@ -16,7 +16,7 @@ const base: EditUploadInput = {
   bytes: 40 * MB,
   usedBytes: 0,
   existingKinds: [],
-  hasRecording: false,
+  recordings: 0,
   editKind: "takes",
   voiceSource: "elevenlabs",
   hasBrand: false,
@@ -27,13 +27,14 @@ describe("the recording of an on-camera video", () => {
 
   it("is a single video, and only in that kind of edit", () => {
     expect(checkEditUpload(recording)).toMatchObject({ ok: true, kind: "video" });
-    expect(checkEditUpload({ ...recording, hasRecording: true })).toMatchObject({ ok: false });
+    expect(checkEditUpload({ ...recording, recordings: 3 })).toMatchObject({ ok: true });
+    expect(checkEditUpload({ ...recording, recordings: 4 })).toMatchObject({ ok: false });
     expect(checkEditUpload({ ...recording, editKind: "takes" })).toMatchObject({ ok: false });
     expect(checkEditUpload({ ...recording, name: "foto.jpg" })).toMatchObject({ ok: false });
   });
 
   it("goes with other takes and photos", () => {
-    const filler: EditUploadInput = { ...recording, zone: "media", hasRecording: true };
+    const filler: EditUploadInput = { ...recording, zone: "media", recordings: 4 };
     expect(checkEditUpload(filler)).toMatchObject({ ok: true, kind: "video" });
   });
 });

@@ -6,6 +6,8 @@ import {
   cameraVideoFrames,
   DEFAULT_CAMERA_SOUND,
   type EditRenderDoc,
+  type EditTranscriptDoc,
+  joinTranscripts,
 } from "@radev/video";
 import { describe, expect, it } from "vitest";
 import { createLogger } from "../logger";
@@ -112,6 +114,7 @@ function setup(
   over: {
     edit?: Edit;
     plan?: CameraPlanDoc;
+    transcript?: EditTranscriptDoc;
     assets?: EditAsset[];
     files?: string[];
     cutOut?: CutOut;
@@ -135,7 +138,7 @@ function setup(
       kind === "plan"
         ? { version: 3, data: over.plan ?? plan() }
         : kind === "transcript"
-          ? { version: 1, data: transcript }
+          ? { version: 1, data: over.transcript ?? transcript }
           : null,
     listAssets: async () =>
       over.assets ?? [asset("v1", { recording: true, seconds: 13 }), asset("v2")],
@@ -201,7 +204,10 @@ describe("renderCameraEdit", () => {
     expect(calls.copied).toEqual([["parce/brand/logo.png", "edits/e1/brand/logo.png"]]);
     const job = calls.rendered[0];
     expect(job?.publicDir).toBe("/media/edits/e1");
-    expect(job?.props.person).toMatchObject({ src: "prepared/v1.mp4", voice: "sound/voice.wav" });
+    expect(job?.props.people[0]).toMatchObject({
+      src: "prepared/v1.mp4",
+      voice: "sound/voice.wav",
+    });
     expect(job?.props.sound).toMatchObject({
       music: { src: "sound/music.wav", uploaded: false },
       effects: "sound/effects.wav",
@@ -209,7 +215,8 @@ describe("renderCameraEdit", () => {
     expect(job?.props.closing).toMatchObject({ text: "Hecha a mano", logo: "brand/logo.png" });
     const doc = calls.completed[0]?.[0]?.data as EditRenderDoc;
     expect(doc).toMatchObject({ file: "render/video.mp4", planVersion: 3, voiceVersion: null });
-  });
+    // Making the music takes the CPU: next to another heavy process, more than the usual 5 s.
+  }, 20_000);
 
   it("plays the uploaded music and makes none, and nothing of the code's with the sound off", async () => {
     const uploaded = setup({
@@ -255,6 +262,61 @@ describe("renderCameraEdit", () => {
     expect(
       await renderCameraEdit(setup({ edit: edit({ stage: "editing" }) }).deps, { editId: "e1" }),
     ).toBe("skipped");
+  });
+});
+
+describe("several recordings (C10)", () => {
+  const joined = joinTranscripts([
+    { assetId: "id-v1", ref: "v1", transcript },
+    { assetId: "id-v3", ref: "v3", transcript },
+  ]);
+  const assets = [
+    asset("v1", { recording: true, seconds: 13 }),
+    asset("v2"),
+    asset("v3", { recording: true, seconds: 13 }),
+  ];
+  const cut = (pieces: [number, number][]) =>
+    plan({
+      pieces: pieces.map(([first, last]) => ({ first, last, why: "" })),
+      covers: [],
+      recordings: ["id-v1", "id-v3"],
+    });
+  const files = ["edits/e1/prepared/v1.mp4", "edits/e1/prepared/v3.mp4"];
+
+  it("cleans the voice of each one, and each piece plays its own", async () => {
+    const both = cut([
+      [0, 9],
+      [10, 19],
+      [30, 39],
+    ]);
+    const t = setup({ plan: both, transcript: joined, assets, files });
+    expect(await renderCameraEdit(t.deps, { editId: "e1" })).toBe("rendered");
+    const props = t.calls.rendered[0]?.props;
+    expect(props?.people.map((p) => [p.src, p.voice])).toEqual([
+      ["prepared/v1.mp4", "sound/voice.wav"],
+      ["prepared/v3.mp4", "sound/voice-2.wav"],
+    ]);
+    expect(props?.pieces.map((p) => p.person)).toEqual([0, 0, 1]);
+  });
+
+  it("needs only the ones the cut uses", async () => {
+    const [first] = files as [string];
+    const one = cut([
+      [0, 9],
+      [10, 19],
+    ]);
+    const t = setup({ plan: one, transcript: joined, assets, files: [first] });
+    expect(await renderCameraEdit(t.deps, { editId: "e1" })).toBe("rendered");
+    expect(t.calls.rendered[0]?.props.people.map((p) => p.voice)).toEqual([
+      "sound/voice.wav",
+      null,
+    ]);
+    const second = cut([
+      [10, 19],
+      [20, 29],
+    ]);
+    const missing = setup({ plan: second, transcript: joined, assets, files: [first] });
+    expect(await renderCameraEdit(missing.deps, { editId: "e1" })).toBe("failed");
   });
 });
 

@@ -6,13 +6,19 @@ import {
   type EditTransitionOutcome,
   editCondition,
 } from "@radev/db";
-import { editTranscriptDocSchema, type Transcript, transcriptWords } from "@radev/video";
+import {
+  editTranscriptDocSchema,
+  joinTranscripts,
+  splitTranscript,
+  type Transcript,
+  transcriptWords,
+} from "@radev/video";
 import type { Logger } from "../logger";
 
 // `edit.transcribe` (ADR 0037, C1): what is said in the recording of an on-camera video, by phrases
 // and with the time of each word. It costs nothing but CPU. It listens to the prepared copy, the
 // one the editor plays and the render cuts, so the times match. The same recording is heard once:
-// adding more takes later does not start over (rule 8).
+// adding more takes, or another recording (C10), does not start over (rule 8).
 
 export type TranscribeEditDeps = {
   getEdit(id: string): Promise<Edit | null>;
@@ -44,40 +50,53 @@ export async function transcribeEdit(
     return "failed";
   };
 
-  const recording = (await deps.listAssets(edit.id)).find(
-    (asset) => asset.recording && asset.preparedFile && !asset.problem,
+  // In the order they were uploaded, which is the one they have in the video.
+  const recordings = (await deps.listAssets(edit.id)).flatMap((asset) =>
+    asset.recording && asset.preparedFile && !asset.problem
+      ? [{ assetId: asset.id, ref: asset.ref, file: asset.preparedFile }]
+      : [],
   );
-  if (!recording?.preparedFile) return failed("No está la grabación: volvé a subirla.", false);
+  if (recordings.length === 0) return failed("No está la grabación: volvé a subirla.", false);
 
   const documents: EditDocumentOut[] = [];
   const saved = editTranscriptDocSchema.safeParse((await deps.currentTranscript(edit.id))?.data);
-  if (!saved.success || saved.data.assetId !== recording.id) {
-    const started = Date.now();
-    let transcript: Transcript;
-    try {
-      transcript = await deps.transcribe(deps.absolute(recording.preparedFile));
-    } catch (error) {
-      return failed(error instanceof Error ? error.message : "No pude escuchar el video.", true);
+  const known = saved.success ? splitTranscript(saved.data) : [];
+  const same =
+    known.length === recordings.length &&
+    recordings.every((recording, i) => recording.assetId === known[i]?.assetId);
+  if (!same) {
+    const heard: ReturnType<typeof splitTranscript> = [];
+    for (const { assetId, ref, file } of recordings) {
+      const before = known.find((k) => k.assetId === assetId);
+      if (before) {
+        heard.push(before);
+        continue;
+      }
+      const started = Date.now();
+      let transcript: Transcript;
+      try {
+        transcript = await deps.transcribe(deps.absolute(file));
+      } catch (error) {
+        return failed(error instanceof Error ? error.message : "No pude escuchar el video.", true);
+      }
+      heard.push({ assetId, ref, transcript });
+      deps.log.info("recording transcribed", {
+        ref,
+        seconds: transcript.seconds,
+        phrases: transcript.phrases.length,
+        words: transcriptWords(transcript).length,
+        ms: Date.now() - started,
+      });
     }
-    const words = transcriptWords(transcript).length;
-    deps.log.info("recording transcribed", {
-      seconds: transcript.seconds,
-      phrases: transcript.phrases.length,
-      words,
-      ms: Date.now() - started,
-    });
-    if (words === 0) {
+    const silent = heard.filter(({ transcript }) => transcriptWords(transcript).length === 0);
+    if (silent.length > 0) {
+      const which = heard.length > 1 ? ` (${silent.map((s) => s.ref).join(", ")})` : "";
       return failed(
-        "No escuché a nadie hablando en la grabación. Fijate si es el video correcto y si tiene sonido.",
+        `No escuché a nadie hablando en la grabación${which}. Fijate si es el video correcto y si tiene sonido.`,
         false,
       );
     }
-    const data = editTranscriptDocSchema.parse({
-      ...transcript,
-      assetId: recording.id,
-      ref: recording.ref,
-    });
-    documents.push({ kind: "transcript", data, origin: "office" });
+    documents.push({ kind: "transcript", data: joinTranscripts(heard), origin: "office" });
   }
   const outcome = await deps.complete(edit.id, documents);
   return outcome.ok ? "transcribed" : "skipped";

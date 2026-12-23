@@ -117,6 +117,9 @@ Aprobada por el operador, del mismo video de referencia: una toma puede ir en un
 ## Estilo sobrio (C9, 2026-12-23)
 Aprobado por el operador, del mismo video de referencia. Una edición a cámara tiene dos estilos: «Con movimiento» (el de siempre, por defecto) y «Sobrio». Lo elige el operador, no la IA, y no se guarda en la marca: para eso haría falta una migración, y todavía no se sabe si lo va a usar siempre.
 
+## Varias grabaciones (C10, 2026-12-23)
+Aprobada por el operador, del mismo video de referencia (una parte sentado, otra parado). Una edición a cámara admite hasta 4 grabaciones, que van en el video en el orden en que se subieron. No se intercalan: la IA elige qué queda de cada una, sin volver a una anterior, para mantener la regla de no cambiar el orden de lo que se dijo. Se descartó unirlas en un solo archivo: obligaría a recortarlas a una misma medida y a rehacerlo cada vez que se suma una.
+
 ## Queda afuera
 Varias capas de video encima, keyframes, pantalla verde, máscaras, stickers y efectos especiales; publicar solo en redes; instalaciones para otros clientes (se decide después).
 

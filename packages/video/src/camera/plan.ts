@@ -335,8 +335,14 @@ export const cameraPlanDocSchema = z.object({
   captions: editPlanSchema.shape.captions,
   removed: z.array(z.string()),
   doubts: z.array(z.string()),
+  /** The faces marked in the other recordings, by `edit_assets.id` (C10); `face` is the first's. */
+  faces: z
+    .record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }))
+    .optional(),
   /** The recording whose words the numbers are (`edit_assets.id`): another one voids the cut. */
   assetId: z.string().min(1),
+  /** All of them, in order, if there are several (C10); `assetId` is the first. */
+  recordings: z.array(z.string().min(1)).min(2).optional(),
   /** What the operator asked for, if this cut comes from a note. */
   request: z.string().nullable(),
 });
@@ -417,7 +423,7 @@ export function cameraPlanDoc(
   answer: CameraPlanAnswer,
   transcript: Transcript,
   catalog: CameraCatalog,
-  meta: { assetId: string; request: string | null },
+  meta: { assetId: string; recordings?: string[]; request: string | null },
 ): CameraPlanDoc {
   const heard = new Map(transcript.phrases.flatMap((p) => p.words).map((w) => [w.id, w.word]));
   const same = (id: number, word: string) => letters(heard.get(id) ?? "") === letters(word);

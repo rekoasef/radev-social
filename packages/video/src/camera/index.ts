@@ -7,6 +7,7 @@ export * from "./mix";
 export * from "./plan";
 export * from "./prompts";
 export * from "./props";
+export * from "./recordings";
 export * from "./script";
 export * from "./shots";
 export * from "./sound";

@@ -392,8 +392,8 @@ describe("what the on-camera composition gets", () => {
 
   it("plays the light copies in the panel and the good ones in the render, with the same times", () => {
     const [editor, render] = [build("editor"), build("render")];
-    expect(render?.person.src).toBe("prepared/v1.mp4");
-    expect(editor?.person.src).not.toBe(render?.person.src);
+    expect(render?.people[0]?.src).toBe("prepared/v1.mp4");
+    expect(editor?.people[0]?.src).not.toBe(render?.people[0]?.src);
     expect(editor?.pieces).toEqual(render?.pieces);
     expect(render?.covers).toMatchObject([
       { src: "prepared/v2.mp4", kind: "video", source: 45, framing: "cover", x: 0.15 },

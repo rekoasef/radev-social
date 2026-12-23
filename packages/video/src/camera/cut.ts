@@ -28,6 +28,12 @@ export type CutPiece = Range & {
   source: number;
 };
 
+/** Where the recording that is on a second ends (the only one, or one of several: C10). */
+function recordingEnd(transcript: Transcript, second: number): number {
+  const part = transcript.parts?.filter((p) => p.from <= second).at(-1);
+  return part ? part.from + part.seconds : transcript.seconds;
+}
+
 /** The pieces one after the other. Pieces without words in the transcript are skipped. */
 export function cutPieces(transcript: Transcript, pieces: readonly Range[]): CutPiece[] {
   const placed: CutPiece[] = [];
@@ -37,17 +43,18 @@ export function cutPieces(transcript: Transcript, pieces: readonly Range[]): Cut
     const a = phrase?.words.find((w) => w.id === piece.first);
     const b = phrase?.words.find((w) => w.id === piece.last);
     if (!phrase || !a || !b) continue;
+    const limit = recordingEnd(transcript, phrase.start);
     const start = phrase.words[0] === a ? phrase.start - BEFORE_PHRASE : a.start + BEFORE_WORD;
     let end = phrase.words.at(-1) === b ? phrase.end + AFTER_PHRASE : b.end + AFTER_WORD;
     if (i === pieces.length - 1) {
       const next = transcript.phrases.find((p) => p.start > phrase.end)?.start;
       // Inside a phrase the next word comes right after: there is nothing to hold.
       if (phrase.words.at(-1) === b) {
-        end = Math.max(end, Math.min(end + LAST_HOLD, (next ?? transcript.seconds) - 0.05));
+        end = Math.max(end, Math.min(end + LAST_HOLD, Math.min(next ?? limit, limit) - 0.05));
       }
     }
     const source = Math.round(Math.max(0, start) * EDIT_FPS);
-    const frames = Math.round(Math.min(transcript.seconds, end) * EDIT_FPS) - source;
+    const frames = Math.round(Math.min(limit, end) * EDIT_FPS) - source;
     if (frames <= 0) continue;
     placed.push({ first: piece.first, last: piece.last, from, frames, source });
     from += frames;

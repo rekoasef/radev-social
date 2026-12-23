@@ -112,6 +112,30 @@ describe("transcribeEdit", () => {
     expect(other.calls.heard).toHaveLength(1);
   });
 
+  it("joins several recordings in order, and only listens to the new one (C10)", async () => {
+    const assets = [
+      asset("rec", "v1", { recording: true }),
+      asset("filler", "v2"),
+      asset("rec2", "v3", { recording: true }),
+    ];
+    const { deps, calls } = setup({ assets, saved: { ...said, assetId: "rec", ref: "v1" } });
+    expect(await transcribeEdit(deps, { editId: "e1" })).toBe("transcribed");
+    expect(calls.heard).toEqual(["/media/edits/e1/prepared/v3.mp4"]);
+    const joined = calls.completed[0]?.[0]?.data;
+    expect(joined).toMatchObject({
+      assetId: "rec",
+      parts: [
+        { assetId: "rec", from: 0 },
+        { assetId: "rec2", from: 21 },
+      ],
+    });
+
+    const again = setup({ assets, saved: joined });
+    await transcribeEdit(again.deps, { editId: "e1" });
+    expect(again.calls.heard).toEqual([]);
+    expect(again.calls.completed).toEqual([[]]);
+  });
+
   it("says when nobody talks, and does not offer to retry", async () => {
     const { deps, calls } = setup({ said: { seconds: 20, phrases: [] } });
     expect(await transcribeEdit(deps, { editId: "e1" })).toBe("failed");

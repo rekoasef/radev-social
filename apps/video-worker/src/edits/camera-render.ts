@@ -19,7 +19,10 @@ import {
   cameraVideoFrames,
   cameraVideoProps,
   cameraVoiceArgs,
+  cameraVoiceFile,
   checkEditRender,
+  cutPieces,
+  EDIT_FPS,
   EDIT_RENDER_FILE,
   type EditRenderDoc,
   editLoudnessArgs,
@@ -27,6 +30,9 @@ import {
   editTranscriptDocSchema,
   makeEffects,
   makeMusic,
+  partIndexAt,
+  recordingParts,
+  sameRecordings,
   type VideoProbe,
   wavBytes,
   withCameraSound,
@@ -94,7 +100,7 @@ export async function renderCameraEdit(
   const plan = cameraPlanDocSchema.safeParse(planDoc?.data);
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   if (!planDoc || !plan.success) return failed(deps, edit, "No se pudo leer el corte.");
-  if (!transcript.success || transcript.data.assetId !== plan.data.assetId) {
+  if (!transcript.success || !sameRecordings(plan.data, transcript.data)) {
     return failed(deps, edit, "El corte es de otra grabación: volvé al editor.");
   }
   const catalog = cameraCatalogSchema.safeParse(catalogDoc?.data);
@@ -109,9 +115,26 @@ export async function renderCameraEdit(
 
   const assets = await deps.listAssets(edit.id);
   const usable = assets.filter((a) => a.preparedAt && !a.problem);
-  const recording = usable.find((a) => a.id === plan.data.assetId);
-  if (!recording?.preparedFile || !(await deps.exists(recording.preparedFile))) {
-    return failed(deps, edit, "Falta la copia de la grabación: los originales se borraron.");
+  // The recordings, in order; only the ones the cut uses have to be there.
+  const parts = recordingParts(transcript.data);
+  const recordings = parts.map((part) => {
+    const asset = usable.find((a) => a.id === part.assetId);
+    return {
+      file: asset?.preparedFile ?? "",
+      width: asset?.width ?? 0,
+      height: asset?.height ?? 0,
+    };
+  });
+  const used = new Set(
+    cutPieces(transcript.data, plan.data.pieces).map((piece) =>
+      partIndexAt(parts, piece.source / EDIT_FPS),
+    ),
+  );
+  for (const i of used) {
+    const file = recordings[i]?.file;
+    if (!file || !(await deps.exists(file))) {
+      return failed(deps, edit, "Falta la copia de la grabación: los originales se borraron.");
+    }
   }
   for (const cover of plan.data.covers) {
     const asset = usable.find((a) => a.ref === cover.asset);
@@ -149,12 +172,13 @@ export async function renderCameraEdit(
     await deps.makeDir(
       `${folder}/${CAMERA_VOICE_FILE.slice(0, CAMERA_VOICE_FILE.lastIndexOf("/"))}`,
     );
-    await deps.ffmpeg(
-      cameraVoiceArgs(
-        deps.absolute(recording.preparedFile),
-        deps.absolute(`${folder}/${CAMERA_VOICE_FILE}`),
-      ),
-    );
+    const voices: (string | null)[] = [];
+    for (const [i, { file }] of recordings.entries()) {
+      const voice = used.has(i) ? cameraVoiceFile(i) : null;
+      voices.push(voice);
+      if (!voice) continue;
+      await deps.ffmpeg(cameraVoiceArgs(deps.absolute(file), deps.absolute(`${folder}/${voice}`)));
+    }
     const { make } = bare.sound;
     if (make.music) {
       await deps.write(
@@ -171,16 +195,12 @@ export async function renderCameraEdit(
     const placed = await placeTextsBehind(deps, {
       props: bare,
       folder,
-      recording: {
-        file: recording.preparedFile,
-        width: recording.width ?? 0,
-        height: recording.height ?? 0,
-      },
+      recordings,
     });
     const props = withCameraSound(placed, {
       music: make.music ? CAMERA_MUSIC_FILE : null,
       effects: make.effects ? CAMERA_EFFECTS_FILE : null,
-      voice: CAMERA_VOICE_FILE,
+      voices,
     });
 
     const frames = cameraVideoFrames(props);
