@@ -19,6 +19,8 @@ test("el guion se pide, se edita, se guarda y se le piden cambios", async ({ pag
   const page_ = `/edits/${IDS.scriptEdit}`;
   await page.goto(page_);
   await expect(page.locator("#script-heading")).toContainText("Guion para grabar");
+  await page.getByText("Consejos para grabar").click();
+  await expect(page.getByText("Dejá aire arriba de la cabeza")).toBeVisible();
 
   const thirty = page.getByRole("radio", { name: "30 s" });
   await page.locator("label", { has: thirty }).click();

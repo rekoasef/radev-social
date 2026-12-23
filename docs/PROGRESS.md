@@ -10,6 +10,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-23)
 >
+> **▶ Consejos para grabar (misma rama que C10, 2026-12-23):** en «Guion para grabar», una lista plegada con lo que ayuda al corte (aire sobre la cabeza, pared lisa, tomas en horizontal, repetir la frase entera).
+>
 > **▶ C10 hecha (rama `feat/several-recordings`, sale de `feat/sober-style`, 2026-12-23): varias grabaciones por edición (ADR 0037).** Hasta 4, en el orden en que se suben (una parte sentado, otra parado). Cada una se escucha una sola vez y las transcripciones se juntan; la IA sabe de cuál es cada tramo; cada pedazo sale con su video, su cara y su voz limpia. En el panel, la transcripción las separa y la cara se marca en cada una. Sin migración; con una sola, todo queda igual.
 > - Verificado: tipos, 1.925 tests, el recorrido de Playwright (23) y una exportación real por el código del worker con dos grabaciones de distinta medida, mirando los cuadros.
 > - **No probado:** Whisper y la IA con dos grabaciones reales, ni grabaciones del operador.

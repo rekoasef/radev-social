@@ -3,6 +3,7 @@
 // «Guion para grabar» (ADR 0044): on camera, before recording. The AI writes it (the video-worker);
 // here it is read, changed by hand, asked to change and brought back from an older version.
 import {
+  EDIT_RECORDINGS_MAX,
   type EditScriptRequest,
   MAX_SCRIPT_NOTE_CHARS,
   RECORDING_SCRIPT_SECONDS,
@@ -104,6 +105,7 @@ export function RecordingScript({
           largo que elijas, con tu pedido y tus datos. Después lo grabás leyéndolo.
         </p>
       )}
+      <RecordingTips />
       {writing && (
         <p className="text-sm text-ink">
           La IA está escribiendo el guion de unos {request.seconds} s. Tarda un minuto; podés cerrar
@@ -191,6 +193,30 @@ export function RecordingScript({
         <AskScript editId={editId} hasScript={latest !== null} seconds={seconds} dirty={dirty} />
       )}
     </section>
+  );
+}
+
+/** What helps the edit when recording: the words behind the person, the split screen (C7, C8). */
+function RecordingTips() {
+  return (
+    <details className="max-w-[70ch] rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
+      <summary className="cursor-pointer text-ink-dim">Consejos para grabar</summary>
+      <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-ink">
+        <li>Dejá aire arriba de la cabeza: ahí van las palabras gigantes.</li>
+        <li>Mejor delante de una pared lisa y clara, con luz de frente y no detrás tuyo.</li>
+        <li>Apoyá el celular a la altura de los ojos, que no se mueva.</li>
+        <li>Si te equivocás, hacé una pausa y repetí la frase entera: la mala se saca sola.</li>
+        <li>Si hablás de un producto, tenelo en la mano y mostralo cerca de la cara.</li>
+        <li>
+          Filmá aparte tomas cortas de lo que contás. En horizontal entran casi enteras en la
+          pantalla partida.
+        </li>
+        <li>
+          Si querés cambiar de lugar, grabá otro video: podés subir hasta {EDIT_RECORDINGS_MAX}, en
+          el orden en que van.
+        </li>
+      </ul>
+    </details>
   );
 }
 
