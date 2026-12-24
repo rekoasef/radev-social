@@ -6,7 +6,8 @@
 source /usr/local/bin/backup-common.sh
 
 if [ "${1:-}" = "--list" ]; then
-  rclone lsl "$DB_REMOTE" --include 'radev-*.dump.enc' | sort -k4
+  # Tamaño y nombre (la fecha está en el nombre): pedir la fecha gasta una lectura por volcado.
+  rclone lsf "$DB_REMOTE" --format sp --separator '  ' --include 'radev-*.dump.enc' | sort -k2
   exit 0
 fi
 [ "${1:-}" = "--yes" ] || { echo "Esto pisa la base ${PGDATABASE}. Para confirmar: restore.sh --yes [NOMBRE]"; exit 1; }
@@ -25,7 +26,7 @@ load-dump.sh "$work/db.dump"
 
 if [ -d "$MEDIA_DIR" ] && [ -w "$MEDIA_DIR" ]; then
   log "Trayendo media/…"
-  rclone copy "$MEDIA_REMOTE" "$MEDIA_DIR" --quiet
+  rclone copy "$MEDIA_REMOTE" "$MEDIA_DIR" --quiet --size-only
 else
   log "AVISO: ${MEDIA_DIR} no existe o es de solo lectura: media/ no se trajo."
 fi

@@ -37,7 +37,9 @@ if [ -d "$MEDIA_DIR" ]; then
   # que el operador descarga y sube a Drive. Sin edits/ (2026-12-17): los originales en 4K, sus
   # copias y los renders de «Editar mi material» pesan cientos de MB por edición, y con `copy`
   # quedarían para siempre; los originales los tiene el operador y el video final, su descarga.
-  rclone copy "$MEDIA_DIR" "$MEDIA_REMOTE" --quiet --exclude '.*' --exclude 'videos/**' \
+  # --size-only: comparar fechas hace una lectura por archivo, y B2 da 2.500 gratis por día. Al
+  # agotarse, tampoco deja bajar un backup (2026-12-24). El tamaño ya viene en el listado.
+  rclone copy "$MEDIA_DIR" "$MEDIA_REMOTE" --quiet --size-only --exclude '.*' --exclude 'videos/**' \
     --exclude 'edits/**' \
     || fail "no se pudo subir media/"
 fi
