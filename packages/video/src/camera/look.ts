@@ -1,10 +1,15 @@
 // The look of an on-camera video (ADR 0052): its style, types, text animation, set of
-// effects and transition. The
-// code leaves out what the brand's last videos used and the AI chooses among the rest, so that they
+// effects, transition and camera movement. The code leaves out what the brand's last videos used and the AI chooses among the rest, so that they
 // do not all come out the same. What it answers wrong is replaced here: a look never stops a cut.
 // No I/O.
 import { z } from "zod";
 import { CAMERA_MOTION_LABELS, type CameraMotion, cameraMotionSchema } from "./motion";
+import {
+  CAMERA_MOVEMENT_LABELS,
+  type CameraMovementChoice,
+  cameraMovementChoiceSchema,
+  cameraMovementSchema,
+} from "./movements";
 import { SOUND_KIT_LABELS, type SoundKit, soundKitSchema } from "./sound";
 import { CAMERA_STYLE_LABELS, type CameraStyle, cameraStyleSchema } from "./style";
 import {
@@ -21,18 +26,27 @@ export type CameraLook = {
   motion: CameraMotion;
   kit: SoundKit;
   transition: CameraTransitionChoice;
+  movement: CameraMovementChoice;
 };
 type Part = keyof CameraLook;
-const PARTS = ["style", "type", "motion", "kit", "transition"] as const satisfies readonly Part[];
+const PARTS = [
+  "style",
+  "type",
+  "motion",
+  "kit",
+  "transition",
+  "movement",
+] as const satisfies readonly Part[];
 
-/** The library: everything the AI can choose from. The brand's own type and no
- * transition at all are only for the operator. */
+/** The library: everything the AI can choose from. The brand's own type, and no
+ * transition or movement at all, are only for the operator. */
 const LIBRARY: { [P in Part]: readonly CameraLook[P][] } = {
   style: cameraStyleSchema.options,
   type: cameraTypeSchema.options.filter((t) => t !== "brand"),
   motion: cameraMotionSchema.options,
   kit: soundKitSchema.options,
   transition: cameraTransitionSchema.options,
+  movement: cameraMovementSchema.options,
 };
 
 /** How many of the brand's last videos count as recent. */
@@ -50,6 +64,11 @@ const CLASHES: readonly Partial<CameraLook>[] = [
   { style: "sober", transition: "spin" },
   { style: "sober", transition: "flash" },
   { style: "sober", transition: "glitch" },
+  // Jumping closer or coming in crooked takes a video with energy.
+  { style: "sober", movement: "steps" },
+  { style: "sober", movement: "tilt" },
+  { style: "lively", movement: "steps" },
+  { style: "lively", movement: "tilt" },
   // Broken signal, only with the sounds of a screen.
   { kit: "classic", transition: "glitch" },
   { kit: "film", transition: "glitch" },
@@ -62,6 +81,7 @@ export const cameraLookAnswerSchema = z.object({
   motion: z.string().max(20),
   kit: z.string().max(20),
   transition: z.string().max(20),
+  movement: z.string().max(20),
   /** The request or a guide asks for this look: then what was used lately is fine too. */
   asked: z.boolean(),
   /** Why it suits this video, for the operator. */
@@ -76,6 +96,7 @@ export const cameraLookSchema = z.object({
   motion: cameraMotionSchema,
   kit: soundKitSchema,
   transition: cameraTransitionChoiceSchema.default("none"),
+  movement: cameraMovementChoiceSchema.default("none"),
   why: z.string().min(1).nullable(),
 });
 export type CameraLookDoc = z.infer<typeof cameraLookSchema>;
@@ -87,12 +108,14 @@ export const cameraLookOf = (plan: {
   motion?: CameraMotion | undefined;
   sound?: { kit?: SoundKit | undefined } | undefined;
   transition?: CameraTransitionChoice | undefined;
+  movement?: CameraMovementChoice | undefined;
 }): CameraLook => ({
   style: plan.style ?? "lively",
   type: plan.type ?? "brand",
   motion: plan.motion ?? "jump",
   kit: plan.sound?.kit ?? "classic",
   transition: plan.transition ?? "none",
+  movement: plan.movement ?? "none",
 });
 
 export type LookOffer = {
@@ -123,6 +146,7 @@ export function lookOffer(
       motion: left("motion"),
       kit: left("kit"),
       transition: left("transition"),
+      movement: left("movement"),
     },
     fixedType,
   };
@@ -150,8 +174,9 @@ export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): C
   const motion = pick("motion", { style, type });
   const kit = pick("kit", { style, motion });
   const transition = pick("transition", { style, motion, kit });
+  const movement = pick("movement", { style, motion, kit, transition });
   const why = answer?.why.trim();
-  return { style, type, motion, kit, transition, why: replaced || !why ? null : why };
+  return { style, type, motion, kit, transition, movement, why: replaced || !why ? null : why };
 }
 
 /** `look.json`: every option with what it is like, and the ones used lately marked. */
@@ -174,6 +199,7 @@ export function lookJson(offer: LookOffer): string {
       motion: list("motion", CAMERA_MOTION_LABELS),
       kit: list("kit", SOUND_KIT_LABELS),
       transition: list("transition", CAMERA_TRANSITION_LABELS),
+      movement: list("movement", CAMERA_MOVEMENT_LABELS),
       noVanJuntos: CLASHES,
     },
     null,
@@ -185,8 +211,8 @@ export function lookJson(offer: LookOffer): string {
 export const CAMERA_LOOK_RULES = `
 
 ## El look (\`look\`)
-\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`) y la transición que va en algunos cortes (\`transition\`). Elegí un \`id\` de cada uno.
-- Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los cinco vayan en el mismo tono.
+\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición que va en algunos cortes (\`transition\`) y cómo se mueve la cámara mientras habla (\`movement\`). Elegí un \`id\` de cada uno.
+- Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los seis vayan en el mismo tono.
 - No elijas lo que dice \`usadoHacePoco\`: los últimos videos de la marca ya se ven así. Única excepción: que el pedido o una guía pidan ese look; ahí va \`asked\` en true. Si nadie pidió un look, \`asked\` va en false.
 - No juntes lo que está en \`noVanJuntos\`.
 - \`why\`: una frase para el cliente, con lo que tiene este video que pide ese look. Nada de «es moderno» ni «llama la atención»: eso vale para cualquiera.`;

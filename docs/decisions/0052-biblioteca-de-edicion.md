@@ -1,7 +1,7 @@
 # ADR 0052 — Biblioteca de edición: la IA elige el look de cada video a cámara
 
 - Fecha: 2026-12-24
-- Estado: **aceptada** (2026-12-24, por el operador). B1 y B2 programadas el mismo día.
+- Estado: **aceptada** (2026-12-24, por el operador). B1, B2 y B3 programadas el mismo día.
 - Cambia los ADR 0047 y 0048 (el look lo elegía solo el operador) y amplía el 0049 y el 0050.
 
 ## Contexto
@@ -25,7 +25,11 @@ De a una, y cada pieza nueva entra con una muestra que apruebe el operador.
   - «Sobrio» solo con Barrido, Desenfoque o Franja; Interferencia solo con el juego Digital.
   - Toma el lugar del barrido propio de «Con energía» (ADR 0049). Cada una suena con el juego de efectos del video.
   - «Sin transición» es lo de siempre: así quedan las ediciones hechas, y el operador la puede elegir.
-- **B3. Movimientos de cámara.**
+- **B3. Movimientos de cámara** mientras la persona habla, hechos por código. El operador eligió seis sobre una muestra (2026-12-24): Acercamiento, Alejamiento, Escalones, Paneo, Cámara en mano e Inclinada; Subida y Profundidad quedaron afuera.
+  - **Uno por video**, parte del look, en cada parte de la charla. Se suma a los planos y a las palabras fuertes, sin pasar el acercamiento máximo del estilo por más de un toque.
+  - Se frena de a poco mientras hay un cartel, un texto detrás de la persona o el logo al lado de la cara, porque se ubican según dónde está la cabeza. Tampoco va en pantalla partida.
+  - Escalones e Inclinada solo con «Con energía».
+  - «Sin movimiento» es lo de siempre: así quedan las ediciones hechas, y el operador lo puede elegir.
 - **B4. Más letras y animaciones.**
 - **B5. Música:** más temas. Hoy hay uno solo, fabricado por código.
 

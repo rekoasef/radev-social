@@ -10,6 +10,7 @@ import {
   CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
   CAMERA_MOTION_LABELS,
+  CAMERA_MOVEMENT_LABELS,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
@@ -19,6 +20,7 @@ import {
   CAMERA_TYPE_LABELS,
   type CameraFace,
   type CameraMotion,
+  type CameraMovementChoice,
   type CameraPlanDoc,
   type CameraSoundMake,
   type CameraStyle,
@@ -27,6 +29,7 @@ import {
   cameraCaptionsOf,
   cameraLookOf,
   cameraMotionSchema,
+  cameraMovementChoiceSchema,
   cameraSoundOf,
   cameraStyleSchema,
   cameraTransitionChoiceSchema,
@@ -52,6 +55,7 @@ import {
   setBeat,
   setBigText,
   setCameraMotion,
+  setCameraMovement,
   setCameraSound,
   setCameraStyle,
   setCameraText,
@@ -422,6 +426,13 @@ export function CameraCut({
           <MotionChoice
             motion={view.player.motion}
             onChange={(motion) => change((p) => setCameraMotion(p, motion))}
+          />
+        </PanelSection>
+        <PanelSection title="Movimiento de cámara">
+          <MovementChoice
+            movement={plan.movement ?? "none"}
+            parts={view.player.movements?.length ?? 0}
+            onChange={(movement) => change((p) => setCameraMovement(p, movement))}
           />
         </PanelSection>
         <PanelSection title="Transición">
@@ -926,6 +937,7 @@ function LookReason({ plan }: { plan: CameraPlanDoc }) {
       name: CAMERA_TRANSITION_LABELS[look.transition].name,
       same: look.transition === now.transition,
     },
+    { name: CAMERA_MOVEMENT_LABELS[look.movement].name, same: look.movement === now.movement },
   ];
   const changed = parts.filter((part) => !part.same).map((part) => part.name);
   return (
@@ -1001,6 +1013,45 @@ function TypeChoice({
       <p className="text-xs text-ink-dim">
         {CAMERA_TYPE_LABELS[type].hint} En el texto del comienzo, las palabras gigantes, los
         carteles y la placa final.
+      </p>
+    </div>
+  );
+}
+
+/** How the camera keeps moving (ADR 0052). `parts`: on how many stretches of the talk. */
+function MovementChoice({
+  movement,
+  parts,
+  onChange,
+}: {
+  movement: CameraMovementChoice;
+  parts: number;
+  onChange: (movement: CameraMovementChoice) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">
+        Movimiento de cámara del video
+      </label>
+      <select
+        id={id}
+        value={movement}
+        onChange={(e) => onChange(cameraMovementChoiceSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(CAMERA_MOVEMENT_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">
+        {CAMERA_MOVEMENT_LABELS[movement].hint}
+        {movement !== "none" &&
+          (parts === 0
+            ? " En este corte no hay un lugar donde entre bien."
+            : " Se queda quieta mientras hay un cartel o un texto junto a la persona.")}
       </p>
     </div>
   );

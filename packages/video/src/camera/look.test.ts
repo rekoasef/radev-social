@@ -14,6 +14,7 @@ const look = (over: Partial<CameraLook> = {}): CameraLook => ({
   motion: "jump",
   kit: "classic",
   transition: "zoom",
+  movement: "push",
   ...over,
 });
 const answer = (over: Partial<CameraLookAnswer> = {}): CameraLookAnswer => ({
@@ -65,6 +66,7 @@ describe("chooseLook", () => {
       motion: "letters",
       kit: "film",
       transition: "sweep",
+      movement: "pull",
       why: null,
     });
   });
@@ -99,6 +101,17 @@ describe("chooseLook", () => {
     expect(["sweep", "blur", "band"]).toContain(glitch({ style: "sober" }));
   });
 
+  it("jumping closer or coming in crooked, only in a video with energy", () => {
+    const movement = (style: CameraLook["style"], wanted: CameraLook["movement"]) =>
+      chooseLook(answer({ style, movement: wanted, transition: "blur" }), lookOffer([])).movement;
+    for (const wanted of ["steps", "tilt"] as const) {
+      expect(movement("energetic", wanted)).toBe(wanted);
+      expect(movement("lively", wanted)).toBe("push");
+      expect(movement("sober", wanted)).toBe("push");
+    }
+    expect(movement("sober", "pan")).toBe("pan");
+  });
+
   it("the types the brand fixed stay, whatever the AI says", () => {
     const offer = lookOffer([look({ type: "brand" })], "brand");
     const chosen = chooseLook(
@@ -108,6 +121,7 @@ describe("chooseLook", () => {
         kit: "film",
         motion: "letters",
         transition: "band",
+        movement: "pan",
       }),
       offer,
     );
@@ -140,7 +154,7 @@ describe("what the AI reads", () => {
   });
 
   it("a cut from before counts as what it looks like", () => {
-    expect(cameraLookOf({})).toEqual(look({ type: "brand", transition: "none" }));
+    expect(cameraLookOf({})).toEqual(look({ type: "brand", transition: "none", movement: "none" }));
     expect(cameraLookOf({ style: "sober", sound: { kit: "film" } })).toMatchObject({
       style: "sober",
       kit: "film",

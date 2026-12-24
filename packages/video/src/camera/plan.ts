@@ -18,6 +18,7 @@ import {
 import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
+import { cameraMovementChoiceSchema } from "./movements";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
 import { cameraTransitionChoiceSchema } from "./transitions";
@@ -316,6 +317,8 @@ export const cameraPlanDocSchema = z.object({
   motion: cameraMotionSchema.optional(),
   /** What happens on some of its cuts (ADR 0052); none: plain cuts, as always. */
   transition: cameraTransitionChoiceSchema.optional(),
+  /** How the camera keeps moving (ADR 0052); none: only its slow drift, as always. */
+  movement: cameraMovementChoiceSchema.optional(),
   /** The look it started with and why (ADR 0052); what it has now is in each field. */
   look: cameraLookSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */

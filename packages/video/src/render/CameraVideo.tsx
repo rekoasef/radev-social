@@ -26,6 +26,7 @@ import {
   MARK_AT,
   SIGN_LANDS,
 } from "../camera/motion";
+import { movementAt } from "../camera/movements";
 import { signParts } from "../camera/plan";
 import {
   type CameraBehind,
@@ -119,7 +120,15 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 type CameraProps = Pick<
   CameraVideoProps,
-  "format" | "style" | "people" | "pieces" | "shots" | "accents" | "covers" | "transitions"
+  | "format"
+  | "style"
+  | "people"
+  | "pieces"
+  | "shots"
+  | "accents"
+  | "covers"
+  | "transitions"
+  | "movements"
 >;
 
 /** How it gets to a strong word: sober, it glides without a bounce; energetic, all at once. */
@@ -147,15 +156,16 @@ function useCamera(props: CameraProps) {
       : 1;
   // The spring goes a bit past where it lands: never so far that the recording leaves an edge.
   const accent = accentMove(props.accents, frame);
-  const zoom = Math.max(1, zoomAt(props.shots, frame, arrive) + accent.zoom);
-  // In split screen the person goes on, on their part (C8).
+  // In split screen the person goes on, on their part (C8), and the whole picture stays.
   const split = props.covers.some((c) => c.split && frame >= c.from && frame < c.from + c.frames);
+  const going = split ? null : movementAt(props.movements ?? [], frame, { width, height });
+  const zoom = Math.max(1, zoomAt(props.shots, frame, arrive) + accent.zoom + (going?.zoom ?? 0));
   const part = split ? SPLIT[props.format].person : { x: 0, y: 0, width: 1, height: 1 };
   const close = split ? splitZoom(zoom) : zoom;
   const move = split
     ? splitMove(face, close, { width, height }, part)
     : personMove(face, close, { width, height });
-  return { face, part, close, move, accent };
+  return { face, part, close, move, accent, going };
 }
 
 /**
@@ -168,7 +178,7 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
   const { width, height } = useVideoConfig();
   const camera = useCamera(props);
   if (!camera) return <AbsoluteFill>{children}</AbsoluteFill>;
-  const { part, close, move, accent } = camera;
+  const { part, close, move, accent, going } = camera;
   const cues = props.transitions ?? [];
   const back =
     // A transition brings it back its own way.
@@ -179,7 +189,11 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
   return (
     <AbsoluteFill
       style={{
-        transform: `translate(${accent.x * 100}%, ${accent.y * 100}%) scale(${land * accent.scale})`,
+        transform: `translate(${accent.x * 100}%, ${accent.y * 100}%) scale(${land * accent.scale})${
+          going
+            ? ` translate(${going.x * 100}%, ${going.y * 100}%) rotate(${going.rotate}deg) scale(${going.scale})`
+            : ""
+        }`,
         filter: accent.blur > 0 ? "url(#sweep)" : undefined,
       }}
     >

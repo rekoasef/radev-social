@@ -9,6 +9,7 @@ import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import type { CameraMotion } from "./motion";
+import type { CameraMovementChoice } from "./movements";
 import {
   CAMERA_BIG_MAX,
   CAMERA_BIGS_MAX,
@@ -204,6 +205,12 @@ export const setCameraTransition = (
   plan: CameraPlanDoc,
   transition: CameraTransitionChoice,
 ): CameraPlanDoc => ({ ...plan, transition });
+
+/** How the camera keeps moving (ADR 0052). */
+export const setCameraMovement = (
+  plan: CameraPlanDoc,
+  movement: CameraMovementChoice,
+): CameraPlanDoc => ({ ...plan, movement });
 
 /** The word where the logo comes in beside the face, or null: none. */
 export const setLogoAt = (plan: CameraPlanDoc, logoAt: number | null): CameraPlanDoc =>

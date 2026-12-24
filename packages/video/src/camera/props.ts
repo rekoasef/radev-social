@@ -19,6 +19,7 @@ import {
   soundingTexts,
 } from "./mix";
 import type { CameraMotion } from "./motion";
+import { type CameraMovementCue, cameraMovements } from "./movements";
 import {
   CAMERA_HOOK_SECONDS,
   CAMERA_SIGN_SECONDS,
@@ -102,6 +103,8 @@ export type CameraVideoProps = {
   accents: CameraAccent[];
   /** What happens to the picture around some cuts (ADR 0052); none: plain cuts. */
   transitions?: CameraTransitionCue[];
+  /** How the camera keeps moving on each part of the talk (ADR 0052); none: as always. */
+  movements?: CameraMovementCue[];
   /** `source`: the frame of its recording, `people[person]`. */
   pieces: { from: number; frames: number; source: number; person: number }[];
   covers: {
@@ -225,6 +228,7 @@ export type CameraVideoPropsInput = {
     | "type"
     | "motion"
     | "transition"
+    | "movement"
     | "style"
     | "logoAt"
     | "signs"
@@ -395,6 +399,8 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     sober && logoSrc && plan.logoAt != null
       ? wordFrame(transcript, pieces, plan.logoAt, "start")
       : null;
+  const logoSpan =
+    logoAt === null ? [] : [{ from: logoAt, frames: CAMERA_LOGO_SECONDS * EDIT_FPS }];
   const transitions =
     plan.transition && plan.transition !== "none"
       ? cameraTransitions({
@@ -402,10 +408,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           style,
           pieces: placedPieces,
           covers: entered,
-          still: [
-            ...texts.behind,
-            ...(logoAt === null ? [] : [{ from: logoAt, frames: CAMERA_LOGO_SECONDS * EDIT_FPS }]),
-          ],
+          still: [...texts.behind, ...logoSpan],
           talk: cutFrames(pieces),
         })
       : [];
@@ -423,6 +426,22 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       )
     : [];
   const shots = openShots(moves, texts.behind);
+  const movements =
+    plan.movement && plan.movement !== "none" && moves.length > 0
+      ? cameraMovements({
+          kind: plan.movement,
+          style,
+          pieces: placedPieces,
+          shots,
+          still: [
+            ...texts.behind,
+            ...texts.signs,
+            ...(texts.hook ? [{ from: 0, frames: texts.hook.frames }] : []),
+            ...logoSpan,
+            ...covers.filter((c) => c.split),
+          ],
+        })
+      : [];
   const accents =
     style === "energetic" && moves.length > 0
       ? cameraAccents({
@@ -498,6 +517,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     shots,
     accents,
     transitions,
+    movements,
     ...texts,
     hook,
     signs,

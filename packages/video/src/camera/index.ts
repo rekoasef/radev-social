@@ -7,6 +7,7 @@ export * from "./look";
 export * from "./mark";
 export * from "./mix";
 export * from "./motion";
+export * from "./movements";
 export * from "./plan";
 export * from "./prompts";
 export * from "./props";

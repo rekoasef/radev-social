@@ -405,6 +405,7 @@ describe("planCameraEdit", () => {
       motion: "letters",
       kit: "film",
       transition: "blur",
+      movement: "pan",
       asked: false,
       why: "Habla bajo y de algo delicado.",
     };
@@ -419,6 +420,7 @@ describe("planCameraEdit", () => {
       motion: "letters",
       sound: { kit: "film" },
       transition: "blur",
+      movement: "pan",
       look: { why: "Habla bajo y de algo delicado." },
     });
 
@@ -445,6 +447,7 @@ describe("planCameraEdit", () => {
       style: "sober",
       type: "street",
       transition: "blur",
+      movement: "pan",
       look: { type: "editorial", why: "Habla bajo y de algo delicado." },
     });
   });
