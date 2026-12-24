@@ -28,7 +28,7 @@ describe("lookOffer", () => {
   it("offers the whole library to the first video, except the brand's own type", () => {
     const { fresh } = lookOffer([]);
     expect(fresh.style).toHaveLength(3);
-    expect(fresh.type).toHaveLength(6);
+    expect(fresh.type).toHaveLength(11);
     expect(fresh.type).not.toContain("brand");
   });
 
@@ -38,8 +38,18 @@ describe("lookOffer", () => {
       look({ type: "poster", motion: "letters" }),
       look({ type: "street" }),
     ]);
-    expect(fresh.type).toEqual(["editorial", "handmade", "street", "elegant"]);
-    expect(fresh.motion).toEqual(["typewriter", "underline", "highlight"]);
+    expect(fresh.type).not.toContain("impact");
+    expect(fresh.type).not.toContain("poster");
+    expect(fresh.type).toContain("street");
+    expect(fresh.motion).toEqual([
+      "typewriter",
+      "underline",
+      "highlight",
+      "focus",
+      "slam",
+      "curtain",
+      "decode",
+    ]);
   });
 
   it("with three options, only the last video's goes out: there is always something to choose", () => {
@@ -59,7 +69,7 @@ describe("chooseLook", () => {
 
   it("replaces what was used lately or does not exist, without the AI's reason", () => {
     const offer = lookOffer([look()]);
-    const chosen = chooseLook(answer({ style: "energetic", type: "comic" }), offer);
+    const chosen = chooseLook(answer({ style: "energetic", type: "made-up" }), offer);
     expect(chosen).toEqual({
       style: "energetic",
       type: "editorial",
@@ -99,6 +109,20 @@ describe("chooseLook", () => {
     expect(glitch({ kit: "digital" })).toBe("glitch");
     expect(glitch({ kit: "film" })).not.toBe("glitch");
     expect(["sweep", "blur", "band"]).toContain(glitch({ style: "sober" }));
+  });
+
+  it("words that crash in ask for energy, and letters that change, for the digital sounds", () => {
+    const motion = (over: Partial<CameraLook>) => chooseLook(answer(over), lookOffer([]));
+    expect(motion({ style: "energetic", motion: "slam" }).motion).toBe("slam");
+    expect(motion({ style: "lively", motion: "slam" }).motion).not.toBe("slam");
+    expect(motion({ motion: "decode", kit: "digital" })).toMatchObject({
+      motion: "decode",
+      kit: "digital",
+    });
+    // The motion is chosen first: the sounds are the ones that change.
+    expect(motion({ motion: "decode", kit: "film" }).kit).toBe("digital");
+    expect(motion({ style: "sober", motion: "decode" }).motion).not.toBe("decode");
+    expect(motion({ style: "sober", type: "comic" }).type).not.toBe("comic");
   });
 
   it("jumping closer or coming in crooked, only in a video with energy", () => {

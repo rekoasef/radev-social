@@ -58,6 +58,13 @@ const LEAST_OPTIONS = 2;
 const CLASHES: readonly Partial<CameraLook>[] = [
   { style: "sober", kit: "digital" },
   { style: "sober", type: "street" },
+  { style: "sober", type: "comic" },
+  // Words that crash in, only with energy; letters that change, with the sounds of a screen.
+  { style: "sober", motion: "slam" },
+  { style: "lively", motion: "slam" },
+  { kit: "classic", motion: "decode" },
+  { kit: "film", motion: "decode" },
+  { style: "sober", motion: "decode" },
   // Sober, only the quiet ones.
   { style: "sober", transition: "drop" },
   { style: "sober", transition: "zoom" },

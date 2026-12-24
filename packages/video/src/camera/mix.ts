@@ -9,12 +9,14 @@ import {
   byLetter,
   type CameraMotion,
   closingSpeaks,
+  DECODING,
   letterPace,
   lettersIn,
   MARK_AT,
   MARK_FRAMES,
   marksTitle,
   SIGN_LANDS,
+  SLAM_FRAMES,
 } from "./motion";
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
 import type { CoverEnter } from "./shots";
@@ -88,6 +90,8 @@ export function soundingTexts(texts: {
 
 /** Keys closer than this (frames) would be a buzz: some letters go without. */
 const KEY_GAP = 2;
+/** Between two of the letters that change until they are right, in frames. */
+const DECODE_GAP = 4;
 
 /** What the texts sound like: the keys of the typewriter, or the stroke that marks a title. */
 function textCues(texts: readonly SoundingText[], motion: CameraMotion): SoundCue[] {
@@ -102,6 +106,27 @@ function textCues(texts: readonly SoundingText[], motion: CameraMotion): SoundCu
         gain: 0.31 + 0.04 * ((i * 7) % 4),
         pan: i % 2 ? 0.12 : -0.12,
         which: (i * 3 + (i >> 2)) % 4,
+      }));
+    }
+    if (motion === "slam") {
+      const pace = letterPace(motion, lettersIn(text.text), text.frames);
+      let before = 0;
+      return text.text.split(/\s+/).flatMap((word): SoundCue[] => {
+        const at = (text.at + before * pace + SLAM_FRAMES) / EDIT_FPS;
+        before += lettersIn(word);
+        // The short words that only join the others land without a sound.
+        return lettersIn(word) > 3 ? [{ kind: "pop", at, gain: 0.26, pan: 0 }] : [];
+      });
+    }
+    if (motion === "decode") {
+      const letters = lettersIn(text.text);
+      const long = letters * letterPace(motion, letters, text.frames) + DECODING;
+      return Array.from({ length: Math.ceil(long / DECODE_GAP) }, (_, i) => ({
+        kind: "key",
+        at: (text.at + i * DECODE_GAP) / EDIT_FPS,
+        gain: 0.16,
+        pan: i % 2 ? 0.2 : -0.2,
+        which: (i * 3) % 4,
       }));
     }
     if (!byLetter(motion) && marksTitle(motion) && text.marked) {

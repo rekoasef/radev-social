@@ -1,4 +1,4 @@
-// The types of an on-camera video's texts (ADR 0047): six pairs, a big title and another type for the
+// The types of an on-camera video's texts (ADR 0047, 0052): eleven pairs, a big title and another type for the
 // rest of the phrase, or the brand's own for everything. Which words go in each and how big they are
 // is decided here, the same for the panel and the render. No I/O.
 import { z } from "zod";
@@ -12,6 +12,11 @@ export const cameraTypeSchema = z.enum([
   "poster",
   "street",
   "elegant",
+  "retro",
+  "comic",
+  "round",
+  "slab",
+  "wide",
 ]);
 export type CameraType = z.infer<typeof cameraTypeSchema>;
 
@@ -23,6 +28,11 @@ export const CAMERA_TYPE_LABELS: Record<CameraType, { name: string; hint: string
   poster: { name: "Afiche", hint: "Alta y angosta, con letra de pincel." },
   street: { name: "Calle", hint: "De marcador, con una condensada abajo." },
   elegant: { name: "Elegante", hint: "Cursiva con serifa y una condensada espaciada." },
+  retro: { name: "Retro", hint: "Gorda e inclinada, de los setenta, con una condensada abajo." },
+  comic: { name: "Historieta", hint: "De cómic, con letra de lápiz." },
+  round: { name: "Amigable", hint: "Redonda y gorda, con cursiva de pincel." },
+  slab: { name: "Cartel", hint: "Pesada y con base, como un cartel viejo." },
+  wide: { name: "Vanguardia", hint: "Muy ancha y moderna, con una cursiva fina." },
   brand: {
     name: "La de la marca",
     hint: "Una sola letra para todo: la de los títulos de la marca.",
@@ -167,6 +177,79 @@ export const CAMERA_TYPES: Record<Exclude<CameraType, "brand">, TypePair> = {
     },
     scale: 0.45,
     sign: { title: 74, second: 48 },
+  },
+  retro: {
+    title: { family: "Shrikhand", weight: 400, width: 1.07, line: 1.1, capitals: 1.18 },
+    second: {
+      family: "Bebas Neue",
+      weight: 400,
+      width: 0.76,
+      line: 1.1,
+      upper: true,
+      tracking: 0.08,
+    },
+    scale: 0.5,
+    sign: { title: 64, second: 50 },
+  },
+  comic: {
+    title: {
+      family: "Bangers",
+      weight: 400,
+      width: 0.75,
+      line: 1.04,
+      upper: true,
+      tracking: 0.02,
+      tilt: -3,
+    },
+    second: {
+      family: "Patrick Hand",
+      weight: 400,
+      width: 0.7,
+      line: 1.05,
+      capitals: 0.81,
+      colored: true,
+    },
+    scale: 0.62,
+    sign: { title: 80, second: 62 },
+  },
+  round: {
+    title: { family: "Fredoka", weight: 700, width: 0.89, line: 1.04, capitals: 1.05 },
+    second: {
+      family: "Pacifico",
+      weight: 400,
+      width: 0.83,
+      line: 1.45,
+      capitals: 1.34,
+      colored: true,
+    },
+    scale: 0.52,
+    sign: { title: 72, second: 50 },
+  },
+  slab: {
+    title: { family: "Alfa Slab One", weight: 400, width: 1.29, line: 1.1, upper: true },
+    second: { family: "Oswald", weight: 500, width: 1.1, line: 1.35, upper: true, tracking: 0.14 },
+    scale: 0.36,
+    sign: { title: 54, second: 38 },
+  },
+  wide: {
+    title: {
+      family: "Unbounded",
+      weight: 800,
+      width: 1.24,
+      line: 1.12,
+      capitals: 1.42,
+      tracking: -0.03,
+    },
+    second: {
+      family: "Instrument Serif",
+      weight: 400,
+      width: 0.73,
+      line: 1.05,
+      italic: true,
+      capitals: 0.79,
+    },
+    scale: 0.72,
+    sign: { title: 54, second: 60 },
   },
 };
 

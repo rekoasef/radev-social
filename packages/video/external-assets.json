@@ -1,0 +1,176 @@
+{
+  "@fontsource-variable/dm-sans": {
+    "author": "The DM Sans Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/dm-sans",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/fraunces": {
+    "author": "The Fraunces Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/fraunces",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/geist": {
+    "author": "The Geist Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/geist",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/geist-mono": {
+    "author": "The Geist Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/geist-mono",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/hanken-grotesk": {
+    "author": "The Hanken Grotesk Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/hanken-grotesk",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/inter": {
+    "author": "The Inter Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/inter",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/inter-tight": {
+    "author": "The Inter Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/inter-tight",
+    "added": "2026-11-25"
+  },
+  "@fontsource-variable/jetbrains-mono": {
+    "author": "The JetBrains Mono Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/jetbrains-mono",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/manrope": {
+    "author": "The Manrope Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/manrope",
+    "added": "2026-12-09"
+  },
+  "@fontsource-variable/space-grotesk": {
+    "author": "The Space Grotesk Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource-variable/space-grotesk",
+    "added": "2026-12-09"
+  },
+  "@fontsource/alfa-slab-one": {
+    "author": "The Alfa Slab One Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/alfa-slab-one",
+    "added": "2026-12-24"
+  },
+  "@fontsource/anton": {
+    "author": "The Anton Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/anton",
+    "added": "2026-12-23"
+  },
+  "@fontsource/archivo-black": {
+    "author": "The Archivo Black Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/archivo-black",
+    "added": "2026-12-23"
+  },
+  "@fontsource/bangers": {
+    "author": "The Bangers Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/bangers",
+    "added": "2026-12-24"
+  },
+  "@fontsource/bebas-neue": {
+    "author": "The Bebas Neue Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/bebas-neue",
+    "added": "2026-12-23"
+  },
+  "@fontsource/caveat": {
+    "author": "The Caveat Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/caveat",
+    "added": "2026-12-23"
+  },
+  "@fontsource/dm-serif-display": {
+    "author": "Adobe Systems Incorporated, Google LLC",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/dm-serif-display",
+    "added": "2026-12-23"
+  },
+  "@fontsource/fredoka": {
+    "author": "The Fredoka Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/fredoka",
+    "added": "2026-12-24"
+  },
+  "@fontsource/instrument-serif": {
+    "author": "The Instrument Serif Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/instrument-serif",
+    "added": "2026-12-23"
+  },
+  "@fontsource/league-gothic": {
+    "author": "The League Gothic Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/league-gothic",
+    "added": "2026-12-23"
+  },
+  "@fontsource/montserrat": {
+    "author": "The Montserrat Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/montserrat",
+    "added": "2026-12-23"
+  },
+  "@fontsource/oswald": {
+    "author": "The Oswald Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/oswald",
+    "added": "2026-12-24"
+  },
+  "@fontsource/pacifico": {
+    "author": "The Pacifico Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/pacifico",
+    "added": "2026-12-24"
+  },
+  "@fontsource/patrick-hand": {
+    "author": "Patrick Wagesreiter",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/patrick-hand",
+    "added": "2026-12-24"
+  },
+  "@fontsource/permanent-marker": {
+    "author": "Font Diner, Inc.",
+    "license": "Apache-2.0",
+    "source": "https://www.npmjs.com/package/@fontsource/permanent-marker",
+    "added": "2026-12-23"
+  },
+  "@fontsource/playfair-display": {
+    "author": "The Playfair Display Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/playfair-display",
+    "added": "2026-12-23"
+  },
+  "@fontsource/shrikhand": {
+    "author": "Jonny Pinhorn",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/shrikhand",
+    "added": "2026-12-24"
+  },
+  "@fontsource/unbounded": {
+    "author": "The Unbounded Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://www.npmjs.com/package/@fontsource/unbounded",
+    "added": "2026-12-24"
+  },
+  "@fontsource/yellowtail": {
+    "author": "Brian J. Bonislawsky DBA Astigmatic (AOETI)",
+    "license": "Apache-2.0",
+    "source": "https://www.npmjs.com/package/@fontsource/yellowtail",
+    "added": "2026-12-23"
+  }
+}

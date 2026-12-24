@@ -1,6 +1,6 @@
 import { type CSSProperties, Fragment, type ReactNode } from "react";
-import { Easing, interpolate, spring, useVideoConfig } from "remotion";
-import { byLetter, type CameraMotion, MARK_FRAMES } from "../camera/motion";
+import { Easing, interpolate, random, spring, useVideoConfig } from "remotion";
+import { byLetter, type CameraMotion, DECODING, MARK_FRAMES, SLAM_FRAMES } from "../camera/motion";
 import { readableOn } from "./edit-text";
 
 // How the texts come in (ADR 0048): word by word, letter by letter, or marked once they are there.
@@ -22,6 +22,37 @@ function Cursor({ frame }: { frame: number }) {
       }}
     />
   );
+}
+
+/** How long a word of `curtain` takes to rise. */
+const CURTAIN_FRAMES = 10;
+/** What the letters of `decode` go through. */
+const CODE = "ABCDEFGHKLMNPRSTUVXYZ0123456789#%&";
+/** How a word comes in, for the motions that move it whole; `since`: frames since its turn. */
+function wholeWord(motion: CameraMotion, since: number): CSSProperties | null {
+  const p = (frames: number, easing: (n: number) => number) =>
+    interpolate(since, [0, frames], [0, 1], { ...clamp, easing });
+  switch (motion) {
+    case "focus": {
+      const near = p(11, Easing.out(Easing.cubic));
+      return {
+        opacity: near,
+        filter: near < 1 ? `blur(${(1 - near) * 0.35}em)` : undefined,
+        transform: `scale(${1.25 - 0.25 * near})`,
+      };
+    }
+    case "slam": {
+      const down = p(SLAM_FRAMES, Easing.in(Easing.quad));
+      // It gives a little when it lands.
+      const give = since > SLAM_FRAMES ? 0.06 * Math.max(0, 2 - since / SLAM_FRAMES) : 0;
+      return {
+        opacity: since < 0 ? 0 : Math.min(1, 0.3 + down),
+        transform: `scale(${2.6 - 1.6 * down - give})`,
+      };
+    }
+    default:
+      return null;
+  }
 }
 
 /**
@@ -58,46 +89,92 @@ export function MovingLine({
           style={{
             display: "inline-block",
             whiteSpace: "nowrap",
-            ...(byLetter(motion) ? {} : word(i)),
+            ...(byLetter(motion) ? wholeWord(motion, frame - first * pace) : word(i)),
+            // Behind the line it rises from. Once up, whole: its tails and accents go past it.
+            ...(motion === "curtain" && frame - first * pace < CURTAIN_FRAMES
+              ? { clipPath: "inset(-0.12em -0.2em -0.02em)" }
+              : {}),
           }}
         >
-          {byLetter(motion)
-            ? [...part].map((character, j) => {
-                const at = (first + j) * pace;
-                if (motion === "typewriter") {
-                  const last = first + j === letters - 1;
-                  const here = frame >= at && (last || frame < at + pace);
-                  return (
-                    <span
-                      // biome-ignore lint/suspicious/noArrayIndexKey: nor the letters
-                      key={j}
-                      style={{ position: "relative", opacity: frame >= at ? 1 : 0 }}
-                    >
-                      {character}
-                      {here ? <Cursor frame={last ? frame - at : 0} /> : null}
-                    </span>
-                  );
-                }
-                const p = spring({
-                  frame: frame - at,
-                  fps,
-                  config: { damping: 13, stiffness: 220 },
-                });
+          {motion === "curtain" ? (
+            <span
+              style={{
+                display: "inline-block",
+                transform: `translateY(${
+                  115 *
+                  (1 -
+                    interpolate(frame - first * pace, [0, CURTAIN_FRAMES], [0, 1], {
+                      ...clamp,
+                      easing: Easing.out(Easing.cubic),
+                    }))
+                }%)`,
+              }}
+            >
+              {part}
+            </span>
+          ) : byLetter(motion) && !wholeWord(motion, 0) ? (
+            [...part].map((character, j) => {
+              const at = (first + j) * pace;
+              if (motion === "typewriter") {
+                const last = first + j === letters - 1;
+                const here = frame >= at && (last || frame < at + pace);
                 return (
                   <span
                     // biome-ignore lint/suspicious/noArrayIndexKey: nor the letters
                     key={j}
-                    style={{
-                      display: "inline-block",
-                      opacity: Math.min(1, p * 2),
-                      transform: `translateY(${(1 - p) * 0.55}em) rotate(${(1 - p) * 10}deg)`,
-                    }}
+                    style={{ position: "relative", opacity: frame >= at ? 1 : 0 }}
                   >
                     {character}
+                    {here ? <Cursor frame={last ? frame - at : 0} /> : null}
                   </span>
                 );
-              })
-            : part}
+              }
+              if (motion === "decode") {
+                const since = frame - at;
+                const right = since >= DECODING;
+                const seed = `${first + j}-${Math.floor(frame / 2)}`;
+                return (
+                  // The right letter keeps the place: the line never changes its width.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: nor the letters
+                  <span key={j} style={{ position: "relative", display: "inline-block" }}>
+                    <span style={{ opacity: right ? 1 : 0 }}>{character}</span>
+                    {since >= 0 && !right ? (
+                      <span
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          textAlign: "center",
+                          opacity: 0.8,
+                        }}
+                      >
+                        {CODE[Math.floor(random(seed) * CODE.length)]}
+                      </span>
+                    ) : null}
+                  </span>
+                );
+              }
+              const p = spring({
+                frame: frame - at,
+                fps,
+                config: { damping: 13, stiffness: 220 },
+              });
+              return (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: nor the letters
+                  key={j}
+                  style={{
+                    display: "inline-block",
+                    opacity: Math.min(1, p * 2),
+                    transform: `translateY(${(1 - p) * 0.55}em) rotate(${(1 - p) * 10}deg)`,
+                  }}
+                >
+                  {character}
+                </span>
+              );
+            })
+          ) : (
+            part
+          )}
         </span>
       </Fragment>
     );

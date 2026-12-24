@@ -381,7 +381,7 @@ describe("planCameraEdit", () => {
     };
     expect(await typeOf({})).toBe("impact");
     expect(await typeOf({ brandType: "poster" })).toBe("poster");
-    expect(await typeOf({ brandType: "comic" })).toBe("impact");
+    expect(await typeOf({ brandType: "made-up" })).toBe("impact");
     const t = setup([seen, cut()], { edit: branded });
     await t.run();
     const plan = planOf(t.calls)?.data as object;

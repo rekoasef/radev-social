@@ -1,7 +1,7 @@
 # ADR 0052 — Biblioteca de edición: la IA elige el look de cada video a cámara
 
 - Fecha: 2026-12-24
-- Estado: **aceptada** (2026-12-24, por el operador). B1, B2 y B3 programadas el mismo día.
+- Estado: **aceptada** (2026-12-24, por el operador). B1 a B4 programadas el mismo día.
 - Cambia los ADR 0047 y 0048 (el look lo elegía solo el operador) y amplía el 0049 y el 0050.
 
 ## Contexto
@@ -30,7 +30,12 @@ De a una, y cada pieza nueva entra con una muestra que apruebe el operador.
   - Se frena de a poco mientras hay un cartel, un texto detrás de la persona o el logo al lado de la cara, porque se ubican según dónde está la cabeza. Tampoco va en pantalla partida.
   - Escalones e Inclinada solo con «Con energía».
   - «Sin movimiento» es lo de siempre: así quedan las ediciones hechas, y el operador lo puede elegir.
-- **B4. Más letras y animaciones.**
+- **B4. Más letras y animaciones.** El operador eligió sobre dos muestras (2026-12-24).
+  - **Letras:** Retro, Historieta, Amigable, Cartel y Vanguardia, que se suman a las seis de antes (ADR 0047). Tecno quedó afuera.
+  - **Animaciones:** Enfoque, Golpe, Persiana y Descifrado, que se suman a las cinco de antes (ADR 0048). Vuelta y Neón quedaron afuera.
+  - Golpe solo con «Con energía»; Descifrado solo con el juego Digital y nunca en «Sobrio»; Historieta nunca en «Sobrio».
+  - Golpe suena cuando cae cada palabra larga y Descifrado mientras cambian las letras. Enfoque y Persiana, sin sonido.
+  - El registro de licencias es `packages/video/external-assets.json`, y su test es `src/external-assets.test.ts`.
 - **B5. Música:** más temas. Hoy hay uno solo, fabricado por código.
 
 ## Licencias

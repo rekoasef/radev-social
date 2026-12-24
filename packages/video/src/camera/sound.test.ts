@@ -152,6 +152,18 @@ describe("the music of an on-camera video", () => {
     expect(kinds("letters")).toEqual([]);
   });
 
+  it("a word that crashes in sounds when it lands, and letters that change tick until they stop", () => {
+    const texts = [{ text: "Lo primero", at: 30, frames: 90, marked: true }];
+    const settingsOnly = { plan: plan({ ...settings, music: false }), texts };
+    const cues = (motion: "slam" | "decode", kind: string) =>
+      (make({ ...settingsOnly, motion }).effects ?? [])
+        .filter((c) => c.kind === kind && c.at < 3)
+        .map((c) => Math.round(c.at * EDIT_FPS));
+    // «Lo» lands without a sound: 2 letters before «primero», and what it takes to fall.
+    expect(cues("slam", "pop")).toContain(38);
+    expect(cues("decode", "key")).toEqual([30, 34, 38, 42, 46]);
+  });
+
   it("gives each strong effect its sound instead of the pop", () => {
     const cues = make({
       plan: plan({ ...settings, music: false }),

@@ -3,7 +3,7 @@ import { byLetter, cameraMotionSchema, letterPace, lettersIn, marksTitle } from 
 
 describe("how the texts come in (ADR 0048)", () => {
   it("has a long text all there before half of its time", () => {
-    for (const motion of ["letters", "typewriter"] as const) {
+    for (const motion of cameraMotionSchema.options.filter(byLetter)) {
       for (const letters of [3, 24, 80]) {
         for (const frames of [15, 36, 75]) {
           expect(letterPace(motion, letters, frames) * letters).toBeLessThanOrEqual(frames / 2);
