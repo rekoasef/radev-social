@@ -1,0 +1,161 @@
+// The look of an on-camera video (ADR 0052): its style, types, text animation and set of effects. The
+// code leaves out what the brand's last videos used and the AI chooses among the rest, so that they
+// do not all come out the same. What it answers wrong is replaced here: a look never stops a cut.
+// No I/O.
+import { z } from "zod";
+import { CAMERA_MOTION_LABELS, type CameraMotion, cameraMotionSchema } from "./motion";
+import { SOUND_KIT_LABELS, type SoundKit, soundKitSchema } from "./sound";
+import { CAMERA_STYLE_LABELS, type CameraStyle, cameraStyleSchema } from "./style";
+import { CAMERA_TYPE_LABELS, type CameraType, cameraTypeSchema } from "./type";
+
+export type CameraLook = {
+  style: CameraStyle;
+  type: CameraType;
+  motion: CameraMotion;
+  kit: SoundKit;
+};
+type Part = keyof CameraLook;
+const PARTS = ["style", "type", "motion", "kit"] as const satisfies readonly Part[];
+
+/** The library: everything the AI can choose from. The brand's own type is only for the operator. */
+const LIBRARY: { [P in Part]: readonly CameraLook[P][] } = {
+  style: cameraStyleSchema.options,
+  type: cameraTypeSchema.options.filter((t) => t !== "brand"),
+  motion: cameraMotionSchema.options,
+  kit: soundKitSchema.options,
+};
+
+/** How many of the brand's last videos count as recent. */
+export const LOOK_RECENT = 2;
+/** With fewer than this left there is nothing to choose: only the last video's goes out. */
+const LEAST_OPTIONS = 2;
+
+/** What does not go together, whatever the topic. */
+const CLASHES: readonly Partial<CameraLook>[] = [
+  { style: "sober", kit: "digital" },
+  { style: "sober", type: "street" },
+];
+
+/** The AI's answer, as loose as it can be: `chooseLook` decides what counts. */
+export const cameraLookAnswerSchema = z.object({
+  style: z.string().max(20),
+  type: z.string().max(20),
+  motion: z.string().max(20),
+  kit: z.string().max(20),
+  /** The request or a guide asks for this look: then what was used lately is fine too. */
+  asked: z.boolean(),
+  /** Why it suits this video, for the operator. */
+  why: z.string().max(240),
+});
+export type CameraLookAnswer = z.infer<typeof cameraLookAnswerSchema>;
+
+/** What the cut keeps: the look it started with and why (null: the code had to choose a part). */
+export const cameraLookSchema = z.object({
+  style: cameraStyleSchema,
+  type: cameraTypeSchema,
+  motion: cameraMotionSchema,
+  kit: soundKitSchema,
+  why: z.string().min(1).nullable(),
+});
+export type CameraLookDoc = z.infer<typeof cameraLookSchema>;
+
+/** The look a cut has now; what an old one does not say is what it looks like without it. */
+export const cameraLookOf = (plan: {
+  style?: CameraStyle | undefined;
+  type?: CameraType | undefined;
+  motion?: CameraMotion | undefined;
+  sound?: { kit?: SoundKit | undefined } | undefined;
+}): CameraLook => ({
+  style: plan.style ?? "lively",
+  type: plan.type ?? "brand",
+  motion: plan.motion ?? "jump",
+  kit: plan.sound?.kit ?? "classic",
+});
+
+export type LookOffer = {
+  /** What the AI can choose, part by part. */
+  fresh: { [P in Part]: readonly CameraLook[P][] };
+  /** The types the brand fixed (ADR 0047); null: the AI chooses them. */
+  fixedType: CameraType | null;
+};
+
+/** What there is to choose for a new video. `recent`: the brand's last ones, the newest first. */
+export function lookOffer(
+  recent: readonly CameraLook[],
+  fixedType: CameraType | null = null,
+): LookOffer {
+  const left = <P extends Part>(part: P): readonly CameraLook[P][] => {
+    const all = LIBRARY[part];
+    for (let videos = LOOK_RECENT; videos > 0; videos--) {
+      const used = new Set(recent.slice(0, videos).map((look) => look[part]));
+      const rest = all.filter((option) => !used.has(option));
+      if (rest.length >= LEAST_OPTIONS) return rest;
+    }
+    return all;
+  };
+  return {
+    fresh: { style: left("style"), type: left("type"), motion: left("motion"), kit: left("kit") },
+    fixedType,
+  };
+}
+
+const clashes = (look: Partial<CameraLook>) =>
+  CLASHES.some((clash) => PARTS.every((p) => clash[p] === undefined || clash[p] === look[p]));
+
+/** The look of the video: the AI's where it can be, and the first that goes with the rest where not. */
+export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): CameraLookDoc {
+  let replaced = answer === null;
+  const pick = <P extends Part>(part: P, before: Partial<CameraLook>): CameraLook[P] => {
+    const goes = (option: CameraLook[P]) => !clashes({ ...before, [part]: option });
+    const options = answer?.asked ? LIBRARY[part] : offer.fresh[part];
+    const wanted = options.find((option) => option === answer?.[part]);
+    if (wanted !== undefined && goes(wanted)) return wanted;
+    replaced = true;
+    return (offer.fresh[part].find(goes) ??
+      LIBRARY[part].find(goes) ??
+      LIBRARY[part][0]) as CameraLook[P];
+  };
+  const style = pick("style", {});
+  // The brand's types are the operator's word: nothing is said against them.
+  const type = offer.fixedType ?? pick("type", { style });
+  const motion = pick("motion", { style, type });
+  const kit = pick("kit", { style, motion });
+  const why = answer?.why.trim();
+  return { style, type, motion, kit, why: replaced || !why ? null : why };
+}
+
+/** `look.json`: every option with what it is like, and the ones used lately marked. */
+export function lookJson(offer: LookOffer): string {
+  const list = <P extends Part>(
+    part: P,
+    labels: Record<CameraLook[P], { name: string; hint: string }>,
+  ) =>
+    LIBRARY[part].map((id) => ({
+      id,
+      ...labels[id],
+      ...(offer.fresh[part].includes(id) ? {} : { usadoHacePoco: true }),
+    }));
+  return JSON.stringify(
+    {
+      style: list("style", CAMERA_STYLE_LABELS),
+      type: offer.fixedType
+        ? [{ id: offer.fixedType, ...CAMERA_TYPE_LABELS[offer.fixedType], fijoDeLaMarca: true }]
+        : list("type", CAMERA_TYPE_LABELS),
+      motion: list("motion", CAMERA_MOTION_LABELS),
+      kit: list("kit", SOUND_KIT_LABELS),
+      noVanJuntos: CLASHES,
+    },
+    null,
+    1,
+  );
+}
+
+/** Added to the cut's rules when it has to choose a look. */
+export const CAMERA_LOOK_RULES = `
+
+## El look (\`look\`)
+\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`) y los efectos de sonido (\`kit\`). Elegí un \`id\` de cada uno.
+- Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los cuatro vayan en el mismo tono.
+- No elijas lo que dice \`usadoHacePoco\`: los últimos videos de la marca ya se ven así. Única excepción: que el pedido o una guía pidan ese look; ahí va \`asked\` en true. Si nadie pidió un look, \`asked\` va en false.
+- No juntes lo que está en \`noVanJuntos\`.
+- \`why\`: una frase para el cliente, con lo que tiene este video que pide ese look. Nada de «es moderno» ni «llama la atención»: eso vale para cualquiera.`;

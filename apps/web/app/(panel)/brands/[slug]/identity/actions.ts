@@ -133,17 +133,20 @@ export async function saveVideoTypeAction(
 ): Promise<VideoTypeState> {
   await requireOperator();
   const parsed = z
-    .object({ slug: z.string().min(1), type: cameraTypeSchema })
+    .object({ slug: z.string().min(1), type: z.union([z.literal(""), cameraTypeSchema]) })
     .safeParse({ slug: form.get("slug"), type: form.get("type") });
   if (!parsed.success) return { status: "error", message: "Elegí una de la lista." };
   const brand = await getBrandBySlug(db, parsed.data.slug);
   if (!brand || brand.archivedAt) {
     return { status: "error", message: "Esa marca no existe o está archivada." };
   }
-  await setBrandVideoType(db, brand.id, parsed.data.type);
+  const type = parsed.data.type || null;
+  await setBrandVideoType(db, brand.id, type);
   revalidatePath(`/brands/${brand.slug}/identity`);
   return {
     status: "ok",
-    message: `Guardado: los videos nuevos arrancan con «${CAMERA_TYPE_LABELS[parsed.data.type].name}».`,
+    message: type
+      ? `Guardado: los videos nuevos arrancan con «${CAMERA_TYPE_LABELS[type].name}».`
+      : "Guardado: la IA elige las tipografías de cada video nuevo.",
   };
 }

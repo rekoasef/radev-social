@@ -15,6 +15,7 @@ import {
   phraseOfWord,
   wordFrame,
 } from "./cut";
+import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
 import { soundKitSchema } from "./sound";
@@ -274,6 +275,8 @@ export const cameraPlanAnswerSchema = z.object({
     beatAt: z.number().int().min(0),
     silence: z.object(wordRange).nullable(),
   }),
+  /** The look, only in a video's first cut (ADR 0052); null: it already has one. */
+  look: cameraLookAnswerSchema.nullable(),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -310,6 +313,8 @@ export const cameraPlanDocSchema = z.object({
   type: cameraTypeSchema.optional(),
   /** How its texts come in (ADR 0048); none: word by word, as always. */
   motion: cameraMotionSchema.optional(),
+  /** The look it started with and why (ADR 0052); what it has now is in each field. */
+  look: cameraLookSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
   logoAt: z.number().int().min(0).nullable().optional(),
   /** The steps (C6a); cuts made before have none. */

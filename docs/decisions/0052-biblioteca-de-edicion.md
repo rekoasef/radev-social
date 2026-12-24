@@ -1,7 +1,7 @@
 # ADR 0052 — Biblioteca de edición: la IA elige el look de cada video a cámara
 
 - Fecha: 2026-12-24
-- Estado: **idea aprobada** por el operador (2026-12-24); el detalle espera su revisión. Sin programar.
+- Estado: **aceptada** (2026-12-24, por el operador). B1 programada el mismo día.
 - Cambia los ADR 0047 y 0048 (el look lo elegía solo el operador) y amplía el 0049 y el 0050.
 
 ## Contexto
@@ -11,9 +11,9 @@ El ADR 0040 descartó que la IA eligiera el estilo de los documentales porque ti
 
 ## Decisión
 1. **El look** de un video son sus elecciones de la biblioteca: letras, animación de los textos, estilo y juego de sonido. Más adelante, también transición y música.
-2. **El código acota y la IA elige.** De cada grupo, el código saca lo que usaron los 2 últimos videos a cámara de la marca, sin contar los descartados; la IA elige entre lo que queda, según el tema y el tono, y dice por qué en una frase. Va en el mismo pedido del corte, sin una llamada más.
+2. **El código acota y la IA elige.** De cada grupo, el código saca lo que usaron los 2 últimos videos a cámara de la marca, sin contar los descartados (en los grupos de tres opciones, solo lo del último: si no, quedaría una sola); la IA elige entre lo que queda, según el tema y el tono, y dice por qué en una frase. Va en el mismo pedido del corte, sin una llamada más.
 3. **Combinaciones que no van:** una lista corta en código (por ejemplo, «Sobrio» con el juego Digital). Se valida; si la IA contesta algo que no está o no combina, el código pone lo primero permitido y el corte no se frena.
-4. **Manda el operador.** Todo se sigue cambiando en el corte. Rehacer el corte, o que lo devuelva el chequeo (ADR 0051), no cambia el look. Si la marca fijó sus letras en Identidad, se usan esas y la IA no las elige.
+4. **Manda el operador.** Si el pedido o una guía piden un look, se puede repetir uno usado hace poco. Todo se sigue cambiando en el corte. Rehacer el corte, o que lo devuelva el chequeo (ADR 0051), no cambia el look. Si la marca fijó sus letras en Identidad, se usan esas y la IA no las elige; ahí mismo se puede volver a «La IA elige en cada video», que es como arranca una marca.
 5. **Las ediciones hechas no cambian.**
 
 ## Etapas

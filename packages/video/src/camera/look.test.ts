@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  type CameraLook,
+  type CameraLookAnswer,
+  cameraLookOf,
+  chooseLook,
+  lookJson,
+  lookOffer,
+} from "./look";
+
+const look = (over: Partial<CameraLook> = {}): CameraLook => ({
+  style: "lively",
+  type: "impact",
+  motion: "jump",
+  kit: "classic",
+  ...over,
+});
+const answer = (over: Partial<CameraLookAnswer> = {}): CameraLookAnswer => ({
+  ...look(),
+  asked: false,
+  why: "Es un consejo rápido.",
+  ...over,
+});
+
+describe("lookOffer", () => {
+  it("offers the whole library to the first video, except the brand's own type", () => {
+    const { fresh } = lookOffer([]);
+    expect(fresh.style).toHaveLength(3);
+    expect(fresh.type).toHaveLength(6);
+    expect(fresh.type).not.toContain("brand");
+  });
+
+  it("leaves out what the last two videos used, and what older ones used comes back", () => {
+    const { fresh } = lookOffer([
+      look(),
+      look({ type: "poster", motion: "letters" }),
+      look({ type: "street" }),
+    ]);
+    expect(fresh.type).toEqual(["editorial", "handmade", "street", "elegant"]);
+    expect(fresh.motion).toEqual(["typewriter", "underline", "highlight"]);
+  });
+
+  it("with three options, only the last video's goes out: there is always something to choose", () => {
+    const { fresh } = lookOffer([look(), look({ style: "sober", kit: "film" })]);
+    expect(fresh.style).toEqual(["energetic", "sober"]);
+    expect(fresh.kit).toEqual(["film", "digital"]);
+  });
+});
+
+describe("chooseLook", () => {
+  it("takes the AI's look and its reason when all of it can be", () => {
+    expect(chooseLook(answer({ type: "poster" }), lookOffer([]))).toEqual({
+      ...look({ type: "poster" }),
+      why: "Es un consejo rápido.",
+    });
+  });
+
+  it("replaces what was used lately or does not exist, without the AI's reason", () => {
+    const offer = lookOffer([look()]);
+    const chosen = chooseLook(answer({ style: "energetic", type: "comic" }), offer);
+    expect(chosen).toEqual({
+      style: "energetic",
+      type: "editorial",
+      motion: "letters",
+      kit: "film",
+      why: null,
+    });
+  });
+
+  it("without an answer, still gives a look", () => {
+    expect(chooseLook(null, lookOffer([look()]))).toMatchObject({ style: "energetic", why: null });
+  });
+
+  it("what the operator or a guide asked for can repeat", () => {
+    const sober = look({ style: "sober", type: "elegant" });
+    const asked = answer({ ...sober, asked: true, why: "Lo pediste sobrio." });
+    expect(chooseLook(asked, lookOffer([sober]))).toEqual({ ...sober, why: "Lo pediste sobrio." });
+  });
+
+  it("does not put together what clashes, not even when asked", () => {
+    for (const asked of [true, false]) {
+      const chosen = chooseLook(
+        answer({ style: "sober", type: "street", kit: "digital", asked }),
+        lookOffer([]),
+      );
+      expect(chosen.style).toBe("sober");
+      expect(chosen.type).not.toBe("street");
+      expect(chosen.kit).not.toBe("digital");
+    }
+  });
+
+  it("the types the brand fixed stay, whatever the AI says", () => {
+    const offer = lookOffer([look({ type: "brand" })], "brand");
+    const chosen = chooseLook(
+      answer({ style: "sober", type: "poster", kit: "film", motion: "letters" }),
+      offer,
+    );
+    expect(chosen).toMatchObject({ type: "brand", why: "Es un consejo rápido." });
+  });
+
+  it("from any two last videos and any answer, never a clash nor a repeat of the last one", () => {
+    const all = lookOffer([]).fresh;
+    const looks = all.style.flatMap((style) =>
+      all.type.flatMap((type) => all.kit.map((kit) => look({ style, type, kit }))),
+    );
+    for (const last of looks) {
+      const offer = lookOffer([last]);
+      for (const wanted of looks) {
+        const { style, type, kit } = chooseLook(answer(wanted), offer);
+        expect(style).not.toBe(last.style);
+        expect(type).not.toBe(last.type);
+        expect(style === "sober" && (kit === "digital" || type === "street")).toBe(false);
+      }
+    }
+  });
+});
+
+describe("what the AI reads", () => {
+  it("marks what was used lately, and says when the types are the brand's", () => {
+    const seen = JSON.parse(lookJson(lookOffer([look()], "poster")));
+    expect(seen.style[0]).toMatchObject({ id: "lively", usadoHacePoco: true });
+    expect(seen.style[1]).not.toHaveProperty("usadoHacePoco");
+    expect(seen.type).toMatchObject([{ id: "poster", fijoDeLaMarca: true }]);
+  });
+
+  it("a cut from before counts as what it looks like", () => {
+    expect(cameraLookOf({})).toEqual(look({ type: "brand" }));
+    expect(cameraLookOf({ style: "sober", sound: { kit: "film" } })).toMatchObject({
+      style: "sober",
+      kit: "film",
+    });
+  });
+});

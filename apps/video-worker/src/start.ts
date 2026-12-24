@@ -71,6 +71,7 @@ import {
   listEditsToClean,
   listMediaFolder,
   listPillars,
+  listRecentCameraPlans,
   listStuckEdits,
   listStuckVideos,
   listVideoDoneTopics,
@@ -97,6 +98,7 @@ import {
   createCommonsClient,
   EDIT_MUSIC_BED,
   imagesDocSchema,
+  LOOK_RECENT,
   MUSIC_BED_RATE,
   musicBed,
   probeArgs,
@@ -607,6 +609,7 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                 ...shared,
                 currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
                 saveDocument: (id, document) => addEditDocument(db, { editId: id, ...document }),
+                recentPlans: (edit) => listRecentCameraPlans(db, edit, LOOK_RECENT),
               },
               job.data,
             )

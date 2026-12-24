@@ -21,7 +21,7 @@ import {
   type PauseReason,
   type RecordingScriptSeconds,
 } from "@radev/core";
-import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   type Edit,
   type EditAsset,
@@ -571,6 +571,37 @@ export async function getCurrentEditDocument(
     .orderBy(desc(editDocuments.version))
     .limit(1);
   return doc ?? null;
+}
+
+/**
+ * The current cut of the last on-camera edits of a brand (or of none), the newest first, without
+ * this one, the discarded ones and those with no cut yet (ADR 0052).
+ */
+export async function listRecentCameraPlans(
+  db: Executor,
+  edit: Pick<Edit, "id" | "brandId">,
+  limit: number,
+): Promise<unknown[]> {
+  const hasPlan = db
+    .select({ one: sql`1` })
+    .from(editDocuments)
+    .where(and(eq(editDocuments.editId, edits.id), eq(editDocuments.kind, "plan")));
+  const recent = await db
+    .select({ id: edits.id })
+    .from(edits)
+    .where(
+      and(
+        eq(edits.kind, "camera"),
+        ne(edits.id, edit.id),
+        ne(edits.stage, "archived"),
+        edit.brandId ? eq(edits.brandId, edit.brandId) : isNull(edits.brandId),
+        exists(hasPlan),
+      ),
+    )
+    .orderBy(desc(edits.createdAt))
+    .limit(limit);
+  const plans = await Promise.all(recent.map(({ id }) => getCurrentEditDocument(db, id, "plan")));
+  return plans.flatMap((plan) => (plan ? [plan.data] : []));
 }
 
 /** Every version of a document, oldest first. */

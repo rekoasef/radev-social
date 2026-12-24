@@ -139,7 +139,7 @@ export async function setBrandVideoClosing(
     .where(eq(brands.id, brandId));
 }
 
-/** The types the brand's new on-camera videos start with (ADR 0047); null: the usual ones. */
+/** The types the brand's new on-camera videos start with (ADR 0047); null: the AI chooses (ADR 0052). */
 export async function setBrandVideoType(
   db: Database,
   brandId: string,

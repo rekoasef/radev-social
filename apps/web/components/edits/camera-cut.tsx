@@ -13,6 +13,7 @@ import {
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
+  CAMERA_STYLE_LABELS,
   CAMERA_TEXT_MAX,
   CAMERA_TYPE_LABELS,
   type CameraFace,
@@ -22,8 +23,10 @@ import {
   type CameraStyle,
   type CameraType,
   cameraCaptionsOf,
+  cameraLookOf,
   cameraMotionSchema,
   cameraSoundOf,
+  cameraStyleSchema,
   cameraTypeSchema,
   coverDrift,
   DEFAULT_MARK_SIZE,
@@ -398,6 +401,7 @@ export function CameraCut({
             ))}
           </ul>
         )}
+        <LookReason plan={plan} />
         <PanelSection title="Estilo">
           <StyleChoice
             style={view.player.style}
@@ -897,23 +901,30 @@ const signAt = (plan: CameraPlanDoc, id: number) => plan.signs?.find((s) => s.at
 const bigAt = (plan: CameraPlanDoc, id: number) => plan.big?.find((b) => b.at === id);
 const stepAt = (plan: CameraPlanDoc, id: number) => plan.steps?.find((s) => s.at === id);
 
-const STYLES: { value: CameraStyle; name: string; hint: string }[] = [
-  {
-    value: "lively",
-    name: "Con movimiento",
-    hint: "Acercamientos marcados, tomas que entran de costado y la palabra que se dice, en color.",
-  },
-  {
-    value: "energetic",
-    name: "Con energía",
-    hint: "Golpes de zoom, barridos entre cortes, un temblor corto y luces. Pocos, para que se noten.",
-  },
-  {
-    value: "sober",
-    name: "Sobrio",
-    hint: "Cámara casi quieta, subtítulos chicos, cortes secos y el logo un momento al lado de la cara.",
-  },
-];
+/** Why the AI chose this look (ADR 0052), and what the operator changed of it. */
+function LookReason({ plan }: { plan: CameraPlanDoc }) {
+  const { look } = plan;
+  if (!look) return null;
+  const now = cameraLookOf(plan);
+  const parts = [
+    { name: CAMERA_STYLE_LABELS[look.style].name, same: look.style === now.style },
+    { name: CAMERA_TYPE_LABELS[look.type].name, same: look.type === now.type },
+    { name: CAMERA_MOTION_LABELS[look.motion].name, same: look.motion === now.motion },
+    { name: SOUND_KIT_LABELS[look.kit].name, same: look.kit === now.kit },
+  ];
+  const changed = parts.filter((part) => !part.same).map((part) => part.name);
+  return (
+    <PanelSection title="Por qué este look">
+      <p className="text-sm text-ink">
+        {look.why ?? "Se eligió para que no se repita el de los últimos videos."}
+      </p>
+      <p className="text-xs text-ink-dim">
+        Arrancó con: {parts.map((part) => part.name).join(" · ")}.
+        {changed.length > 0 && ` Cambiaste: ${changed.join(", ")}.`}
+      </p>
+    </PanelSection>
+  );
+}
 
 /** How the video looks (C9). */
 function StyleChoice({
@@ -927,18 +938,18 @@ function StyleChoice({
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="sr-only">Estilo del video</legend>
-      {STYLES.map((option) => (
-        <label key={option.value} className="flex items-start gap-2 text-sm text-ink">
+      {cameraStyleSchema.options.map((value) => (
+        <label key={value} className="flex items-start gap-2 text-sm text-ink">
           <input
             type="radio"
             name={name}
-            checked={style === option.value}
-            onChange={() => onChange(option.value)}
+            checked={style === value}
+            onChange={() => onChange(value)}
             className="mt-0.5 accent-[var(--color-ink)]"
           />
           <span>
-            {option.name}
-            <span className="block text-xs text-ink-dim">{option.hint}</span>
+            {CAMERA_STYLE_LABELS[value].name}
+            <span className="block text-xs text-ink-dim">{CAMERA_STYLE_LABELS[value].hint}</span>
           </span>
         </label>
       ))}

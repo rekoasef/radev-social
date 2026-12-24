@@ -16,7 +16,8 @@ export function VideoTypeForm({
   readOnly,
 }: {
   slug: string;
-  type: CameraType;
+  /** null: the AI chooses them in each video (ADR 0052). */
+  type: CameraType | null;
   readOnly: boolean;
 }) {
   const [state, action, pending] = useActionState(saveVideoTypeAction, idle);
@@ -31,18 +32,26 @@ export function VideoTypeForm({
       <select
         id={id}
         name="type"
-        value={chosen}
+        value={chosen ?? ""}
         disabled={readOnly}
-        onChange={(e) => setChosen(cameraTypeSchema.parse(e.currentTarget.value))}
+        onChange={(e) => {
+          const { value } = e.currentTarget;
+          setChosen(value === "" ? null : cameraTypeSchema.parse(value));
+        }}
         className="studio-field h-9 text-sm"
       >
+        <option value="">La IA elige en cada video</option>
         {Object.entries(CAMERA_TYPE_LABELS).map(([value, { name }]) => (
           <option key={value} value={value}>
             {name}
           </option>
         ))}
       </select>
-      <p className="text-xs text-ink-dim">{CAMERA_TYPE_LABELS[chosen].hint}</p>
+      <p className="text-xs text-ink-dim">
+        {chosen
+          ? CAMERA_TYPE_LABELS[chosen].hint
+          : "Según el tema, sin repetir las de los dos últimos videos."}
+      </p>
       {!readOnly && (
         <button type="submit" disabled={pending} className="console-button self-start">
           {pending ? "Guardando…" : "Guardar las tipografías"}

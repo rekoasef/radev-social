@@ -141,6 +141,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   mark: null,
   closing: "",
   logoAt: null,
+  look: null,
   music: { beatAt: 14, silence: null },
   removed: [],
   doubts: [],

@@ -14,7 +14,6 @@ import {
   cameraTypeSchema,
   colorLookOf,
   colorSchema,
-  DEFAULT_CAMERA_TYPE,
   isNaturalColor,
 } from "@radev/video";
 import type { Metadata } from "next";
@@ -121,7 +120,7 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
         </p>
         <VideoTypeForm
           slug={brand.slug}
-          type={videoType.success ? videoType.data : DEFAULT_CAMERA_TYPE}
+          type={videoType.success ? videoType.data : null}
           readOnly={brand.archivedAt !== null}
         />
       </section>

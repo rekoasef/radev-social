@@ -1,4 +1,5 @@
 import type { Transcript } from "../transcript";
+import { CAMERA_LOOK_RULES } from "./look";
 import { cameraBeatWord } from "./mix";
 import {
   type CameraCatalog,
@@ -45,6 +46,8 @@ export function cameraPlanRules(input: {
   hasScript?: boolean;
   /** More than one recording (C10). */
   several?: boolean;
+  /** A first cut: it chooses the look too (ADR 0052). */
+  hasLook?: boolean;
 }): string {
   const several = input.several
     ? `
@@ -70,6 +73,9 @@ La persona grabó leyendo un guion: es lo que PENSABA decir, no lo que dijo. Pud
 - Nunca agregues ni cambies palabras para que se parezca: elegís de \`transcripcion.txt\`.
 - Si el cliente no pide otra duración, apuntá a la del guion.`
     : "";
+  const look = input.hasLook
+    ? CAMERA_LOOK_RULES
+    : "\n\n## El look (`look`)\n- El video ya tiene el suyo: `look` va en null.";
   return `# Editor de videos a cámara
 Una persona grabó un video hablando a cámara, con errores, repeticiones y pausas. Elegís qué queda para armar un video corto, con ritmo. \`transcripcion.txt\` trae cada tramo de habla (entre pausas) con sus palabras numeradas y el segundo en que empieza cada una. \`pedido.txt\` y \`datos.txt\` son del cliente.
 
@@ -105,7 +111,7 @@ ${covers}
 
 ## La música (\`music\`)
 - Arranca suave, solo acordes, y el ritmo entra en una palabra: \`beatAt\`, una que queda, después del texto del comienzo y al empezar una idea nueva (entre el segundo 2 y el 8, más o menos).
-- \`silence\`: las palabras de una pregunta o un remate corto que pega más sin música (\`first\` y \`last\`, que quedan); el ritmo vuelve con el pedazo siguiente. null si no hay: no lo fuerces.
+- \`silence\`: las palabras de una pregunta o un remate corto que pega más sin música (\`first\` y \`last\`, que quedan); el ritmo vuelve con el pedazo siguiente. null si no hay: no lo fuerces.${look}
 
 ## Lo demás
 - \`removed\`: qué sacaste y por qué, en una línea cada uno.
@@ -174,6 +180,8 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
       strong,
       ...texts,
       music,
+      // It has one already, and the operator's changes to it are not the AI's to undo.
+      look: null,
       removed,
       doubts,
     } satisfies CameraPlanAnswer,

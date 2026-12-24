@@ -95,6 +95,7 @@ export {
   listEditDocumentVersions,
   listEdits,
   listEditsToClean,
+  listRecentCameraPlans,
   listStuckEdits,
   markEditOriginalsDeleted,
   type PreparedAsset,

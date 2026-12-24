@@ -195,12 +195,18 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
 
   await page.goto(`/brands/${BRAND_SLUG}/identity`);
   const brandTypes = page.getByRole("combobox", { name: "Tipografías de los videos" });
-  await expect(brandTypes).toHaveValue("impact");
+  // Nobody fixed them: the AI chooses in each video (ADR 0052).
+  await expect(brandTypes).toHaveValue("");
   await brandTypes.selectOption("Elegante");
   await page.getByRole("button", { name: "Guardar las tipografías" }).click();
   await expect(page.getByText("los videos nuevos arrancan con «Elegante»")).toBeVisible();
   const stored = await db.query("select video_type from brands where id = $1", [IDS.brand]);
   expect(stored.rows[0]).toMatchObject({ video_type: "elegant" });
+  await brandTypes.selectOption("La IA elige en cada video");
+  await page.getByRole("button", { name: "Guardar las tipografías" }).click();
+  await expect(page.getByText("la IA elige las tipografías de cada video nuevo")).toBeVisible();
+  const back = await db.query("select video_type from brands where id = $1", [IDS.brand]);
+  expect(back.rows[0]).toMatchObject({ video_type: null });
 });
 
 test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)", async ({
@@ -328,4 +334,48 @@ test("la frase fija del cierre se guarda en la marca, y se vacía (ADR 0046)", a
   await save.click();
   await expect(page.getByText("la frase la propone la IA en cada video")).toBeVisible();
   expect(await stored()).toBeNull();
+});
+
+test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)", async ({
+  page,
+  db,
+}) => {
+  // An edit from before has none.
+  await page.goto(EDIT);
+  await expect(page.getByLabel("Tipografías del video")).toBeVisible();
+  await expect(page.getByText("Por qué este look")).toHaveCount(0);
+
+  const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
+  const look = { style: "sober", type: "editorial", motion: "letters", kit: "film" };
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'plan', $2, $3, 'office')`,
+    [
+      IDS.cameraEdit,
+      version + 1,
+      JSON.stringify({
+        ...data,
+        style: look.style,
+        type: look.type,
+        motion: look.motion,
+        sound: {
+          beatAt: null,
+          silence: null,
+          music: true,
+          volume: 0.5,
+          effects: true,
+          takes: true,
+          kit: look.kit,
+        },
+        look: { ...look, why: "Habla despacio y muestra las costuras de cerca." },
+      }),
+    ],
+  );
+  await page.reload();
+  await expect(page.getByText("Habla despacio y muestra las costuras de cerca.")).toBeVisible();
+  await expect(
+    page.getByText("Arrancó con: Sobrio · Editorial · Letra por letra · Cine."),
+  ).toBeVisible();
+  await page.getByLabel("Tipografías del video").selectOption("Afiche");
+  await expect(page.getByText("Cambiaste: Editorial.")).toBeVisible();
 });

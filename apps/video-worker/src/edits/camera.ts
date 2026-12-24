@@ -12,14 +12,15 @@ import {
   CAMERA_MARK_RULES,
   type CameraCatalog,
   type CameraClip,
+  type CameraLook,
   type CameraPlanDoc,
-  type CameraType,
   type ColorSettings,
   cameraCatalogAnswerSchema,
   cameraCatalogJson,
   cameraCatalogPrompt,
   cameraCatalogSchema,
   cameraClipsJson,
+  cameraLookOf,
   cameraMarkPrompt,
   cameraPlanAnswerSchema,
   cameraPlanCorrection,
@@ -34,15 +35,18 @@ import {
   cameraTypeSchema,
   checkCameraPlan,
   checkCameraTexts,
+  chooseLook,
   colorSchema,
   coverOfWord,
   cutCovers,
   cutPieces,
-  DEFAULT_CAMERA_TYPE,
   EDIT_FPS,
   type EditTranscriptDoc,
   editTranscriptDocSchema,
   isNaturalColor,
+  type LookOffer,
+  lookJson,
+  lookOffer,
   markAnswerSchema,
   markBoxOf,
   mergeCatalog,
@@ -87,6 +91,8 @@ export type PlanCameraDeps = {
   brandClosing(brandId: string): Promise<unknown>;
   /** The types the brand's new videos start with (ADR 0047), unvalidated, or null. */
   brandType(brandId: string): Promise<unknown>;
+  /** The cuts of the brand's last on-camera videos, the newest first (ADR 0052), unvalidated. */
+  recentPlans(edit: Edit): Promise<unknown[]>;
   now(): Date;
   log: Logger;
 };
@@ -171,8 +177,16 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   // What the person meant to say, if they recorded from a script (ADR 0044, G3).
   const script = recordingScriptDocSchema.safeParse(scriptDoc?.data);
   const hasScript = script.success;
+  // Only an edit's first cut chooses the look (ADR 0052): after that it is the operator's.
+  const offer = planDoc ? null : await firstLook(deps, edit);
   const files: Record<string, string> = {
-    "CLAUDE.md": cameraPlanRules({ hasCatalog, hasScript, several: recordings.length > 1 }),
+    "CLAUDE.md": cameraPlanRules({
+      hasCatalog,
+      hasScript,
+      several: recordings.length > 1,
+      hasLook: offer !== null,
+    }),
+    ...(offer ? { "look.json": lookJson(offer) } : {}),
     "pedido.txt": edit.brief,
     "datos.txt": edit.facts.trim() || "(el cliente no cargó datos)",
     "transcripcion.txt": cameraTranscriptText(transcript.data),
@@ -265,10 +279,17 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   if (color) plan = { ...plan, color };
   // So is the style (C9).
   if (previous.success && previous.data.style) plan = { ...plan, style: previous.data.style };
-  // And the types (ADR 0047): one from before keeps the brand's; a new one starts with a pair.
-  if (!planDoc) plan = { ...plan, type: await firstType(deps, edit.brandId) };
-  else if (previous.success && previous.data.type) plan = { ...plan, type: previous.data.type };
+  // And the types (ADR 0047) and how they come in (ADR 0048): one from before keeps the brand's.
+  if (previous.success && previous.data.type) plan = { ...plan, type: previous.data.type };
   if (previous.success && previous.data.motion) plan = { ...plan, motion: previous.data.motion };
+  if (previous.success && previous.data.look) plan = { ...plan, look: previous.data.look };
+  if (offer) {
+    const look = chooseLook(answer.data.look, offer);
+    const { style, type, motion, kit } = look;
+    plan = { ...plan, look, style, type, motion };
+    if (plan.sound) plan = { ...plan, sound: { ...plan.sound, kit } };
+    deps.log.info("look chosen", { style, type, motion, kit, byAi: look.why !== null });
+  }
   // The sound's settings are the operator's too; where the beat and the silence go, the new cut's.
   if (previous.success && previous.data.sound && plan.sound) {
     const { beatAt, silence } = plan.sound;
@@ -414,16 +435,20 @@ async function frames(
   return images;
 }
 
-/** The color a first cut starts with: the brand's (ADR 0043, K3), if it has a valid one. */
-/** The types an edit starts with: its brand's, or the ones of every new video. */
-export async function firstType(
-  deps: Pick<PlanCameraDeps, "brandType">,
-  brandId: string | null,
-): Promise<CameraType> {
-  const parsed = cameraTypeSchema.safeParse(brandId ? await deps.brandType(brandId) : null);
-  return parsed.success ? parsed.data : DEFAULT_CAMERA_TYPE;
+/** What a first cut can look like: not as the brand's last videos, and with its types if it has. */
+async function firstLook(
+  deps: Pick<PlanCameraDeps, "brandType" | "recentPlans">,
+  edit: Edit,
+): Promise<LookOffer> {
+  const type = cameraTypeSchema.safeParse(edit.brandId ? await deps.brandType(edit.brandId) : null);
+  const recent = (await deps.recentPlans(edit)).flatMap((data): CameraLook[] => {
+    const plan = cameraPlanDocSchema.safeParse(data);
+    return plan.success ? [cameraLookOf(plan.data)] : [];
+  });
+  return lookOffer(recent, type.success ? type.data : null);
 }
 
+/** The color a first cut starts with: the brand's (ADR 0043, K3), if it has a valid one. */
 export async function firstColor(
   deps: { brandColor(brandId: string): Promise<unknown> },
   brandId: string | null,

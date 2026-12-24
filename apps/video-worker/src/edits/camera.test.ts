@@ -96,6 +96,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   mark: null,
   closing: "",
   logoAt: null,
+  look: null,
   music: { beatAt: 14, silence: null },
   removed: [],
   doubts: [],
@@ -111,6 +112,7 @@ function setup(
     brandColor?: unknown;
     brandClosing?: unknown;
     brandType?: unknown;
+    recentPlans?: unknown[];
   } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
@@ -156,6 +158,7 @@ function setup(
     brandColor: async () => over.brandColor ?? null,
     brandClosing: async () => over.brandClosing ?? null,
     brandType: async () => over.brandType ?? null,
+    recentPlans: async () => over.recentPlans ?? [],
     now: () => at,
     log: createLogger({ service: "test" }, "error"),
   };
@@ -384,8 +387,7 @@ describe("planCameraEdit", () => {
     const plan = planOf(t.calls)?.data as object;
     const again = { brandType: "poster", documents: { plan: { ...plan, type: "street" } } };
     expect(await typeOf(again)).toBe("street");
-    // So does how they come in (ADR 0048); a first cut does not say it.
-    expect(plan).not.toHaveProperty("motion");
+    // So does how they come in (ADR 0048).
     const moved = setup([seen, cut()], {
       edit: branded,
       documents: { plan: { ...plan, motion: "typewriter" } },
@@ -394,6 +396,54 @@ describe("planCameraEdit", () => {
     expect(planOf(moved.calls)?.data).toMatchObject({ motion: "typewriter" });
     const { type: _none, ...before } = plan as { type?: string };
     expect(await typeOf({ brandType: "poster", documents: { plan: before } })).toBeUndefined();
+  });
+
+  it("the first cut chooses a look the last videos did not have, and only that one (ADR 0052)", async () => {
+    const look = {
+      style: "sober",
+      type: "editorial",
+      motion: "letters",
+      kit: "film",
+      asked: false,
+      why: "Habla bajo y de algo delicado.",
+    };
+    const first = setup([seen, cut({ look })], { edit: edit({ brandId: "b1" }) });
+    await first.run();
+    expect(first.requests[1]?.files?.["look.json"]).toContain("Editorial");
+    expect(first.requests[1]?.files?.["CLAUDE.md"]).toContain("`look.json`");
+    const plan = planOf(first.calls)?.data as object;
+    expect(plan).toMatchObject({
+      style: "sober",
+      type: "editorial",
+      motion: "letters",
+      sound: { kit: "film" },
+      look: { why: "Habla bajo y de algo delicado." },
+    });
+
+    // The brand's next video cannot look the same, even if the AI says so.
+    const next = setup([seen, cut({ look })], { recentPlans: [plan, { broken: true }] });
+    await next.run();
+    const other = planOf(next.calls)?.data as { type: string; look: { why: null } };
+    expect(other.type).not.toBe("editorial");
+    expect(other).toMatchObject({ look: { why: null } });
+    expect((other as { style?: string }).style).not.toBe("sober");
+
+    // Made again, by a note or by the check, it keeps the look, with what the operator changed.
+    const again = setup(
+      [cut({ covers: [], look: { ...look, style: "energetic", type: "poster" } })],
+      {
+        edit: edit({ note: "Más corto" }),
+        assets: [recording],
+        documents: { plan: { ...plan, covers: [], type: "street" } },
+      },
+    );
+    await again.run();
+    expect(again.requests[0]?.files?.["look.json"]).toBeUndefined();
+    expect(planOf(again.calls)?.data).toMatchObject({
+      style: "sober",
+      type: "street",
+      look: { type: "editorial", why: "Habla bajo y de algo delicado." },
+    });
   });
 
   it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {

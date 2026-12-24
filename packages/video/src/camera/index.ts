@@ -3,6 +3,7 @@ export * from "./big";
 export * from "./cut";
 export * from "./edit";
 export * from "./export";
+export * from "./look";
 export * from "./mark";
 export * from "./mix";
 export * from "./motion";

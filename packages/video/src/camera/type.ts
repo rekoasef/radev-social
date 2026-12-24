@@ -29,9 +29,6 @@ export const CAMERA_TYPE_LABELS: Record<CameraType, { name: string; hint: string
   },
 };
 
-/** What a new video starts with if its brand did not choose. */
-export const DEFAULT_CAMERA_TYPE: CameraType = "impact";
-
 /** A type as it is drawn. The widths, measured in Chrome, in parts of what `bigWidth` counts. */
 export type TypeFace = {
   family: string;

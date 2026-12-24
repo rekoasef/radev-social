@@ -7,6 +7,22 @@ import type { CameraFace } from "./shots";
 export const cameraStyleSchema = z.enum(["lively", "energetic", "sober"]);
 export type CameraStyle = z.infer<typeof cameraStyleSchema>;
 
+/** How the panel names them, and what the AI reads to choose one (ADR 0052). */
+export const CAMERA_STYLE_LABELS: Record<CameraStyle, { name: string; hint: string }> = {
+  lively: {
+    name: "Con movimiento",
+    hint: "Acercamientos marcados, tomas que entran de costado y la palabra que se dice, en color.",
+  },
+  energetic: {
+    name: "Con energía",
+    hint: "Golpes de zoom, barridos entre cortes, un temblor corto y luces. Pocos, para que se noten.",
+  },
+  sober: {
+    name: "Sobrio",
+    hint: "Cámara casi quieta, subtítulos chicos, cortes secos y el logo un momento al lado de la cara.",
+  },
+};
+
 /** How the camera moves: far and near on the cuts, how much a strong word adds, and the most. */
 export const CAMERA_MOVES: Record<
   CameraStyle,

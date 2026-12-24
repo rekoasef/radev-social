@@ -53,6 +53,7 @@ const doc = (over: Partial<CameraPlanAnswer> = {}): CameraPlanDoc =>
       logoAt: 12,
       closing: "",
       music: { beatAt: 7, silence: null },
+      look: null,
       removed: [],
       doubts: [],
       ...over,

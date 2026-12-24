@@ -13,7 +13,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > **▶ Para seguir en la otra PC (anotado el 2026-12-23, 15:55, desde la fábrica).** En la carpeta del repo, dentro de WSL:
 > ```
 > git status                       # tiene que estar limpio antes de seguir
-> git fetch && git switch feat/edit-offices && git pull
+> git fetch && git switch feat/video-library && git pull
 > nvm use && pnpm install
 > docker compose up -d postgres    # la base local
 > pnpm db:migrate && pnpm db:seed  # migraciones hasta la 0055 (solo agregan) y las rutas de IA nuevas
@@ -22,6 +22,11 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - Para probar un corte entero hace falta la imagen del `video-worker` (Whisper y el recorte de la persona): `docker compose --profile video up -d --build video-worker`. La primera vez tarda varios minutos.
 > - Al terminar, commit y push de la rama, así la otra PC sigue desde ahí.
 >
+> **▶ Biblioteca de edición, B1 hecha (rama `feat/video-library`, sale de `feat/edit-offices`, 2026-12-24, ADR 0052).** En el primer corte de un video a cámara, la IA elige el look (estilo, letras, animación y juego de sonido) en el mismo pedido, sin lo que usaron los últimos videos de la marca (`camera/look.ts`). Lo que conteste mal lo reemplaza el código. En el corte, «Por qué este look»; rehacerlo lo conserva. En Identidad, «La IA elige en cada video» es como arranca una marca. Sin migración.
+> - Verificado: tipos, 2.029 tests, el recorrido de Playwright (los 30 de antes y uno nuevo) y tres cortes con la IA real sobre la misma grabación: tres looks distintos, y el que pedía «sobrio» lo tuvo aunque se había usado recién.
+> - **Sin probar:** un video entero exportado con un look elegido por la IA. El `video-worker` de Docker de la fábrica tiene la imagen anterior a la B1.
+> - Sigue la B2: transiciones, con una muestra para que el operador elija.
+>
 > **▶ Oficinas de edición (rama `feat/edit-offices`, sale de `feat/guide-draft`, ADR 0051). Programada y probada en local el 2026-12-24; falta que el operador la vea. No está en `main` ni en producción.** En los videos a cámara, el corte de la IA pasa por la etapa «En chequeo» (`checking`, cola `edit.review`, migración `0055`): Imagen mira cuadros del video compuesto y Sonido lo mide el código y lo escucha Whisper. Lo serio vuelve solo a la IA, dos veces como mucho; después abre el editor con el informe arriba. Se puede no esperar.
 > - Verificado: tipos, tests, el recorrido de Playwright (30) y una vuelta entera en Docker con Whisper y el recorte de la persona (copia local «Prueba de oficinas (chequeo)», con una falta puesta a propósito en un cartel). Primera pasada: 4 problemas serios, entre ellos la falta; la segunda, 1; la tercera, ninguno serio, y al editor. Los textos pisados eran ciertos: ese video ya traía textos pegados y los nuestros caían encima (cuadros mirados).
 > - **Tarda:** 19 minutos y medio las tres pasadas en la PC de la fábrica (6:43, 4:17 y 3:44 los chequeos; unos 2:20 cada corrección). En el servidor no está medido: tiene 2 núcleos.
@@ -29,8 +34,8 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - **Sin probar:** una grabación sin editar, y el sonido devolviendo un corte (en la prueba no encontró nada).
 > - `pnpm lint` falla por errores anteriores a esta rama: 4 en la app (`apps/web/e2e/test.ts`, `packages/video/src/color.test.ts`) y el resto en `spikes/`.
 > - **En producción desde el 2026-12-23:** todo hasta `feat/guide-draft` (`de17745`). El operador va a subir ahí un video de prueba de 30 s.
-> - **Backups (2026-12-24):** los diarios se guardan bien (14 volcados), pero el backup agotaba a la mañana las 2.500 lecturas gratis por día de B2, y el resto del día no se podía bajar ninguno (era el 403 del 2026-12-23). Arreglado y probado en local en la rama `fix/backup-reads` (sale de `main`, ya sumada a esta); **falta subirlo a producción**. Hay un volcado previo a la última subida en `~/pre-deploy` del servidor.
-> - **Sigue: biblioteca de edición (ADR 0052, rama `feat/video-library`, sale de esta).** Idea aprobada el 2026-12-24; falta que el operador revise el detalle para programar la B1 (la IA elige letras, animación, estilo y sonido entre lo que no usaron los 2 últimos videos de la marca). También quedaron propuestos: tres comienzos para elegir, control de ritmo, lista de tomas que faltan y mismo color entre grabaciones.
+> - **Backups (2026-12-24):** los diarios se guardan bien (14 volcados), pero el backup agotaba a la mañana las 2.500 lecturas gratis por día de B2, y el resto del día no se podía bajar ninguno (era el 403 del 2026-12-23). Arreglado y probado en local en la rama `fix/backup-reads` (sale de `main`, ya sumada a esta); **en `main` y en producción desde el 2026-12-24** (`890ade5`). Mirar que el del 2026-12-25 salga bien y que después se pueda leer un volcado. Hay un volcado previo a la última subida en `~/pre-deploy` del servidor.
+> - **También quedaron propuestos:** tres comienzos para elegir, control de ritmo, lista de tomas que faltan y mismo color entre grabaciones.
 >
 > **▶ Guías: «Redactar como regla» y aviso de lo no cumplido (rama `feat/guide-draft`, sale de `fix/keep-sound-settings`, 2026-12-23, ADR 0041).** En una guía nueva, la IA pasa lo escrito a reglas claras y propone el título; vuelve al formulario y no se guarda solo (tabla `guide_drafts`, migración `0054`, tarea `guide.draft`). En el corte a cámara, lo que una guía pidió y no se pudo hacer sale en «Para revisar» («De tu guía: …»).
 > - Verificado: tipos, tests, el recorrido de Playwright (29) y la IA real con tres pedidos.
