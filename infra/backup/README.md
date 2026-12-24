@@ -7,7 +7,7 @@ Backup diario de producción (fase 4, T12): la base (cifrada) y `media/`, a un a
 El servicio `backup` de `compose.prod.yaml` (imagen `backup` del `Dockerfile`: `postgres:17` + `rclone`), todos los días a las **10:30 UTC = 07:30 de Argentina** (después de la ventana de generación):
 
 1. **Base**: `pg_dump` (formato custom, comprimido), **cifrado** con AES-256 y `BACKUP_PASSPHRASE`, a `db/radev-AAAAMMDD-HHMMSS.dump.enc`. Verifica que lo subido tenga el mismo tamaño.
-2. **Media**: `media/` a `media/`, solo lo nuevo (`rclone copy`: lo borrado en el servidor sigue en el backup; los nombres nunca se repiten).
+2. **Media**: `media/` a `media/`, solo lo nuevo (`rclone copy`: lo borrado en el servidor sigue en el backup; los nombres nunca se repiten). Compara por tamaño (`--size-only`), no por fecha: ver «El cupo de lecturas».
 3. **Limpieza**: borra los volcados de más de `BACKUP_KEEP_DAYS` (14) días.
 4. Si algo falla, **avisa por Telegram**. Si falta configurar el almacenamiento, avisa una vez que los backups están apagados y el servicio queda quieto.
 
@@ -54,6 +54,16 @@ En el servidor (`ssh radev-oracle`):
 Pide escribir `RESTAURAR`: **reemplaza la base** por la del backup (lo posterior se pierde). Frena web y worker, carga la base, trae `media/` y los vuelve a levantar.
 
 En un servidor nuevo: `setup.sh`, el mismo `.env` (con la misma `BACKUP_PASSPHRASE`), `deploy.sh` y después `restore.sh`.
+
+## El cupo de lecturas de B2
+
+B2 da gratis 2.500 lecturas por día (transacciones «Class B»); al pasarlas, rechaza con **403** toda lectura hasta el día siguiente. Subir y listar sigue andando. Hasta el 2026-12-24 el backup leía cada archivo de `media/` para comparar fechas (2.726) y agotaba el cupo a la mañana: el resto del día no se podía bajar un backup.
+
+- **Al restaurar en un servidor nuevo**, la base baja primero (una lectura) y después `media/`, con una lectura por archivo: con más de 2.500 no entra en un día. Subir el tope en «Caps & Alerts» de Backblaze, o traer lo que falte de `media/` al día siguiente.
+
+## Probado (2026-12-24)
+
+En local, con un S3 de prueba y una base aparte: dos backups, el listado y la restauración entera. Con 40 archivos sin cambios, el paso de `media/` pasó de 40 lecturas a 0.
 
 ## Probado (2026-09-28)
 
