@@ -15,6 +15,7 @@ const look = (over: Partial<CameraLook> = {}): CameraLook => ({
   kit: "classic",
   transition: "zoom",
   movement: "push",
+  track: "groove",
   ...over,
 });
 const answer = (over: Partial<CameraLookAnswer> = {}): CameraLookAnswer => ({
@@ -77,6 +78,7 @@ describe("chooseLook", () => {
       kit: "film",
       transition: "sweep",
       movement: "pull",
+      track: "house",
       why: null,
     });
   });
@@ -125,6 +127,15 @@ describe("chooseLook", () => {
     expect(motion({ style: "sober", type: "comic" }).type).not.toBe("comic");
   });
 
+  it("the music goes with the style of the camera", () => {
+    const track = (style: CameraLook["style"], wanted: CameraLook["track"]) =>
+      chooseLook(answer({ style, track: wanted }), lookOffer([])).track;
+    expect(track("energetic", "house")).toBe("house");
+    expect(track("sober", "calm")).toBe("calm");
+    expect(["house", "trap"]).not.toContain(track("sober", "trap"));
+    expect(track("energetic", "calm")).not.toBe("calm");
+  });
+
   it("jumping closer or coming in crooked, only in a video with energy", () => {
     const movement = (style: CameraLook["style"], wanted: CameraLook["movement"]) =>
       chooseLook(answer({ style, movement: wanted, transition: "blur" }), lookOffer([])).movement;
@@ -146,6 +157,7 @@ describe("chooseLook", () => {
         motion: "letters",
         transition: "band",
         movement: "pan",
+        track: "calm",
       }),
       offer,
     );

@@ -353,6 +353,7 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
     kit: "film",
     transition: "band",
     movement: "tilt",
+    track: "calm",
   };
   await db.query(
     `insert into edit_documents (edit_id, kind, version, data, origin)
@@ -375,6 +376,7 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
           effects: true,
           takes: true,
           kit: look.kit,
+          track: look.track,
         },
         look: { ...look, why: "Habla despacio y muestra las costuras de cerca." },
       }),
@@ -384,7 +386,7 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
   await expect(page.getByText("Habla despacio y muestra las costuras de cerca.")).toBeVisible();
   await expect(
     page.getByText(
-      "Arrancó con: Sobrio · Editorial · Letra por letra · Cine · Franja de color · Inclinada.",
+      "Arrancó con: Sobrio · Editorial · Letra por letra · Cine · Franja de color · Inclinada · Tranquila.",
     ),
   ).toBeVisible();
   await page.getByLabel("Tipografías del video").selectOption("Afiche");
@@ -397,4 +399,10 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
   await expect(movement).toHaveValue("tilt");
   await movement.selectOption("Paneo");
   await expect(page.getByText("Cambiaste: Editorial, Franja de color, Inclinada.")).toBeVisible();
+  const track = page.getByLabel("Tema", { exact: true });
+  await expect(track).toHaveValue("calm");
+  await track.selectOption("Suspenso");
+  await expect(
+    page.getByText("Cambiaste: Editorial, Franja de color, Inclinada, Tranquila."),
+  ).toBeVisible();
 });

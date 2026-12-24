@@ -9,8 +9,6 @@ export const cameraVoiceFile = (index: number) =>
 /** The music and the effects the code made for this cut. */
 export const CAMERA_MUSIC_FILE = "sound/music.wav";
 export const CAMERA_EFFECTS_FILE = "sound/effects.wav";
-/** The loudest point of the code's music in its file (its level in the mix is the volume). */
-export const CAMERA_MUSIC_PEAK = 0.8;
 
 /**
  * ffmpeg: the recording's voice, cleaned as in C0. No rumble below 85 Hz, less of the room's «box»

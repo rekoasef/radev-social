@@ -18,9 +18,10 @@ import {
   SIGN_LANDS,
   SLAM_FRAMES,
 } from "./motion";
+import { type MusicPlan, musicEnding } from "./music";
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
 import type { CoverEnter } from "./shots";
-import type { MusicPlan, SoundCue, SoundKit } from "./sound";
+import type { SoundCue, SoundKit } from "./sound";
 import type { CameraTransitionCue } from "./transitions";
 
 export type CameraSound = NonNullable<CameraPlanDoc["sound"]>;
@@ -246,8 +247,9 @@ export function cameraSoundMake(input: {
   // The logo lands here, and the rhythm with it.
   const landing = input.closing ? second(talk + 7) : null;
   const ownMusic = sound.music && !input.uploaded;
+  const track = sound.track ?? "groove";
   const music: MusicPlan | null = ownMusic
-    ? { seconds, beatAt: beat, silence, stopAt: landing }
+    ? { seconds, beatAt: beat, silence, stopAt: landing, track }
     : null;
 
   const kit = sound.kit ?? "classic";
@@ -329,7 +331,14 @@ export function cameraSoundMake(input: {
     whoosh(second(talk - 12), 0.5, 0, 0.55);
     hit(landing, 0.75);
     if (ownMusic) {
-      cues.push({ kind: "ending", at: landing, gain: 0.34, pan: 0, seconds: seconds - landing });
+      cues.push({
+        kind: "ending",
+        at: landing,
+        gain: 0.34,
+        pan: 0,
+        seconds: seconds - landing,
+        notes: musicEnding(track),
+      });
     }
   }
   return { seconds, music, effects: cues.filter((cue) => cue.at < seconds), kit };

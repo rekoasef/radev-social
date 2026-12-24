@@ -39,7 +39,10 @@ import {
   endsWithBrand,
   faceInVideo,
   keptSilence,
+  MUSIC_TRACK_LABELS,
+  type MusicTrack,
   marksTitle,
+  musicTrackSchema,
   personAt,
   phraseRange,
   pointInTake,
@@ -833,10 +836,16 @@ function SoundPanel({
       <Toggle checked={sound.music} onChange={(music) => onChange({ music })}>
         {uploaded
           ? "La música que subiste, que baja cuando se habla"
-          : "Música: un hip hop tranquilo hecho para el video, que baja cuando se habla"}
+          : "Música hecha para el video, que baja cuando se habla"}
       </Toggle>
       {sound.music && (
         <>
+          {!uploaded && (
+            <TrackPicker
+              track={sound.track ?? "groove"}
+              onChange={(track) => onChange({ track })}
+            />
+          )}
           <Slider
             label="Volumen de la música"
             value={Math.round(sound.volume * 100)}
@@ -895,6 +904,37 @@ function SoundPanel({
 }
 
 /** Which set of effects a video sounds with (ADR 0050). */
+/** Which music of the code's (ADR 0052). */
+function TrackPicker({
+  track,
+  onChange,
+}: {
+  track: MusicTrack;
+  onChange: (track: MusicTrack) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-sm text-ink-dim">
+        Tema
+      </label>
+      <select
+        id={id}
+        value={track}
+        onChange={(e) => onChange(musicTrackSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(MUSIC_TRACK_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">{MUSIC_TRACK_LABELS[track].hint}</p>
+    </div>
+  );
+}
+
 function SoundKitPicker({ kit, onChange }: { kit: SoundKit; onChange: (kit: SoundKit) => void }) {
   const id = useId();
   return (
@@ -938,6 +978,7 @@ function LookReason({ plan }: { plan: CameraPlanDoc }) {
       same: look.transition === now.transition,
     },
     { name: CAMERA_MOVEMENT_LABELS[look.movement].name, same: look.movement === now.movement },
+    { name: MUSIC_TRACK_LABELS[look.track].name, same: look.track === now.track },
   ];
   const changed = parts.filter((part) => !part.same).map((part) => part.name);
   return (

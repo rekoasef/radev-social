@@ -1,7 +1,7 @@
 # ADR 0052 — Biblioteca de edición: la IA elige el look de cada video a cámara
 
 - Fecha: 2026-12-24
-- Estado: **aceptada** (2026-12-24, por el operador). B1 a B4 programadas el mismo día.
+- Estado: **aceptada** (2026-12-24, por el operador). B1 a B5 programadas el mismo día.
 - Cambia los ADR 0047 y 0048 (el look lo elegía solo el operador) y amplía el 0049 y el 0050.
 
 ## Contexto
@@ -36,7 +36,11 @@ De a una, y cada pieza nueva entra con una muestra que apruebe el operador.
   - Golpe solo con «Con energía»; Descifrado solo con el juego Digital y nunca en «Sobrio»; Historieta nunca en «Sobrio».
   - Golpe suena cuando cae cada palabra larga y Descifrado mientras cambian las letras. Enfoque y Persiana, sin sonido.
   - El registro de licencias es `packages/video/external-assets.json`, y su test es `src/external-assets.test.ts`.
-- **B5. Música:** más temas. Hoy hay uno solo, fabricado por código.
+- **B5. Música:** siete temas fabricados por código, sin archivos de nadie: el Hip hop de siempre y Electrónica, Alegre, Épica, Tranquila, Suspenso y Urbana. El operador los escuchó y dejó todos (2026-12-24).
+  - **Uno por video**, parte del look. En todos, el ritmo entra en la palabra elegida, el silencio se respeta y el acorde de la placa final va en el tono del tema.
+  - Electrónica y Urbana nunca en «Sobrio»; Tranquila nunca en «Con energía».
+  - Suenan al mismo volumen entre sí: el nivel de cada uno está medido.
+  - Las ediciones hechas siguen con el Hip hop. Si el operador sube una música, va esa.
 
 ## Licencias
 - Primero, lo hecho por código: no tiene derechos de nadie.

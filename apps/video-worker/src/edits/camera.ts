@@ -291,9 +291,9 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   if (previous.success && previous.data.look) plan = { ...plan, look: previous.data.look };
   if (offer) {
     const look = chooseLook(answer.data.look, offer);
-    const { style, type, motion, kit, transition, movement } = look;
+    const { style, type, motion, kit, transition, movement, track } = look;
     plan = { ...plan, look, style, type, motion, transition, movement };
-    if (plan.sound) plan = { ...plan, sound: { ...plan.sound, kit } };
+    if (plan.sound) plan = { ...plan, sound: { ...plan.sound, kit, track } };
     deps.log.info("look chosen", {
       style,
       type,
@@ -301,6 +301,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       kit,
       transition,
       movement,
+      track,
       byAi: look.why !== null,
     });
   }

@@ -2,15 +2,9 @@ import { describe, expect, it } from "vitest";
 import { EDIT_FPS } from "../edits/framing";
 import { cutPieces, wordFrame } from "./cut";
 import { beatWord, cameraBeatWord, cameraSoundMake, musicDuck } from "./mix";
+import { makeMusic, musicEnding, musicPeak, musicTrackSchema } from "./music";
 import type { CameraPlanDoc } from "./plan";
-import {
-  makeEffects,
-  makeMusic,
-  SOUND_RATE,
-  type SoundCue,
-  soundKitSchema,
-  wavBytes,
-} from "./sound";
+import { makeEffects, SOUND_RATE, type SoundCue, soundKitSchema, wavBytes } from "./sound";
 
 /** Phrases of one word per half second, with a second of pause between them. */
 function talk(...phrases: string[]) {
@@ -250,4 +244,34 @@ describe("the music of an on-camera video", () => {
     expect(wav.length).toBe(44 + 2 * SOUND_RATE * 4);
     // Making the music takes the CPU: next to another heavy process, more than the usual 5 s.
   }, 20_000);
+
+  it("the video's track is the one that is made, and the last chord is in its key (ADR 0052)", () => {
+    const end = { closing: { from: talkFrames, frames: 81 }, frames: talkFrames + 81 };
+    const made = make({ plan: plan({ ...settings, track: "epic" }), ...end });
+    expect(made.music?.track).toBe("epic");
+    const last = made.effects?.find((c) => c.kind === "ending");
+    expect(last).toMatchObject({ notes: musicEnding("epic") });
+    expect(make().music?.track).toBe("groove");
+  });
+
+  it.each(musicTrackSchema.options)(
+    "«%s» comes in, goes quiet and ends when it has to",
+    (track) => {
+      const music = { seconds: 9, beatAt: 2, silence: { from: 4, to: 5 }, stopAt: 7, track };
+      const sound = makeMusic(music);
+      const energy = (from: number, to: number) => {
+        let sum = 0;
+        for (let i = from * SOUND_RATE; i < to * SOUND_RATE; i++) sum += (sound.left[i] ?? 0) ** 2;
+        return sum / (to - from);
+      };
+      expect(sound.left.every(Number.isFinite)).toBe(true);
+      expect(energy(0.5, 2)).toBeGreaterThan(0);
+      expect(energy(2, 4)).toBeGreaterThan(energy(0, 2));
+      expect(energy(4, 5)).toBe(0);
+      expect(energy(5, 7)).toBeGreaterThan(0);
+      expect(energy(7, 8.5)).toBeGreaterThan(0);
+      expect(musicPeak(track)).toBeLessThanOrEqual(0.8);
+    },
+    20_000,
+  );
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { type CameraSoundMake, makeEffects, makeMusic, wavBytes } from "@radev/video";
+import { type CameraSoundMake, makeEffects, makeMusic, musicPeak, wavBytes } from "@radev/video";
 import { useEffect, useState } from "react";
 
 // The music and the effects of an on-camera video in the panel (ADR 0037, C4c): the browser makes
@@ -26,7 +26,9 @@ export function useCameraSound(make: CameraSoundMake): CameraSoundFiles {
         return made;
       };
       setFiles({
-        music: wanted.music ? url(wavBytes(makeMusic(wanted.music), 0.8)) : null,
+        music: wanted.music
+          ? url(wavBytes(makeMusic(wanted.music), musicPeak(wanted.music.track)))
+          : null,
         effects: wanted.effects
           ? url(wavBytes(makeEffects(wanted.effects, wanted.seconds, wanted.kit)))
           : null,

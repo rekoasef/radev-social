@@ -3,7 +3,6 @@ import type { BrandVideoStyle } from "@radev/slides";
 import {
   CAMERA_EFFECTS_FILE,
   CAMERA_MUSIC_FILE,
-  CAMERA_MUSIC_PEAK,
   CAMERA_VOICE_FILE,
   type CameraPlanDoc,
   type CameraVideoProps,
@@ -18,6 +17,7 @@ import {
   editTranscriptDocSchema,
   makeEffects,
   makeMusic,
+  musicPeak,
   partIndexAt,
   recordingParts,
   sameRecordings,
@@ -147,7 +147,7 @@ export async function composeCamera(
   if (make.music) {
     await deps.write(
       `${folder}/${scratch}${CAMERA_MUSIC_FILE}`,
-      wavBytes(makeMusic(make.music), CAMERA_MUSIC_PEAK),
+      wavBytes(makeMusic(make.music), musicPeak(make.music.track)),
     );
   }
   if (make.effects) {

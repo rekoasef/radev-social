@@ -19,6 +19,7 @@ import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
 import { cameraMovementChoiceSchema } from "./movements";
+import { musicTrackSchema } from "./music";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
 import { cameraTransitionChoiceSchema } from "./transitions";
@@ -349,6 +350,8 @@ export const cameraPlanDocSchema = z.object({
       effects: z.boolean(),
       /** Which set of effects (ADR 0050); cuts made before have none: the classic one. */
       kit: soundKitSchema.optional(),
+      /** Which music of the code's (ADR 0052); cuts made before have none: the hip hop. */
+      track: musicTrackSchema.optional(),
       /** The takes' own sound, low, under the voice. */
       takes: z.boolean(),
     })
