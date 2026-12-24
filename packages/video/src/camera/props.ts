@@ -38,7 +38,7 @@ import {
 } from "./shots";
 import { roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
-import type { CameraTransitionCue } from "./transitions";
+import { type CameraTransitionCue, cameraTransitions } from "./transitions";
 import {
   behindBlock,
   type CameraType,
@@ -224,6 +224,7 @@ export type CameraVideoPropsInput = {
     | "hookBehind"
     | "type"
     | "motion"
+    | "transition"
     | "style"
     | "logoAt"
     | "signs"
@@ -243,6 +244,9 @@ export type CameraVideoPropsInput = {
   copies: "editor" | "render";
   base: string;
 };
+
+/** A strong effect closer than this to a transition is not seen for itself. */
+const NOT_BOTH = Math.round(0.7 * EDIT_FPS);
 
 /** The player's props, or null if the recording of the cut is not there. */
 export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps | null {
@@ -308,7 +312,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       .every((p) => people[p.person]?.face);
   const marked = plan.mark?.box ? plan.mark : null;
   const markFrame = marked ? wordFrame(transcript, pieces, marked.at, "start") : null;
-  const covers = placed.flatMap((placed, i) => {
+  const entered = placed.flatMap((placed, i) => {
     const asset = usable.find((a) => a.ref === placed.asset);
     const focus = plan.covers[placed.index]?.focus ?? "center";
     if (!asset) return [];
@@ -369,7 +373,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   };
   const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;
   const placedTexts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
-    covers,
+    covers: entered,
     ...onTime,
     format: edit.format,
     type,
@@ -387,6 +391,28 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   );
   const sound = cameraSoundOf(plan);
   const uploaded = usable.find((a) => a.kind === "music");
+  const logoAt =
+    sober && logoSrc && plan.logoAt != null
+      ? wordFrame(transcript, pieces, plan.logoAt, "start")
+      : null;
+  const transitions =
+    plan.transition && plan.transition !== "none"
+      ? cameraTransitions({
+          kind: plan.transition,
+          style,
+          pieces: placedPieces,
+          covers: entered,
+          still: [
+            ...texts.behind,
+            ...(logoAt === null ? [] : [{ from: logoAt, frames: CAMERA_LOGO_SECONDS * EDIT_FPS }]),
+          ],
+          talk: cutFrames(pieces),
+        })
+      : [];
+  // One that comes in with the transition has no entrance of its own.
+  const covers = entered.map((cover) =>
+    transitions.some((t) => t.at === cover.from) ? { ...cover, enter: "cut" as const } : cover,
+  );
   const moves = people.some((p) => p.face)
     ? cameraShots(
         plan,
@@ -400,12 +426,13 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const accents =
     style === "energetic" && moves.length > 0
       ? cameraAccents({
-          pieces,
+          // The video's transition takes the place of the style's own sweep.
+          pieces: transitions.length > 0 ? [] : pieces,
           covers,
           big: texts.behind,
           strong: moves.filter((shot) => shot.soft).map((shot) => shot.at),
           talk: cutFrames(pieces),
-        })
+        }).filter((a) => transitions.every((t) => Math.abs(t.at - a.at) >= NOT_BOTH))
       : [];
   const make = cameraSoundMake({
     plan,
@@ -413,6 +440,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     pieces,
     covers,
     accents,
+    transitions,
     texts: soundingTexts(texts),
     motion: plan.motion,
     signs: texts.signs,
@@ -469,6 +497,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     people,
     shots,
     accents,
+    transitions,
     ...texts,
     hook,
     signs,

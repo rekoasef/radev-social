@@ -13,6 +13,7 @@ const look = (over: Partial<CameraLook> = {}): CameraLook => ({
   type: "impact",
   motion: "jump",
   kit: "classic",
+  transition: "zoom",
   ...over,
 });
 const answer = (over: Partial<CameraLookAnswer> = {}): CameraLookAnswer => ({
@@ -63,6 +64,7 @@ describe("chooseLook", () => {
       type: "editorial",
       motion: "letters",
       kit: "film",
+      transition: "sweep",
       why: null,
     });
   });
@@ -72,7 +74,7 @@ describe("chooseLook", () => {
   });
 
   it("what the operator or a guide asked for can repeat", () => {
-    const sober = look({ style: "sober", type: "elegant" });
+    const sober = look({ style: "sober", type: "elegant", transition: "blur" });
     const asked = answer({ ...sober, asked: true, why: "Lo pediste sobrio." });
     expect(chooseLook(asked, lookOffer([sober]))).toEqual({ ...sober, why: "Lo pediste sobrio." });
   });
@@ -89,10 +91,24 @@ describe("chooseLook", () => {
     }
   });
 
+  it("the broken signal, only with the digital sounds and never in a sober video", () => {
+    const glitch = (over: Partial<CameraLook>) =>
+      chooseLook(answer({ transition: "glitch", ...over }), lookOffer([])).transition;
+    expect(glitch({ kit: "digital" })).toBe("glitch");
+    expect(glitch({ kit: "film" })).not.toBe("glitch");
+    expect(["sweep", "blur", "band"]).toContain(glitch({ style: "sober" }));
+  });
+
   it("the types the brand fixed stay, whatever the AI says", () => {
     const offer = lookOffer([look({ type: "brand" })], "brand");
     const chosen = chooseLook(
-      answer({ style: "sober", type: "poster", kit: "film", motion: "letters" }),
+      answer({
+        style: "sober",
+        type: "poster",
+        kit: "film",
+        motion: "letters",
+        transition: "band",
+      }),
       offer,
     );
     expect(chosen).toMatchObject({ type: "brand", why: "Es un consejo rápido." });
@@ -124,7 +140,7 @@ describe("what the AI reads", () => {
   });
 
   it("a cut from before counts as what it looks like", () => {
-    expect(cameraLookOf({})).toEqual(look({ type: "brand" }));
+    expect(cameraLookOf({})).toEqual(look({ type: "brand", transition: "none" }));
     expect(cameraLookOf({ style: "sober", sound: { kit: "film" } })).toMatchObject({
       style: "sober",
       kit: "film",

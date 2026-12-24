@@ -1,7 +1,7 @@
 # ADR 0052 — Biblioteca de edición: la IA elige el look de cada video a cámara
 
 - Fecha: 2026-12-24
-- Estado: **aceptada** (2026-12-24, por el operador). B1 programada el mismo día.
+- Estado: **aceptada** (2026-12-24, por el operador). B1 y B2 programadas el mismo día.
 - Cambia los ADR 0047 y 0048 (el look lo elegía solo el operador) y amplía el 0049 y el 0050.
 
 ## Contexto
@@ -19,7 +19,12 @@ El ADR 0040 descartó que la IA eligiera el estilo de los documentales porque ti
 ## Etapas
 De a una, y cada pieza nueva entra con una muestra que apruebe el operador.
 - **B1. Variedad con lo que ya hay:** las reglas de arriba, y en el corte «Por qué este look».
-- **B2. Transiciones** entre partes de la charla y al entrar una toma, hechas por código.
+- **B2. Transiciones** entre partes de la charla y al entrar una toma, hechas por código. El operador eligió ocho sobre una muestra (2026-12-24): Barrido, Caída, Zoom, Giro, Desenfoque, Destello, Franja de color e Interferencia; Parpadeo quedó afuera porque corta el ritmo.
+  - **Una por video**, parte del look. Va en algunos cortes, no en todos: al menos 4 segundos entre dos (3 en «Con energía», 6 en «Sobrio», 8 si es el Destello). Primero el cambio de grabación, después las tomas que entran, los cortes de la charla y las vueltas.
+  - Nunca mientras hay un texto detrás de la persona o el logo al lado de la cara, ni en pantalla partida, ni en la placa final.
+  - «Sobrio» solo con Barrido, Desenfoque o Franja; Interferencia solo con el juego Digital.
+  - Toma el lugar del barrido propio de «Con energía» (ADR 0049). Cada una suena con el juego de efectos del video.
+  - «Sin transición» es lo de siempre: así quedan las ediciones hechas, y el operador la puede elegir.
 - **B3. Movimientos de cámara.**
 - **B4. Más letras y animaciones.**
 - **B5. Música:** más temas. Hoy hay uno solo, fabricado por código.

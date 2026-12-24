@@ -282,13 +282,16 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   // And the types (ADR 0047) and how they come in (ADR 0048): one from before keeps the brand's.
   if (previous.success && previous.data.type) plan = { ...plan, type: previous.data.type };
   if (previous.success && previous.data.motion) plan = { ...plan, motion: previous.data.motion };
+  if (previous.success && previous.data.transition) {
+    plan = { ...plan, transition: previous.data.transition };
+  }
   if (previous.success && previous.data.look) plan = { ...plan, look: previous.data.look };
   if (offer) {
     const look = chooseLook(answer.data.look, offer);
-    const { style, type, motion, kit } = look;
-    plan = { ...plan, look, style, type, motion };
+    const { style, type, motion, kit, transition } = look;
+    plan = { ...plan, look, style, type, motion, transition };
     if (plan.sound) plan = { ...plan, sound: { ...plan.sound, kit } };
-    deps.log.info("look chosen", { style, type, motion, kit, byAi: look.why !== null });
+    deps.log.info("look chosen", { style, type, motion, kit, transition, byAi: look.why !== null });
   }
   // The sound's settings are the operator's too; where the beat and the silence go, the new cut's.
   if (previous.success && previous.data.sound && plan.sound) {

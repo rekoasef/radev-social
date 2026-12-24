@@ -3,6 +3,9 @@
 // transformation, a blur or a flat color, never another file. The change itself is always at `at`,
 // when the picture is most hidden. No I/O.
 import { z } from "zod";
+import { EDIT_FPS } from "../edits/framing";
+import type { CoverEnter } from "./shots";
+import type { CameraStyle } from "./style";
 
 export const cameraTransitionSchema = z.enum([
   "sweep",
@@ -12,13 +15,20 @@ export const cameraTransitionSchema = z.enum([
   "blur",
   "flash",
   "band",
-  "blink",
   "glitch",
 ]);
 export type CameraTransition = z.infer<typeof cameraTransitionSchema>;
 
+/** What a cut keeps: one for the whole video, or how it was before there were any. */
+export const cameraTransitionChoiceSchema = z.enum(["none", ...cameraTransitionSchema.options]);
+export type CameraTransitionChoice = z.infer<typeof cameraTransitionChoiceSchema>;
+
 /** How the panel names them, and what the AI reads to choose one. */
-export const CAMERA_TRANSITION_LABELS: Record<CameraTransition, { name: string; hint: string }> = {
+export const CAMERA_TRANSITION_LABELS: Record<
+  CameraTransitionChoice,
+  { name: string; hint: string }
+> = {
+  none: { name: "Sin transición", hint: "Corte seco en la charla; las tomas entran como siempre." },
   sweep: { name: "Barrido", hint: "La cámara gira rápido hacia un costado." },
   drop: { name: "Caída", hint: "La imagen cae y la otra llega desde arriba." },
   zoom: { name: "Zoom", hint: "Se mete en la imagen y sale en la otra." },
@@ -29,7 +39,6 @@ export const CAMERA_TRANSITION_LABELS: Record<CameraTransition, { name: string; 
     name: "Franja de color",
     hint: "Una franja del color de la marca cruza y tapa el corte.",
   },
-  blink: { name: "Parpadeo", hint: "Dos bandas negras se cierran y se abren, como un ojo." },
   glitch: {
     name: "Interferencia",
     hint: "Los colores se separan y tiemblan, como una señal mala.",
@@ -49,9 +58,66 @@ export const CAMERA_TRANSITION_FRAMES: Record<CameraTransition, { before: number
     blur: { before: 6, after: 8 },
     flash: { before: 2, after: 8 },
     band: { before: 7, after: 7 },
-    blink: { before: 4, after: 5 },
     glitch: { before: 4, after: 5 },
   };
+
+/** The least time between two, in frames: on every cut they would tire, whatever the style. */
+export const TRANSITION_GAP: Record<CameraStyle, number> = {
+  lively: 4 * EDIT_FPS,
+  energetic: 3 * EDIT_FPS,
+  sober: 6 * EDIT_FPS,
+};
+/** The white light, less often than any other. */
+const FLASH_GAP = 8 * EDIT_FPS;
+
+type Span = { from: number; frames: number };
+
+/**
+ * On which cuts of the video its transition goes. The ones that need it most choose first: another
+ * recording, a take coming in, a cut of the talk and, last, the way back from a take.
+ */
+export function cameraTransitions(input: {
+  kind: CameraTransition;
+  style: CameraStyle;
+  pieces: readonly (Span & { person: number })[];
+  covers: readonly (Span & { split: boolean; enter: CoverEnter })[];
+  /** What has to stay in its place: the texts behind the person, the logo beside the face. */
+  still: readonly Span[];
+  /** Where the talk ends: none on the end card. */
+  talk: number;
+}): CameraTransitionCue[] {
+  const { kind, pieces, covers, still, talk } = input;
+  const { before, after } = CAMERA_TRANSITION_FRAMES[kind];
+  const meets = (spans: readonly Span[], from: number, to: number) =>
+    spans.some((s) => from < s.from + s.frames && to > s.from);
+  const free = (at: number) =>
+    at - before >= 0 && at + after <= talk && !meets(still, at - before, at + after);
+  // Under a take a cut is not seen; half a screen does not move with the other.
+  const open = (at: number) => free(at) && !meets(covers, at - before, at + after);
+  const cuts = pieces.slice(1).filter((p) => open(p.from));
+  const other = (p: Span & { person: number }) =>
+    pieces[pieces.indexOf(p as (typeof pieces)[number]) - 1]?.person !== p.person;
+  const splits = covers.filter((c) => c.split);
+  const whole = (at: number) => free(at) && !meets(splits, at - before, at + after);
+  const wanted = [
+    cuts.filter(other).map((p) => p.from),
+    covers.filter((c) => !c.split && c.enter !== "none" && whole(c.from)).map((c) => c.from),
+    cuts.filter((p) => !other(p)).map((p) => p.from),
+    // Back to the person, and not to another take right after.
+    covers
+      .map((c) => c.from + c.frames)
+      .filter((at) => whole(at) && !meets(covers, at, at + EDIT_FPS)),
+  ];
+  const gap = Math.max(TRANSITION_GAP[input.style], kind === "flash" ? FLASH_GAP : 0);
+  const placed: number[] = [];
+  for (const group of wanted) {
+    for (const at of group.sort((a, b) => a - b)) {
+      if (placed.every((p) => Math.abs(p - at) >= gap)) placed.push(at);
+    }
+  }
+  // Each one goes to the other side than the one before.
+  return placed.sort((a, b) => a - b).map((at, i) => ({ kind, at, side: i % 2 ? -1 : 1 }));
+}
 
 export type TransitionMove = {
   /** The whole picture, in parts of its size; `scale` hides the edges it would show. */
@@ -66,8 +132,6 @@ export type TransitionMove = {
   light: number;
   /** The colored strip: from where to where across, from 0 to 1; null: none. */
   band: { from: number; to: number } | null;
-  /** How much of the height the two black strips cover, from 0 to 1. */
-  lids: number;
   /** How far apart the colors go, in parts of the width. */
   apart: number;
 };
@@ -80,7 +144,6 @@ const STILL: TransitionMove = {
   blur: { x: 0, y: 0 },
   light: 0,
   band: null,
-  lids: 0,
   apart: 0,
 };
 
@@ -146,8 +209,6 @@ export function transitionMove(
     case "band":
       // It covers everything on the change, and goes on the same way.
       return { ...STILL, band: going ? { from: 0, to: line } : { from: 1 - line, to: 1 } };
-    case "blink":
-      return { ...STILL, lids: going ? line : line ** 1.5 };
     case "glitch": {
       const beat = (Math.abs(since) * 7) % 3;
       const x = (beat - 1) * 0.03 * line;

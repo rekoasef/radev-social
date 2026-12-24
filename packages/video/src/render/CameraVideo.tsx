@@ -119,7 +119,7 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
 type CameraProps = Pick<
   CameraVideoProps,
-  "format" | "style" | "people" | "pieces" | "shots" | "accents" | "covers"
+  "format" | "style" | "people" | "pieces" | "shots" | "accents" | "covers" | "transitions"
 >;
 
 /** How it gets to a strong word: sober, it glides without a bounce; energetic, all at once. */
@@ -169,8 +169,10 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
   const camera = useCamera(props);
   if (!camera) return <AbsoluteFill>{children}</AbsoluteFill>;
   const { part, close, move, accent } = camera;
+  const cues = props.transitions ?? [];
   const back =
-    props.style === "sober"
+    // A transition brings it back its own way.
+    props.style === "sober" || cues.some((cue) => frame >= cue.at && frame < cue.at + 8)
       ? undefined
       : props.covers.find((c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8);
   const land = back ? interpolate(frame - back.from - back.frames, [0, 8], [1.08, 1], clamp) : 1;
@@ -291,21 +293,6 @@ function Transitioned({
           }}
         />
       ) : null}
-      {move && move.lids > 0
-        ? (["top", "bottom"] as const).map((edge) => (
-            <div
-              key={edge}
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                [edge]: 0,
-                height: `${move.lids * 50.5}%`,
-                background: "black",
-              }}
-            />
-          ))
-        : null}
     </AbsoluteFill>
   );
 }

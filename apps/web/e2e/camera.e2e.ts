@@ -346,7 +346,13 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
   await expect(page.getByText("Por qué este look")).toHaveCount(0);
 
   const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
-  const look = { style: "sober", type: "editorial", motion: "letters", kit: "film" };
+  const look = {
+    style: "sober",
+    type: "editorial",
+    motion: "letters",
+    kit: "film",
+    transition: "band",
+  };
   await db.query(
     `insert into edit_documents (edit_id, kind, version, data, origin)
      values ($1, 'plan', $2, $3, 'office')`,
@@ -358,6 +364,7 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
         style: look.style,
         type: look.type,
         motion: look.motion,
+        transition: look.transition,
         sound: {
           beatAt: null,
           silence: null,
@@ -374,8 +381,12 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
   await page.reload();
   await expect(page.getByText("Habla despacio y muestra las costuras de cerca.")).toBeVisible();
   await expect(
-    page.getByText("Arrancó con: Sobrio · Editorial · Letra por letra · Cine."),
+    page.getByText("Arrancó con: Sobrio · Editorial · Letra por letra · Cine · Franja de color."),
   ).toBeVisible();
   await page.getByLabel("Tipografías del video").selectOption("Afiche");
   await expect(page.getByText("Cambiaste: Editorial.")).toBeVisible();
+  const transition = page.getByLabel("Transición del video");
+  await expect(transition).toHaveValue("band");
+  await transition.selectOption("Sin transición");
+  await expect(page.getByText("Cambiaste: Editorial, Franja de color.")).toBeVisible();
 });

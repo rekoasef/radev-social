@@ -27,6 +27,7 @@ import {
   strongWords,
 } from "./plan";
 import type { CameraStyle } from "./style";
+import type { CameraTransitionChoice } from "./transitions";
 import type { CameraType } from "./type";
 
 type Piece = CameraPlanDoc["pieces"][number];
@@ -197,6 +198,12 @@ export const setCameraMotion = (plan: CameraPlanDoc, motion: CameraMotion): Came
   ...plan,
   motion,
 });
+
+/** What happens on some of its cuts (ADR 0052). */
+export const setCameraTransition = (
+  plan: CameraPlanDoc,
+  transition: CameraTransitionChoice,
+): CameraPlanDoc => ({ ...plan, transition });
 
 /** The word where the logo comes in beside the face, or null: none. */
 export const setLogoAt = (plan: CameraPlanDoc, logoAt: number | null): CameraPlanDoc =>

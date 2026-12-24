@@ -404,6 +404,7 @@ describe("planCameraEdit", () => {
       type: "editorial",
       motion: "letters",
       kit: "film",
+      transition: "blur",
       asked: false,
       why: "Habla bajo y de algo delicado.",
     };
@@ -417,6 +418,7 @@ describe("planCameraEdit", () => {
       type: "editorial",
       motion: "letters",
       sound: { kit: "film" },
+      transition: "blur",
       look: { why: "Habla bajo y de algo delicado." },
     });
 
@@ -442,6 +444,7 @@ describe("planCameraEdit", () => {
     expect(planOf(again.calls)?.data).toMatchObject({
       style: "sober",
       type: "street",
+      transition: "blur",
       look: { type: "editorial", why: "Habla bajo y de algo delicado." },
     });
   });

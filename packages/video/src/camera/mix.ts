@@ -19,6 +19,7 @@ import {
 import { type CameraPlanDoc, DEFAULT_CAMERA_SOUND, keptSilence, keptWord } from "./plan";
 import type { CoverEnter } from "./shots";
 import type { MusicPlan, SoundCue, SoundKit } from "./sound";
+import type { CameraTransitionCue } from "./transitions";
 
 export type CameraSound = NonNullable<CameraPlanDoc["sound"]>;
 
@@ -118,6 +119,47 @@ function textCues(texts: readonly SoundingText[], motion: CameraMotion): SoundCu
   });
 }
 
+/** What a transition sounds like: with the video's set of effects, loudest on the change. */
+function transitionCues({ kind, at, side }: CameraTransitionCue): SoundCue[] {
+  const change = at / EDIT_FPS;
+  const whoosh = (gain: number, pan: number, seconds: number): SoundCue => ({
+    kind: "whoosh",
+    at: Math.max(0, change - seconds / 2),
+    gain,
+    pan,
+    seconds,
+  });
+  const flat = (
+    sound: "hit" | "boom" | "shine" | "tick",
+    gain: number,
+    when = change,
+  ): SoundCue => ({
+    kind: sound,
+    at: Math.max(0, when),
+    gain,
+    pan: 0,
+  });
+  switch (kind) {
+    case "sweep":
+      return [whoosh(0.32, side * -0.4, 0.36)];
+    case "spin":
+      return [whoosh(0.36, side * 0.4, 0.46)];
+    case "drop":
+      return [whoosh(0.3, 0, 0.36), flat("boom", 0.24)];
+    case "zoom":
+      return [whoosh(0.36, 0, 0.44)];
+    case "blur":
+      // Barely there, as it is seen.
+      return [whoosh(0.14, 0, 0.5)];
+    case "flash":
+      return [flat("hit", 0.3), flat("shine", 0.2)];
+    case "band":
+      return [whoosh(0.3, 0, 0.48)];
+    case "glitch":
+      return [0, 1, 2].map((i) => flat("tick", 0.26 - i * 0.05, change - 0.1 + i * 0.08));
+  }
+}
+
 /** How loud each part is in the mix (C0's levels). */
 export const CAMERA_EFFECTS_VOLUME = 0.7;
 export const CAMERA_TAKES_VOLUME = 0.3;
@@ -142,6 +184,8 @@ export function cameraSoundMake(input: {
   motion?: CameraMotion;
   /** The strong effects of the energetic style (ADR 0049): each one has its sound. */
   accents?: readonly CameraAccent[];
+  /** The video's transition, where it goes (ADR 0052). */
+  transitions?: readonly CameraTransitionCue[];
   signs: readonly Frames[];
   /** The big words (C7), without the text at the start. */
   big?: readonly Frames[];
@@ -212,8 +256,15 @@ export function cameraSoundMake(input: {
     }
   }
   const last = input.covers.at(-1);
-  if (last && last.enter !== "cut" && last.from + last.frames < talk)
+  const changes = (frame: number) => (input.transitions ?? []).some((t) => t.at === frame);
+  if (
+    last &&
+    (last.enter !== "cut" || changes(last.from)) &&
+    !changes(last.from + last.frames) &&
+    last.from + last.frames < talk
+  )
     whoosh(second(last.from + last.frames) - 0.2, 0.32, 0);
+  for (const transition of input.transitions ?? []) cues.push(...transitionCues(transition));
   for (const accent of input.accents ?? []) {
     const at = second(accent.at);
     if (accent.kind === "sweep") whoosh(at - 0.18, 0.3, accent.side * -0.4, 0.36);

@@ -15,18 +15,21 @@ import {
   CAMERA_STEPS_MAX,
   CAMERA_STYLE_LABELS,
   CAMERA_TEXT_MAX,
+  CAMERA_TRANSITION_LABELS,
   CAMERA_TYPE_LABELS,
   type CameraFace,
   type CameraMotion,
   type CameraPlanDoc,
   type CameraSoundMake,
   type CameraStyle,
+  type CameraTransitionChoice,
   type CameraType,
   cameraCaptionsOf,
   cameraLookOf,
   cameraMotionSchema,
   cameraSoundOf,
   cameraStyleSchema,
+  cameraTransitionChoiceSchema,
   cameraTypeSchema,
   coverDrift,
   DEFAULT_MARK_SIZE,
@@ -52,6 +55,7 @@ import {
   setCameraSound,
   setCameraStyle,
   setCameraText,
+  setCameraTransition,
   setCameraType,
   setCardPhoto,
   setCardText,
@@ -418,6 +422,13 @@ export function CameraCut({
           <MotionChoice
             motion={view.player.motion}
             onChange={(motion) => change((p) => setCameraMotion(p, motion))}
+          />
+        </PanelSection>
+        <PanelSection title="Transición">
+          <TransitionChoice
+            transition={plan.transition ?? "none"}
+            times={view.player.transitions?.length ?? 0}
+            onChange={(transition) => change((p) => setCameraTransition(p, transition))}
           />
         </PanelSection>
         <PanelSection title="Subtítulos">
@@ -911,6 +922,10 @@ function LookReason({ plan }: { plan: CameraPlanDoc }) {
     { name: CAMERA_TYPE_LABELS[look.type].name, same: look.type === now.type },
     { name: CAMERA_MOTION_LABELS[look.motion].name, same: look.motion === now.motion },
     { name: SOUND_KIT_LABELS[look.kit].name, same: look.kit === now.kit },
+    {
+      name: CAMERA_TRANSITION_LABELS[look.transition].name,
+      same: look.transition === now.transition,
+    },
   ];
   const changed = parts.filter((part) => !part.same).map((part) => part.name);
   return (
@@ -986,6 +1001,45 @@ function TypeChoice({
       <p className="text-xs text-ink-dim">
         {CAMERA_TYPE_LABELS[type].hint} En el texto del comienzo, las palabras gigantes, los
         carteles y la placa final.
+      </p>
+    </div>
+  );
+}
+
+/** What happens on some of the cuts (ADR 0052). `times`: on how many. */
+function TransitionChoice({
+  transition,
+  times,
+  onChange,
+}: {
+  transition: CameraTransitionChoice;
+  times: number;
+  onChange: (transition: CameraTransitionChoice) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="sr-only">
+        Transición del video
+      </label>
+      <select
+        id={id}
+        value={transition}
+        onChange={(e) => onChange(cameraTransitionChoiceSchema.parse(e.currentTarget.value))}
+        className="studio-field h-9 text-sm"
+      >
+        {Object.entries(CAMERA_TRANSITION_LABELS).map(([value, { name }]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-dim">
+        {CAMERA_TRANSITION_LABELS[transition].hint}
+        {transition !== "none" &&
+          (times === 0
+            ? " En este corte no hay un lugar donde entre bien."
+            : ` Va en ${times === 1 ? "un corte" : `${times} cortes`}, con aire entre uno y otro.`)}
       </p>
     </div>
   );

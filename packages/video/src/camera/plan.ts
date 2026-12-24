@@ -20,6 +20,7 @@ import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
+import { cameraTransitionChoiceSchema } from "./transitions";
 import { cameraTypeSchema } from "./type";
 
 const focusSchema = z.enum(["left", "center", "right", "sides"]);
@@ -313,6 +314,8 @@ export const cameraPlanDocSchema = z.object({
   type: cameraTypeSchema.optional(),
   /** How its texts come in (ADR 0048); none: word by word, as always. */
   motion: cameraMotionSchema.optional(),
+  /** What happens on some of its cuts (ADR 0052); none: plain cuts, as always. */
+  transition: cameraTransitionChoiceSchema.optional(),
   /** The look it started with and why (ADR 0052); what it has now is in each field. */
   look: cameraLookSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
