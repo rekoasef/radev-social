@@ -14,7 +14,7 @@ function sources(dir: string): string[] {
     if (["node_modules", ".next", ".turbo", "migrations", "dist"].includes(name)) return [];
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+    return /\.(ts|tsx)$/.test(name) && !/\.(test|e2e)\.tsx?$/.test(name) ? [path] : [];
   });
 }
 

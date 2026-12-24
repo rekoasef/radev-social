@@ -1,7 +1,7 @@
 # ADR 0051 — Oficinas en la edición: la IA revisa su corte y lo corrige
 
 - Fecha: 2026-12-23
-- Estado: **aprobada** (2026-12-23, por el operador); en programación
+- Estado: **aprobada** (2026-12-23, por el operador); programada y probada en local el 2026-12-24, sin subir a producción
 - Cambia el ADR 0037 en los videos a cámara: el control ya no solo marca dudas, también devuelve el corte.
 
 ## Contexto
