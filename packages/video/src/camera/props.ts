@@ -38,6 +38,7 @@ import {
 } from "./shots";
 import { roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
+import type { CameraTransitionCue } from "./transitions";
 import {
   behindBlock,
   type CameraType,
@@ -99,6 +100,8 @@ export type CameraVideoProps = {
   shots: CameraShot[];
   /** The strong effects of the energetic style (ADR 0049); none in the others. */
   accents: CameraAccent[];
+  /** What happens to the picture around some cuts (ADR 0052); none: plain cuts. */
+  transitions?: CameraTransitionCue[];
   /** `source`: the frame of its recording, `people[person]`. */
   pieces: { from: number; frames: number; source: number; person: number }[];
   covers: {

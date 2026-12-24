@@ -39,6 +39,7 @@ import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
 import { SIGN } from "../camera/signs";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
 import { type CameraStyle, logoPlace } from "../camera/style";
+import { type CameraTransitionCue, transitionMove } from "../camera/transitions";
 import {
   BRAND_LINE,
   behindBlock,
@@ -212,6 +213,99 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
           {children}
         </div>
       </div>
+    </AbsoluteFill>
+  );
+}
+
+/** The picture around a cut (ADR 0052): the person and the takes, under the texts. */
+function Transitioned({
+  cues,
+  color,
+  children,
+}: {
+  cues: readonly CameraTransitionCue[];
+  color: string;
+  children: ReactNode;
+}) {
+  const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const long = Math.max(width, height) / Math.min(width, height);
+  const move = transitionMove(cues, frame, long);
+  const blurred = move && (move.blur.x > 0 || move.blur.y > 0);
+  const apart = (move?.apart ?? 0) * width;
+  return (
+    <AbsoluteFill>
+      {blurred || apart > 0 ? (
+        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+          <filter id="transition" x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
+            {blurred ? (
+              <feGaussianBlur stdDeviation={`${move.blur.x * width} ${move.blur.y * width}`} />
+            ) : (
+              <>
+                <feColorMatrix
+                  in="SourceGraphic"
+                  values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                  result="red"
+                />
+                <feOffset in="red" dx={-apart} dy="0" result="redAway" />
+                <feColorMatrix
+                  in="SourceGraphic"
+                  values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                  result="rest"
+                />
+                <feOffset in="rest" dx={apart} dy="0" result="restAway" />
+                <feBlend in="redAway" in2="restAway" mode="screen" />
+              </>
+            )}
+          </filter>
+        </svg>
+      ) : null}
+      <AbsoluteFill
+        style={
+          move
+            ? {
+                transform: `translate(${move.x * 100}%, ${move.y * 100}%) rotate(${move.rotate}deg) scale(${move.scale})`,
+                filter: blurred || apart > 0 ? "url(#transition)" : undefined,
+              }
+            : undefined
+        }
+      >
+        {children}
+      </AbsoluteFill>
+      {move && move.light > 0 ? (
+        <AbsoluteFill style={{ background: "white", opacity: move.light }} />
+      ) : null}
+      {move?.band ? (
+        // Leaning, so it is wider than the frame: at the change it still covers all of it.
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: `${-20 + move.band.from * 140}%`,
+            width: `${(move.band.to - move.band.from) * 140}%`,
+            background: color,
+            borderLeft: `${width * 0.03}px solid white`,
+            borderRight: `${width * 0.03}px solid white`,
+            transform: "skewX(-6deg)",
+          }}
+        />
+      ) : null}
+      {move && move.lids > 0
+        ? (["top", "bottom"] as const).map((edge) => (
+            <div
+              key={edge}
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                [edge]: 0,
+                height: `${move.lids * 50.5}%`,
+                background: "black",
+              }}
+            />
+          ))
+        : null}
     </AbsoluteFill>
   );
 }
@@ -1239,79 +1333,81 @@ export function CameraVideo(props: CameraVideoProps) {
                 />
               ))
             : null}
-          <Camera props={props}>
-            {props.pieces.map((piece) => (
-              <Sequence
-                key={piece.from}
-                from={piece.from}
-                durationInFrames={piece.frames}
-                premountFor={EDIT_FPS}
-              >
-                <Talk piece={piece} props={props} />
+          <Transitioned cues={props.transitions ?? []} color={props.accent ?? WARM}>
+            <Camera props={props}>
+              {props.pieces.map((piece) => (
+                <Sequence
+                  key={piece.from}
+                  from={piece.from}
+                  durationInFrames={piece.frames}
+                  premountFor={EDIT_FPS}
+                >
+                  <Talk piece={piece} props={props} />
+                </Sequence>
+              ))}
+            </Camera>
+            {props.behind.map((text) => (
+              <Sequence key={text.from} from={text.from} durationInFrames={text.frames}>
+                <BigText
+                  text={text.text}
+                  top={text.top}
+                  side={text.side ?? null}
+                  accent={props.accent ?? WARM}
+                  type={props.type}
+                  motion={props.motion}
+                  frames={text.frames}
+                />
               </Sequence>
             ))}
-          </Camera>
-          {props.behind.map((text) => (
-            <Sequence key={text.from} from={text.from} durationInFrames={text.frames}>
-              <BigText
-                text={text.text}
-                top={text.top}
-                side={text.side ?? null}
-                accent={props.accent ?? WARM}
-                type={props.type}
-                motion={props.motion}
-                frames={text.frames}
-              />
-            </Sequence>
-          ))}
-          {under?.masks ? (
-            <Camera props={props}>
-              <CutOut
-                behind={under}
-                masks={under.masks}
-                fill={personAt(props, under.from)?.fill ?? { x: 1, y: 1 }}
-                base={props.base}
+            {under?.masks ? (
+              <Camera props={props}>
+                <CutOut
+                  behind={under}
+                  masks={under.masks}
+                  fill={personAt(props, under.from)?.fill ?? { x: 1, y: 1 }}
+                  base={props.base}
+                >
+                  {props.pieces.map((piece) => (
+                    <Sequence key={piece.from} from={piece.from} durationInFrames={piece.frames}>
+                      <Talk piece={piece} props={props} silent />
+                    </Sequence>
+                  ))}
+                </CutOut>
+              </Camera>
+            ) : null}
+            {props.covers.map((cover) => (
+              <Sequence
+                key={cover.from}
+                from={cover.from}
+                durationInFrames={cover.frames}
+                premountFor={EDIT_FPS}
               >
-                {props.pieces.map((piece) => (
-                  <Sequence key={piece.from} from={piece.from} durationInFrames={piece.frames}>
-                    <Talk piece={piece} props={props} silent />
-                  </Sequence>
-                ))}
-              </CutOut>
-            </Camera>
-          ) : null}
-          {props.covers.map((cover) => (
-            <Sequence
-              key={cover.from}
-              from={cover.from}
-              durationInFrames={cover.frames}
-              premountFor={EDIT_FPS}
-            >
-              <TakePart split={cover.split} format={props.format}>
-                <Entering enter={cover.enter} frames={cover.frames}>
-                  <Framed
-                    framing={cover.framing}
-                    x={cover.x}
-                    media={(style, copy) =>
-                      cover.kind === "photo" ? (
-                        <Img src={resolve(props.base, cover.src)} style={style} />
-                      ) : (
-                        <OffthreadVideo
-                          src={resolve(props.base, cover.src)}
-                          trimBefore={cover.source}
-                          muted={takes === 0 || copy}
-                          // Low, coming in and leaving softly: the voice goes on over it.
-                          volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
-                          style={style}
-                        />
-                      )
-                    }
-                  />
-                  {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
-                </Entering>
-              </TakePart>
-            </Sequence>
-          ))}
+                <TakePart split={cover.split} format={props.format}>
+                  <Entering enter={cover.enter} frames={cover.frames}>
+                    <Framed
+                      framing={cover.framing}
+                      x={cover.x}
+                      media={(style, copy) =>
+                        cover.kind === "photo" ? (
+                          <Img src={resolve(props.base, cover.src)} style={style} />
+                        ) : (
+                          <OffthreadVideo
+                            src={resolve(props.base, cover.src)}
+                            trimBefore={cover.source}
+                            muted={takes === 0 || copy}
+                            // Low, coming in and leaving softly: the voice goes on over it.
+                            volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}
+                            style={style}
+                          />
+                        )
+                      }
+                    />
+                    {cover.mark ? <HandCircle at={cover.mark.at} box={cover.mark.box} /> : null}
+                  </Entering>
+                </TakePart>
+              </Sequence>
+            ))}
+          </Transitioned>
           <AbsoluteFill
             style={{
               background: `linear-gradient(to bottom, rgba(0,0,0,${0.34 * shade}), transparent 24%, transparent 55%, rgba(0,0,0,.42))`,
