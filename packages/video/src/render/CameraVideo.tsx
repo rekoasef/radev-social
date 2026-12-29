@@ -15,6 +15,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { accentMove, leakAt, SWEEP_BLUR } from "../camera/accents";
+import { LABEL_LINE, labelBlock } from "../camera/labels";
 import { coverDrift } from "../camera/mark";
 import { CAMERA_EFFECTS_VOLUME, musicDuck } from "../camera/mix";
 import {
@@ -32,6 +33,7 @@ import {
   type CameraBehind,
   type CameraCardImage,
   type CameraCompareProps,
+  type CameraLabelSpan,
   type CameraVideoProps,
   cameraVideoFrames,
   faceAt,
@@ -803,6 +805,61 @@ function Sign({
   );
 }
 
+/** A free text (ADR 0053, D3): centered on its place, coming in with the video's motion. */
+function Label({
+  label,
+  type,
+  motion,
+  accent,
+}: {
+  label: CameraLabelSpan;
+  type: CameraType;
+  motion: CameraMotion;
+  accent: string;
+}) {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const look = useLook();
+  const pair = typePair(type);
+  const { lines, size } = labelBlock(label, type, { width, height }, label.widest);
+  const move = moving(label.text, motion, label.frames);
+  const p = spring({ frame, fps, config: { damping: 14, stiffness: 210 } });
+  const out = interpolate(frame, [label.frames - 6, label.frames], [1, 0], clamp);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: label.x * width,
+        top: label.y * height,
+        transform: `translate(-50%, -50%) scale(${0.8 + 0.2 * p})`,
+        opacity: Math.min(1, frame / 3) * out,
+        fontFamily: look.family,
+        fontWeight: look.weight,
+        letterSpacing: "-0.02em",
+        textTransform: "uppercase",
+        textAlign: "center",
+        whiteSpace: "nowrap",
+        ...(pair ? faceStyle(pair.title, size) : {}),
+        fontSize: size,
+        lineHeight: LABEL_LINE,
+        color: label.size === "large" && !isDark(accent) ? accent : "white",
+        textShadow: SHADOW,
+      }}
+    >
+      {lines.map((line, i) => (
+        <div key={line}>
+          <MovingLine
+            {...move}
+            text={line}
+            frame={frame}
+            letter={lettersIn(lines.slice(0, i).join(""))}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A line that draws itself, as a hand would. */
 function Draw({ d, p, width, color }: { d: string; p: number; width: number; color: string }) {
   return (
@@ -1451,6 +1508,16 @@ export function CameraVideo(props: CameraVideoProps) {
                 accent={props.accent ?? WARM}
                 type={props.type}
                 motion={props.motion}
+              />
+            </Sequence>
+          ))}
+          {(props.labels ?? []).map((label) => (
+            <Sequence key={`label-${label.at}`} from={label.from} durationInFrames={label.frames}>
+              <Label
+                label={label}
+                type={props.type}
+                motion={props.motion}
+                accent={props.accent ?? WARM}
               />
             </Sequence>
           ))}

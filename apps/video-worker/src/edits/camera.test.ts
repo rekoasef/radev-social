@@ -101,6 +101,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   music: { beatAt: 14, silence: null },
   camera: null,
   effects: null,
+  labels: [],
   orders: [],
   color: null,
   removed: [],
@@ -160,6 +161,7 @@ function setup(
     },
     absolute: (path) => `/media/${path}`,
     readFile: async () => new Uint8Array([1]),
+    frameAt: async () => new Uint8Array([2]),
     brandColor: async () => over.brandColor ?? null,
     brandClosing: async () => over.brandClosing ?? null,
     brandType: async () => over.brandType ?? null,
@@ -520,6 +522,76 @@ describe("planCameraEdit", () => {
     expect(await again(plan)).toEqual([effect]);
     const { effects: _effects, ...old } = plan as { effects?: unknown };
     expect(await again(old)).toBeUndefined();
+  });
+
+  it("looks at the finger when they say «acá», and the text goes where it points (ADR 0053, D3)", async () => {
+    const pointing = {
+      at: 12,
+      shows: "Señala a la izquierda.",
+      finger: { base: { x: 340, y: 500 }, tip: { x: 253, y: 500 } },
+    };
+    const words = transcript.phrases.map((p) => ({
+      ...p,
+      words: p.words.map((w) => (w.id === 12 ? { ...w, word: "acá" } : w)),
+    }));
+    const label = {
+      at: 12,
+      until: null,
+      text: "acá",
+      x: 0.7,
+      y: 0.3,
+      size: "medium" as const,
+      why: "",
+    };
+    const plan = cut({ covers: [], labels: [label] });
+    const documents = { transcript: { ...transcript, phrases: words } };
+    const t = setup([{ words: [pointing] }, plan], { assets: [recording], documents });
+    await t.run();
+    expect(t.requests[0]?.images).toHaveLength(2);
+    expect(t.requests[1]?.files?.["senala.json"]).toContain("Señala a la izquierda.");
+    const saved = planOf(t.calls)?.data as { labels: { x: number; y: number }[] };
+    expect(saved.labels).toMatchObject([{ x: 0.15, y: 0.5 }]);
+  });
+
+  it("a free text says what was said or written; the check does not rewrite the texts (ADR 0053, D3)", async () => {
+    const label = {
+      at: 12,
+      until: null,
+      text: "Gastos claros",
+      x: 0.2,
+      y: 0.3,
+      size: "medium" as const,
+      why: "Lo pediste acá.",
+    };
+    const invented = () => cut({ labels: [label] });
+    const bad = setup([seen, invented(), invented()]);
+    await bad.run();
+    expect(bad.calls.rejected[0]?.[0]).toContain("Gastos claros");
+    expect(planOf(bad.calls)?.data).toMatchObject({ labels: [] });
+    const good = setup([seen, cut({ labels: [label] })], {
+      edit: edit({ brief: "Donde señalo poné: gastos claros" }),
+    });
+    await good.run();
+    const plan = planOf(good.calls)?.data as object;
+    expect(plan).toMatchObject({ labels: [label] });
+
+    // Sent back by the check after a change the client asked for: what it says stays.
+    const check = {
+      planVersion: 1,
+      round: 1,
+      done: ["image"],
+      problems: [{ office: "image", second: 1, what: "Se tapa.", fix: "Acortalo.", serious: true }],
+      verdict: "back",
+    };
+    const back = setup([cut({ covers: [], labels: [], hook: "" })], {
+      assets: [recording],
+      documents: {
+        plan: { ...plan, covers: [], request: "Poné gastos claros" },
+        check,
+      },
+    });
+    await back.run();
+    expect(planOf(back.calls)?.data).toMatchObject({ labels: [label] });
   });
 
   it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {

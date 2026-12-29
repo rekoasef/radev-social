@@ -69,6 +69,7 @@ const doc = (over: Partial<CameraPlanAnswer> = {}) =>
       music: { beatAt: 4, silence: null },
       camera: null,
       effects: null,
+      labels: [],
       orders: [],
       color: null,
       removed: [],

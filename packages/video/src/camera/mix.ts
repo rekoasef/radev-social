@@ -215,6 +215,8 @@ export function cameraSoundMake(input: {
   /** The effects were decided one by one (ADR 0053, D3): coming back from a take has no sound of its own. */
   decided?: boolean;
   signs: readonly Frames[];
+  /** The free texts (ADR 0053, D3). */
+  labels?: readonly Frames[];
   /** The big words (C7), without the text at the start. */
   big?: readonly Frames[];
   /** The list of steps (C6a): `at`, where each one is named. */
@@ -309,6 +311,9 @@ export function cameraSoundMake(input: {
     (input.accents ?? []).some((a) => a.kind === kind && Math.abs(second(a.at) - at) < 0.1);
   cues.push(...textCues(input.texts ?? [], input.motion ?? "jump"));
   for (const sign of input.signs) whoosh(second(sign.from) - 0.1, 0.26, -0.5, 0.3);
+  for (const label of input.labels ?? []) {
+    cues.push({ kind: "pop", at: second(label.from), gain: 0.24, pan: 0 });
+  }
   for (const word of input.big ?? []) {
     if (accented("shake", second(word.from))) continue;
     cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });

@@ -23,7 +23,7 @@ const SIDES = 170;
 /** The sign's capitals are a bit narrower than `bigWidth` counts (measured on a render). */
 const NARROWER = 0.9;
 
-type Box = { left: number; right: number; top: number; bottom: number };
+export type HeadBox = { left: number; right: number; top: number; bottom: number };
 type Span = { from: number; frames: number };
 
 export type SignScene = {
@@ -76,11 +76,11 @@ function signSize(text: string, type: CameraType, frame: { width: number }, unit
 }
 
 /** Where the head is on a frame, with the camera as it is there; null if it is not seen. */
-function headAt(
+export function headAt(
   scene: Pick<SignScene, "format" | "shots" | "covers" | "faceAt">,
   at: number,
   unit: number,
-): Box | null {
+): HeadBox | null {
   const { width, height } = EDIT_SIZE[scene.format];
   const face = scene.faceAt(at);
   const cover = scene.covers.find((c) => at >= c.from && at < c.from + c.frames);
@@ -117,7 +117,7 @@ export function signTop(sign: Span & { text: string }, scene: SignScene): number
   const frame = EDIT_SIZE[scene.format];
   const unit = Math.min(frame.width, frame.height) / 1080;
   const size = signSize(sign.text, scene.type, frame, unit);
-  const heads: Box[] = [];
+  const heads: HeadBox[] = [];
   let guessed = false;
   for (let at = sign.from; at < sign.from + sign.frames; at++) {
     const head = headAt(scene, at, unit);

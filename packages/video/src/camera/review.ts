@@ -93,7 +93,7 @@ export function reviewFrames(
   props: Pick<
     CameraVideoProps,
     "pieces" | "covers" | "hook" | "behind" | "signs" | "steps" | "compare" | "closing" | "sideLogo"
-  > & { shots?: CameraVideoProps["shots"] },
+  > & { shots?: CameraVideoProps["shots"]; labels?: CameraVideoProps["labels"] },
   max = CAMERA_REVIEW_FRAMES,
 ): ReviewFrame[] {
   const last = cameraVideoFrames(props) - 1;
@@ -122,6 +122,9 @@ export function reviewFrames(
     texts.push({ frame: from + Math.round(frames * 0.9), shows: "la comparación completa" });
   }
   if (props.sideLogo) texts.push({ frame: middle(props.sideLogo), shows: "el logo al costado" });
+  for (const label of props.labels ?? []) {
+    texts.push({ frame: middle(label), shows: `el texto «${label.text}»` });
+  }
   if (props.closing) texts.push({ frame: middle(props.closing), shows: "la placa final" });
 
   const takes = props.covers.map((c) => ({ frame: middle(c), shows: "una toma encima" }));
@@ -161,6 +164,8 @@ Otra persona armó el video. Vos lo mirás antes de que lo vea quien lo pidió: 
 - Un cartel o un texto con una falta de ortografía, o que dice algo distinto de lo que se habla.
 
 ## Qué no es un problema
+- Si está \`cambio.txt\`, el cliente ya había visto el video y pidió solo ese cambio: es serio únicamente lo que trajo ese cambio. Lo que ya estaba, va con \`serious\` en false.
+- Un texto grande que la cabeza tapa un poco pero se lee entero está bien: va detrás a propósito.
 - Los subtítulos, los colores, las letras y el estilo: los eligió la persona.
 - Textos que ya venían pegados en la grabación (no están en \`plan-actual.json\`): no se pueden sacar. Solo importa si uno nuestro queda encima.
 - Un gesto a medias o una cara movida en un cuadro suelto: en movimiento no se nota.
@@ -170,7 +175,7 @@ Otra persona armó el video. Vos lo mirás antes de que lo vea quien lo pidió: 
 - \`problems\`: solo lo que ves en los cuadros, como mucho ocho. Si está bien, **vacío**: no busques algo para decir.
 - \`second\`: el del cuadro donde se ve.
 - \`what\`: qué se ve mal, en una frase, en rioplatense y sin tecnicismos: lo lee quien pidió el video.
-- \`fix\`: qué cambiar en el corte: sacar o acortar ese texto, ponerlo en otra palabra, sacar o cambiar esa toma. El lugar exacto y el tamaño los pone el programa: no pidas moverlo.
+- \`fix\`: qué cambiar en el corte: ponerlo en otra palabra, que dure menos, sacarlo o, si no queda otra, acortarlo; sacar o cambiar esa toma. El lugar exacto y el tamaño los pone el programa: no pidas moverlo.
 - \`serious\`: true solo si alguien mirando el video en el celular lo notaría y le molestaría.`;
 
 export const CAMERA_REVIEW_PROMPT =

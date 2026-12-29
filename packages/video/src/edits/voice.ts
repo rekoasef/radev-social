@@ -256,9 +256,11 @@ export type EditCaptionGroup<W extends EditVoiceSpoken = EditVoiceSpoken> = {
  * desde su primera palabra hasta que empieza el siguiente (o medio segundo después de su última
  * palabra).
  */
-export function captionGroups<W extends EditVoiceSpoken & { strong?: boolean }>(
-  words: readonly W[],
+export function captionGroups<W extends EditVoiceSpoken & { strong?: boolean; hidden?: boolean }>(
+  all: readonly W[],
 ): EditCaptionGroup<W>[] {
+  // Las que ya dice un texto grande (ADR 0053).
+  const words = all.filter((w) => !w.hidden);
   const groups: W[][] = [];
   let current: W[] = [];
   const close = () => {

@@ -12,6 +12,15 @@ import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { effectCues, placeEffects } from "./effects";
 import { type FaceSample, faceOnTrack, smoothTrack } from "./face-track";
+import {
+  type Box,
+  type CameraLabelSize,
+  hideSaid,
+  LABEL_WIDTHS,
+  labelBlock,
+  labelSpan,
+  placeLabel,
+} from "./labels";
 import { markInFrame } from "./mark";
 import {
   CAMERA_TAKES_VOLUME,
@@ -25,24 +34,25 @@ import { type CameraMovementCue, cameraMovements } from "./movements";
 import { moveFeels, moveShots, ROOMY_ZOOM } from "./moves";
 import {
   bigUntil,
-  CAMERA_HOOK_SECONDS,
-  CAMERA_SIGN_SECONDS,
   type CameraCardPhoto,
   type CameraPlanDoc,
+  hookFrames,
   keptWord,
+  signFrames,
 } from "./plan";
 import { markedFace, partIndexAt } from "./recordings";
 import {
   type CameraFace,
   type CameraShot,
   type CoverEnter,
+  cameraMove,
   cameraShots,
   coverEntrances,
   DEFAULT_FACE,
   faceInFrame,
   zoomAt,
 } from "./shots";
-import { roomAbove, signTop } from "./signs";
+import { headAt, roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
 import { type CameraTransitionCue, cameraTransitions } from "./transitions";
 import {
@@ -107,6 +117,20 @@ export function faceAt(
   return faceOnTrack(person.track, (piece.source + since) / EDIT_FPS) ?? person.face;
 }
 
+/** A free text, placed (ADR 0053, D3): `x` and `y`, its center, from 0 to 1 of the frame. */
+export type CameraLabelSpan = {
+  text: string;
+  from: number;
+  frames: number;
+  x: number;
+  y: number;
+  size: CameraLabelSize;
+  /** How wide its lines get, in parts of the frame. */
+  widest: number;
+  /** The word it comes in on. */
+  at: number;
+};
+
 /** A sign on its word; `top`, from 0 to 1 down the frame, is set with the camera (`signTop`). */
 export type CameraSignSpan = { text: string; from: number; frames: number };
 
@@ -125,6 +149,8 @@ export type CameraVideoProps = {
   shots: CameraShot[];
   /** The strong effects of the energetic style (ADR 0049); none in the others. */
   accents: CameraAccent[];
+  /** The free texts (ADR 0053, D3), over everything else. */
+  labels?: CameraLabelSpan[];
   /** What happens to the picture around some cuts (ADR 0052); none: plain cuts. */
   transitions?: CameraTransitionCue[];
   /** How the camera keeps moving on each part of the talk (ADR 0052); none: as always. */
@@ -255,6 +281,8 @@ export type CameraVideoPropsInput = {
     | "movement"
     | "camera"
     | "effects"
+    | "labels"
+    | "hookUntil"
     | "style"
     | "logoAt"
     | "signs"
@@ -428,9 +456,20 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     }),
   };
   // Sober: no word stands out in the captions, nor sounds.
-  const words = cameraCaptionWords(plan, transcript, pieces).map((w) =>
+  const spoken = cameraCaptionWords(plan, transcript, pieces).map((w) =>
     sober ? { ...w, strong: false } : w,
   );
+  // What a big text says is not repeated in the captions (ADR 0053, D3); cuts from before, as they were.
+  const words = plan.labels
+    ? hideSaid(spoken, [
+        ...texts.behind,
+        ...(texts.hook ? [{ text: texts.hook.text, from: 0, frames: texts.hook.frames }] : []),
+        ...(plan.labels ?? []).flatMap((label) => {
+          const span = labelSpan(label, transcript, pieces);
+          return span ? [{ text: label.text, ...span }] : [];
+        }),
+      ])
+    : spoken;
   const sound = cameraSoundOf(plan);
   const uploaded = usable.find((a) => a.kind === "music");
   const logoAt =
@@ -542,6 +581,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     accents,
     transitions,
     decided: chosen !== null,
+    labels: (plan.labels ?? []).flatMap((l) => labelSpan(l, transcript, pieces) ?? []),
     texts: soundingTexts(texts),
     motion: plan.motion,
     signs: texts.signs,
@@ -567,6 +607,84 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       type,
     }),
   }));
+  /** The free texts where they were asked for, or as close as there is room. */
+  function placedLabels(): CameraLabelSpan[] {
+    const size = EDIT_SIZE[edit.format];
+    const unit = Math.min(size.width, size.height) / 1080;
+    const scene = { format: edit.format, shots, covers, faceAt: onTime.faceAt };
+    const placed: (CameraLabelSpan & { box: Box })[] = [];
+    for (const label of plan.labels ?? []) {
+      const span = labelSpan(label, transcript, pieces);
+      if (!span) continue;
+      const end = span.from + span.frames;
+      const during = (s: { from: number; frames: number }) =>
+        s.from < end && s.from + s.frames > span.from;
+      const busy: Box[] = placed.filter(during).map((l) => l.box);
+      for (let at = span.from; at < end; at += 6) {
+        const head = headAt(scene, at, unit);
+        if (head)
+          busy.push({
+            left: head.left / size.width,
+            right: head.right / size.width,
+            top: head.top / size.height,
+            bottom: head.bottom / size.height,
+          });
+      }
+      if (captions.show) {
+        busy.push({ left: 0, right: 1, top: captions.y - 0.05, bottom: captions.y + 0.06 });
+      }
+      for (const big of texts.behind.filter(during)) {
+        const tall = behindBlock(big.text, type, size).height / size.height;
+        busy.push({ left: 0, right: 1, top: big.top, bottom: big.top + tall });
+      }
+      for (const sign of signs.filter(during)) {
+        busy.push({ left: 0, right: 0.92, top: sign.top, bottom: sign.top + 0.07 });
+      }
+      const wanted = onScreen(label, span.from + Math.min(18, span.frames >> 1));
+      // In more lines, if that leaves it closer to where it was asked for.
+      const [first, ...narrower] = LABEL_WIDTHS.map((widest) => {
+        const block = labelBlock(label, type, size, widest);
+        const part = { width: block.width / size.width, height: block.height / size.height };
+        const center = placeLabel(wanted, part, busy);
+        return { widest, part, center, far: Math.hypot(center.x - wanted.x, center.y - wanted.y) };
+      });
+      if (!first) continue;
+      const { widest, part, center } = narrower.reduce(
+        (best, next) => (next.far < best.far - 0.04 ? next : best),
+        first,
+      );
+      placed.push({
+        text: label.text,
+        at: label.at,
+        size: label.size,
+        widest,
+        ...span,
+        ...center,
+        box: {
+          left: center.x - part.width / 2,
+          right: center.x + part.width / 2,
+          top: center.y - part.height / 2,
+          bottom: center.y + part.height / 2,
+        },
+      });
+    }
+    return placed.map(({ box: _box, ...label }) => label);
+  }
+  /** A point of the recording, where the camera has it on that frame. */
+  function onScreen(point: { x: number; y: number }, frame: number): { x: number; y: number } {
+    const size = EDIT_SIZE[edit.format];
+    const person = personOf(frame);
+    const asset = person && recordings[people.indexOf(person)];
+    const video = { width: asset?.width ?? 0, height: asset?.height ?? 0 };
+    const face = onTime.faceAt(frame);
+    const at = faceInFrame(point, video, size);
+    // Under a take or in a recording that goes whole, the place is the frame's.
+    if (!face || !at || covers.some((c) => frame >= c.from && frame < c.from + c.frames))
+      return point;
+    const zoom = Math.max(1, zoomAt(shots, frame, 1));
+    const move = cameraMove(shots, frame, face, zoom, size);
+    return { x: at.x * zoom + move.x / size.width, y: at.y * zoom + move.y / size.height };
+  }
   const pair = typePair(type);
   const side = sideOf(0);
   const hook = texts.hook && {
@@ -586,6 +704,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           ),
     }),
   };
+  const labels = placedLabels();
   return {
     format: edit.format,
     style,
@@ -600,6 +719,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     shots,
     accents,
     transitions,
+    labels,
     movements,
     ...texts,
     hook,
@@ -712,7 +832,15 @@ type Span = { from: number; until: number };
 function cameraTexts(
   plan: Pick<
     CameraPlanDoc,
-    "pieces" | "hook" | "hookBehind" | "signs" | "big" | "steps" | "compare" | "closing"
+    | "pieces"
+    | "hook"
+    | "hookBehind"
+    | "hookUntil"
+    | "signs"
+    | "big"
+    | "steps"
+    | "compare"
+    | "closing"
   >,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
@@ -778,19 +906,23 @@ function cameraTexts(
 
   const placed = placedAt(plan.signs ?? [], plan, transcript, pieces)
     .filter((sign) => !covered(sign.from))
-    .map(({ text, from }) => ({ text, from }));
+    .map(({ text, from, until }) => ({
+      text,
+      from,
+      long: signFrames({ until }, from, transcript, pieces),
+    }));
   const signs = placed
-    .map((sign, i) => {
+    .map(({ long, ...sign }, i) => {
       // A sign leaves before the next one or a graphic come, and before the talk ends.
       const until = Math.min(placed[i + 1]?.from ?? talk, graphicAfter(sign.from + 1), talk);
       return {
         ...sign,
-        frames: Math.min(Math.round(CAMERA_SIGN_SECONDS * EDIT_FPS), until - sign.from),
+        frames: Math.min(long, until - sign.from),
       };
     })
     .filter((sign) => sign.frames >= EDIT_FPS / 2);
-  const hookFrames = Math.min(talk, graphicAfter(0), hold(CAMERA_HOOK_SECONDS));
-  const showsHook = Boolean(plan.hook) && hookFrames >= EDIT_FPS / 2;
+  const opening = Math.min(talk, graphicAfter(0), hookFrames(plan, transcript, pieces));
+  const showsHook = Boolean(plan.hook) && opening >= EDIT_FPS / 2;
 
   // Behind the person: only where the person is seen, and never with another text up there.
   const size = EDIT_SIZE[picture.format];
@@ -800,7 +932,7 @@ function cameraTexts(
   const busyAt = (frame: number) => busy.some((b) => frame >= b.from && frame < b.from + b.frames);
   const busyAfter = (frame: number) => busy.find((b) => b.from >= frame)?.from ?? talk;
   const behind: CameraBehind[] = [];
-  const openFrames = busyAt(0) ? 0 : Math.min(hookFrames, busyAfter(0), picture.changeAfter(0));
+  const openFrames = busyAt(0) ? 0 : Math.min(opening, busyAfter(0), picture.changeAfter(0));
   const hookBehind =
     plan.hook && plan.hookBehind && picture.faceAt(0) && openFrames >= HOOK_LEAST
       ? plan.hook
@@ -816,11 +948,11 @@ function cameraTexts(
     });
   }
   const bigs = placedAt(plan.big ?? [], plan, transcript, pieces).filter(
-    ({ from }) => !(showsHook && from < hookFrames) && !covered(from) && !busyAt(from),
+    ({ from }) => !(showsHook && from < opening) && !covered(from) && !busyAt(from),
   );
-  for (const [i, { text, at, from }] of bigs.entries()) {
+  for (const [i, { text, at, from, until: last }] of bigs.entries()) {
     const until = Math.min(
-      bigUntil(transcript, pieces, { at, text }, from),
+      bigUntil(transcript, pieces, { at, text, until: last }, from),
       bigs[i + 1]?.from ?? talk,
       busyAfter(from),
       graphicAfter(from),
@@ -831,7 +963,7 @@ function cameraTexts(
     behind.push({ text, from, frames: until - from, at, top: top(text, from), masks: null });
   }
   return {
-    hook: showsHook && plan.hook && !hookBehind ? { text: plan.hook, frames: hookFrames } : null,
+    hook: showsHook && plan.hook && !hookBehind ? { text: plan.hook, frames: opening } : null,
     behind,
     signs,
     steps:

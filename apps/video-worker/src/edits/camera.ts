@@ -13,7 +13,9 @@ import {
   type CameraCatalog,
   type CameraClip,
   type CameraLook,
+  type CameraPlanAnswer,
   type CameraPlanDoc,
+  type CameraPointing,
   type ColorSettings,
   cameraCatalogAnswerSchema,
   cameraCatalogJson,
@@ -35,6 +37,7 @@ import {
   cameraTranscriptText,
   cameraTypeSchema,
   checkCameraEffects,
+  checkCameraLabels,
   checkCameraMoves,
   checkCameraOrders,
   checkCameraPlan,
@@ -51,12 +54,20 @@ import {
   isNaturalColor,
   keptWord,
   type LookOffer,
+  labelsWherePointed,
   lookJson,
   lookOffer,
+  lookSize,
   markAnswerSchema,
   markBoxOf,
   mergeCatalog,
+  POINTING_PROMPT,
   pickPlanFrames,
+  pointedPlaces,
+  pointingAnswerSchema,
+  pointingJson,
+  pointingLooks,
+  pointingRules,
   problemsToCorrect,
   recordingParts,
   recordingScriptDocSchema,
@@ -91,6 +102,8 @@ export type PlanCameraDeps = {
   fail(editId: string, failure: EditFailure): Promise<void>;
   absolute(relativePath: string): string;
   readFile(absolutePath: string): Promise<Uint8Array>;
+  /** A frame of a prepared file at a second, big (`lookFrameArgs`, JPEG). */
+  frameAt(absolutePath: string, second: number): Promise<Uint8Array>;
   /** The color the brand's new edits start with (ADR 0043, K3), unvalidated, or null. */
   brandColor(brandId: string): Promise<unknown>;
   /** The phrase the brand's new videos end with (ADR 0046), unvalidated, or null. */
@@ -105,6 +118,8 @@ export type PlanCameraDeps = {
 
 // It decides the camera and the effects too (ADR 0053, D3): up to 6.4 min with a real recording.
 const AI_TIMEOUT_MS = 12 * 60_000;
+/** A few frames and a short answer: if it takes longer, the cut goes on without it. */
+const POINTING_TIMEOUT_MS = 3 * 60_000;
 
 export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Promise<PlanOutcome> {
   const edit = await deps.getEdit(job.editId);
@@ -197,6 +212,9 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     })),
     EDIT_SIZE[edit.format],
   );
+  // The check only sends back what it found: the texts are already in their place.
+  const correcting = current !== null && !edit.note;
+  const pointing = correcting ? [] : await whereTheyPoint(deps, edit, recordings, transcript.data);
   const files: Record<string, string> = {
     "CLAUDE.md": cameraPlanRules({
       hasCatalog,
@@ -209,6 +227,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     "datos.txt": edit.facts.trim() || "(el cliente no cargó datos)",
     "transcripcion.txt": cameraTranscriptText(transcript.data),
     ...(room ? { "encuadre.txt": room } : {}),
+    ...(pointing.length > 0 ? { "senala.json": pointingJson(pointing) } : {}),
     ...(hasCatalog ? { "catalogo.json": cameraCatalogJson(catalog) } : {}),
     ...(current ? { "plan-actual.json": cameraPlanJson(current, catalog) } : {}),
     ...(script.success
@@ -249,6 +268,14 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     request: toCorrect.length > 0 ? (current?.request ?? null) : edit.note,
   };
 
+  // What a free text can say besides what is said: what the client wrote, now or before.
+  const given = [
+    edit.brief,
+    edit.facts,
+    edit.note ?? "",
+    current?.request ?? "",
+    ...(current?.labels ?? []).map((l) => l.text),
+  ].join(" ");
   let answer = await ask(prompt);
   if (!answer.ok) return failed(aiMessage(answer.error), true);
   // The talk and the takes, and the texts over the video (a number nobody said is refused here).
@@ -258,8 +285,16 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     ...checkCameraOrders(cut, transcript.data),
     ...checkCameraMoves(cut, transcript.data),
     ...checkCameraEffects(cut, transcript.data, catalog.clips),
+    ...checkCameraLabels(cut, transcript.data, given),
   ];
-  let plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
+  const planOf = (data: CameraPlanAnswer) =>
+    cameraPlanDoc(
+      { ...data, labels: labelsWherePointed(data.labels, pointing, current?.labels ?? []) },
+      transcript.data,
+      catalog,
+      meta,
+    );
+  let plan = planOf(answer.data);
   let problems = check(plan);
   if (problems.length > 0) {
     const messages = problems.map((p) => p.message);
@@ -267,7 +302,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     await deps.ai.reject(answer.runId, messages);
     answer = await ask(prompt + cameraPlanCorrection(answer.data, messages));
     if (!answer.ok) return failed(aiMessage(answer.error), true);
-    plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
+    plan = planOf(answer.data);
     problems = check(plan);
     if (problems.length > 0) {
       const left = problems.map((p) => p.message);
@@ -329,6 +364,8 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       byAi: look.why !== null,
     });
   }
+  // The client had seen this video and asked for one change: the check does not rewrite the texts.
+  if (toCorrect.length > 0 && current?.request) plan = withTextsOf(plan, current);
   // Without an answer about the camera or the effects: a cut from before keeps the code's; any other, its own.
   if (!plan.camera && !(current && !current.camera)) {
     const camera = (current?.camera ?? []).filter((m) => keptWord(plan, m.at));
@@ -481,6 +518,68 @@ async function frames(
     }
   }
   return images;
+}
+
+/** The texts of the cut before, where their words are still in the video. */
+function withTextsOf(plan: CameraPlanDoc, before: CameraPlanDoc): CameraPlanDoc {
+  const kept = <T extends { at: number }>(texts: readonly T[] | undefined) =>
+    (texts ?? []).filter((text) => keptWord(plan, text.at));
+  return {
+    ...plan,
+    hook: before.hook,
+    closing: before.closing,
+    big: kept(before.big),
+    signs: kept(before.signs),
+    labels: kept(before.labels),
+  };
+}
+
+/** Where they point when they say «acá» or «ahí»; without it, the cut is made as if nobody did. */
+async function whereTheyPoint(
+  deps: Pick<PlanCameraDeps, "absolute" | "frameAt" | "log" | "ai">,
+  edit: Edit,
+  recordings: readonly EditAsset[],
+  transcript: EditTranscriptDoc,
+): Promise<CameraPointing> {
+  const looks = pointingLooks(transcript).filter(({ part, second }) => {
+    const asset = recordings[part];
+    return asset?.preparedFile && (!asset.seconds || second < asset.seconds);
+  });
+  if (looks.length === 0) return [];
+  const [first] = recordings;
+  // The recordings of an edit are made with the same phone.
+  const size = lookSize({ width: first?.width || 1080, height: first?.height || 1920 });
+  try {
+    const images: TaskImage[] = [];
+    for (const { at, part, second, word } of looks) {
+      images.push({
+        id: `${at}@${second.toFixed(2)}`,
+        note: `palabra ${at}, «${word}», segundo ${second.toFixed(2)}`,
+        mime: "image/jpeg",
+        data: await deps.frameAt(deps.absolute(recordings[part]?.preparedFile ?? ""), second),
+      });
+    }
+    const answer = await deps.ai.run(edit, {
+      task: "edit.plan",
+      prompt: POINTING_PROMPT,
+      files: { "CLAUDE.md": pointingRules(size) },
+      schema: pointingAnswerSchema,
+      images,
+      effort: "low",
+      maxTurns: 4,
+      timeoutMs: POINTING_TIMEOUT_MS,
+    });
+    if (!answer.ok) throw new Error(answer.error.message);
+    const places = pointedPlaces(answer.data.words, size);
+    deps.log.info("pointing found", {
+      words: places.length,
+      places: places.filter((w) => w.place).length,
+    });
+    return places;
+  } catch (error) {
+    deps.log.warn("pointing not found", { error: error instanceof Error ? error.message : error });
+    return [];
+  }
 }
 
 /** What a first cut can look like: not as the brand's last videos, and with its types if it has. */

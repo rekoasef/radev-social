@@ -215,6 +215,17 @@ export const frameArgs = (input: string, at: number, output: string) => [
   output,
 ];
 
+/** The long side of the frames where a finger is looked for: at 384 it was off by a quarter. */
+export const LOOK_SIDE = 1000;
+
+/** A big frame, to say where something is (ADR 0053). */
+export const lookFrameArgs = (input: string, at: number, output: string) =>
+  frameArgs(input, at, output).map((arg) =>
+    arg.startsWith("scale=")
+      ? `scale=${LOOK_SIDE}:${LOOK_SIDE}:force_original_aspect_ratio=decrease`
+      : arg,
+  );
+
 /** `-ss` before the input, but not at 0 (a photo has one frame and the seek skips it). */
 export const seekArgs = (at: number): string[] => (at > 0 ? ["-ss", at.toFixed(2)] : []);
 

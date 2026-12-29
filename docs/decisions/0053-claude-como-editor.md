@@ -139,3 +139,14 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 - **Siguen por regla:** los sonidos que no son de un efecto (el toque de la palabra fuerte, el de las palabras gigantes y los carteles).
 
 **Prueba con la IA real** (misma grabación): en 21 cortes puso 3 transiciones de zoom, un golpe en «me gusta esta luz» y una luz cálida al final. Vistos cuadro por cuadro, caen donde corresponde. Tardó 8 min (6,4 el corte y 1,8 la corrección); el tope por pedido pasó de 8 a 12 min.
+
+### D3, tercer paso: los textos (2026-12-29, PC de la fábrica)
+
+- **Textos libres** (`labels`, `camera/labels.ts`): qué dice, en qué palabra aparece, hasta cuál se queda, en qué lugar del cuadro y de qué tamaño. Los decide la IA, sobre todo para lo que la persona pide o señala. Se cambian a mano en «Textos libres».
+- **Cuánto duran** los de siempre: el comienzo (`hookUntil`), los carteles y las palabras gigantes (`until`) pueden quedarse hasta una palabra. Sin eso, el tiempo de siempre.
+- **El código solo cuida:** que el texto entre en el cuadro y no toque la cabeza, los subtítulos ni otro texto (lo corre lo mínimo o lo parte en renglones), que no haya más de tres a la vez y que diga **solo palabras que se dijeron o que escribió el cliente**. Si piden frases y nadie las dio, la orden queda sin hacer y pide el texto.
+- **Adónde señala** (`camera/pointing.ts`, lo que faltaba de D2): un pedido corto y aparte (unos 6 s) mira dos cuadros grandes de cada «acá», «ahí», «esto». La IA dice dónde está el dedo **en píxeles** y el código calcula el lugar. Se midió: junto con todo el corte ponía el texto sobre la cara; con cuadros de 384 px o pidiendo partes del cuadro en vez de píxeles, erraba por un cuarto del cuadro.
+- **Los subtítulos no repiten** lo que un texto grande está diciendo en ese momento (solo en cortes nuevos).
+- **El chequeo no reescribe textos** después de un cambio pedido: si devuelve el corte, los textos vuelven a ser los que estaban, y la oficina de imagen sabe qué cambio se pidió.
+- **Los cortes de antes** se abren igual.
+- **Probado con la grabación real**, con tres frases de ejemplo escritas en el pedido: cada una cae en su «acá» y a la altura del dedo. Falta: verlo en movimiento y probar el paso con el chequeo de verdad.

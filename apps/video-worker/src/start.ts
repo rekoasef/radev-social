@@ -99,6 +99,7 @@ import {
   EDIT_MUSIC_BED,
   imagesDocSchema,
   LOOK_RECENT,
+  lookFrameArgs,
   MUSIC_BED_RATE,
   musicBed,
   probeArgs,
@@ -613,6 +614,16 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                 currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
                 saveDocument: (id, document) => addEditDocument(db, { editId: id, ...document }),
                 recentPlans: (edit) => listRecentCameraPlans(db, edit, LOOK_RECENT),
+                frameAt: async (path, second) => {
+                  const dir = await mkdtemp(join(tmpdir(), "edit-look-"));
+                  try {
+                    const file = join(dir, "frame.jpg");
+                    await runTool("ffmpeg", lookFrameArgs(path, second, file));
+                    return await readFile(file);
+                  } finally {
+                    await rm(dir, { recursive: true, force: true });
+                  }
+                },
               },
               job.data,
             )

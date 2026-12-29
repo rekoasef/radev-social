@@ -466,3 +466,26 @@ test("las transiciones y los efectos se ven uno por uno y se corrigen (ADR 0053)
   await page.getByRole("button", { name: /^Sacar el efecto en/ }).click();
   await expect(page.getByText("Todos los cortes son secos.")).toBeVisible();
 });
+
+test("un texto libre se pone desde una palabra, se ubica y se guarda (ADR 0053)", async ({
+  page,
+  db,
+}) => {
+  const { data } = await latestDocument(db, IDS.cameraEdit, "plan");
+  const at = (data.pieces as { first: number }[])[0]?.first ?? 0;
+  await page.goto(EDIT);
+  await page.getByRole("button", { name: "cortamos", exact: true }).click();
+  await page.getByRole("button", { name: "Texto acá" }).click();
+  await page.getByLabel(/^Qué dice el texto en/).fill("Gastos claros");
+  await page.getByLabel("De izquierda a derecha").fill("20");
+  await page.getByLabel(/^Tamaño del texto en/).selectOption("Grande");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  const saved = (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+    labels: { at: number; text: string; x: number; size: string }[];
+  };
+  expect(saved.labels).toMatchObject([{ text: "Gastos claros", x: 0.2, size: "large" }]);
+  expect(saved.labels[0]?.at).toBeGreaterThanOrEqual(at);
+  await page.getByRole("button", { name: /^Sacar el texto en/ }).click();
+  await expect(page.getByLabel(/^Qué dice el texto en/)).toHaveCount(0);
+});

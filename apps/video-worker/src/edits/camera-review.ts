@@ -116,6 +116,7 @@ export async function reviewCameraEdit(
           files: {
             "CLAUDE.md": CAMERA_REVIEW_RULES,
             "pedido.txt": edit.brief,
+            ...(composed.plan.request ? { "cambio.txt": composed.plan.request } : {}),
             "plan-actual.json": cameraPlanJson(
               composed.plan,
               catalog.success ? catalog.data : { clips: [], moments: [] },

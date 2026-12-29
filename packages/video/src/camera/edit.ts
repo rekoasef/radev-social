@@ -7,6 +7,7 @@ import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/vo
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import { CAMERA_EFFECTS_MAX, type CameraEffectKind } from "./effects";
+import { CAMERA_LABEL_MAX, CAMERA_LABELS_MAX, type CameraLabel } from "./labels";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import type { CameraMotion } from "./motion";
@@ -104,9 +105,13 @@ export function setWordsKept(
   if (kept.size === 0) return { ok: false, message: "El video no puede quedar sin palabras." };
   const pieces = piecesFromKept(transcript, kept, plan.pieces);
   const covers = plan.covers.filter((c) => kept.has(c.first) && kept.has(c.last));
-  const signs = plan.signs?.filter((s) => kept.has(s.at));
+  /** One that stayed until a word that went out goes back to its usual time. */
+  const ends = <T extends { until?: number | null | undefined }>(text: T): T =>
+    text.until != null && !kept.has(text.until) ? { ...text, until: null } : text;
+  const signs = plan.signs?.filter((s) => kept.has(s.at)).map(ends);
+  const labels = plan.labels?.filter((l) => kept.has(l.at)).map(ends);
   const steps = plan.steps?.filter((s) => kept.has(s.at));
-  const big = plan.big?.filter((b) => kept.has(b.at));
+  const big = plan.big?.filter((b) => kept.has(b.at)).map(ends);
   // The comparison goes if a thing it compares went out; the «≠», if its word did.
   const compare =
     plan.compare && kept.has(plan.compare.a.at) && kept.has(plan.compare.b.at)
@@ -133,6 +138,8 @@ export function setWordsKept(
     ...(big ? { big } : {}),
     ...(camera ? { camera } : {}),
     ...(effects ? { effects } : {}),
+    ...(labels ? { labels } : {}),
+    ...(plan.hookUntil != null && !kept.has(plan.hookUntil) ? { hookUntil: null } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
   };
@@ -245,6 +252,31 @@ export function setCameraMove(
 export const removeCameraMove = (plan: CameraPlanDoc, at: number): CameraPlanDoc => ({
   ...plan,
   camera: (plan.camera ?? []).filter((m) => m.at !== at),
+});
+
+/** Changes the free text on a word, or puts one there, up, saying `text` (ADR 0053, D3). */
+export function setCameraLabel(
+  plan: CameraPlanDoc,
+  at: number,
+  change: Partial<Omit<CameraLabel, "at">>,
+): CameraPlanDoc {
+  const labels = plan.labels ?? [];
+  const old = labels.find((l) => l.at === at);
+  if (!keptWord(plan, at) || (!old && (!change.text || labels.length >= CAMERA_LABELS_MAX)))
+    return plan;
+  const fresh = { at, until: null, text: "", x: 0.5, y: 0.2, size: "medium", why: "" } as const;
+  const label: CameraLabel = { ...fresh, ...old, ...change };
+  const text = label.text.replace(/\s+/g, " ").slice(0, CAMERA_LABEL_MAX);
+  if (!text.trim()) return removeCameraLabel(plan, at);
+  return {
+    ...plan,
+    labels: [...labels.filter((l) => l.at !== at), { ...label, text }].sort((a, b) => a.at - b.at),
+  };
+}
+
+export const removeCameraLabel = (plan: CameraPlanDoc, at: number): CameraPlanDoc => ({
+  ...plan,
+  labels: (plan.labels ?? []).filter((l) => l.at !== at),
 });
 
 /** Changes the effect on a word, or puts one there (ADR 0053, D3); the reason was of the other one. */
@@ -572,7 +604,12 @@ export function toggleStrong(
 }
 
 /** A caption word on the video's timeline (`part`: the piece it is in). */
-export type CameraCaptionWord = EditVoiceSpoken & { id: number; strong: boolean };
+export type CameraCaptionWord = EditVoiceSpoken & {
+  id: number;
+  strong: boolean;
+  /** A big text is saying it: the captions do not. */
+  hidden?: boolean;
+};
 
 /** The words that stayed, as the captions show them, in seconds of the video. */
 export function cameraCaptionWords(

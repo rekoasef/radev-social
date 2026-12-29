@@ -9,6 +9,7 @@ import {
   CAMERA_BIG_WORDS,
   CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
+  CAMERA_LABELS_MAX,
   CAMERA_MOTION_LABELS,
   CAMERA_MOVEMENT_LABELS,
   CAMERA_MOVES_MAX,
@@ -52,6 +53,7 @@ import {
   pointInTake,
   removeBig,
   removeCameraEffect,
+  removeCameraLabel,
   removeCameraMove,
   removeCompare,
   removeCovers,
@@ -64,6 +66,7 @@ import {
   setBeat,
   setBigText,
   setCameraEffect,
+  setCameraLabel,
   setCameraMotion,
   setCameraMove,
   setCameraMovement,
@@ -120,6 +123,7 @@ import {
   cameraCutView,
 } from "@/lib/camera-cut";
 import { CameraEffects } from "./camera-effects";
+import { CameraLabels } from "./camera-labels";
 import { CameraMoves } from "./camera-moves";
 import { type BrandColor, ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
@@ -628,6 +632,15 @@ export function CameraCut({
             change(removeMark);
           }}
         />
+        <PanelSection title="Textos libres">
+          <CameraLabels
+            labels={plan.labels ?? []}
+            words={view.phrases.flatMap((p) => p.words).filter((w) => w.kept)}
+            onGo={goTo}
+            onChange={(at, next) => change((p) => setCameraLabel(p, at, next), `label-${at}`)}
+            onRemove={(at) => change((p) => removeCameraLabel(p, at))}
+          />
+        </PanelSection>
         <SoundPanel
           view={view}
           plan={plan}
@@ -661,6 +674,7 @@ export function CameraCut({
           onBig={(at, text) => change((p) => addBig(p, at, text))}
           onLogo={(at) => change((p) => setLogoAt(p, at))}
           onCamera={(at) => change((p) => setCameraMove(p, at, {}))}
+          onLabel={(at, text) => change((p) => setCameraLabel(p, at, { text }))}
           onEffect={(at) =>
             change((p) => placeEffectOn(p, source.transcript, source.catalog.clips, at))
           }
@@ -1889,6 +1903,7 @@ function TranscriptEditor({
   onLogo,
   onCamera,
   onEffect,
+  onLabel,
   onStep,
   onCompare,
   onVersus,
@@ -1913,6 +1928,7 @@ function TranscriptEditor({
   onLogo: (at: number) => void;
   onCamera: (at: number) => void;
   onEffect: (at: number) => void;
+  onLabel: (at: number, text: string) => void;
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
@@ -2123,6 +2139,26 @@ function TranscriptEditor({
                   Mover la cámara acá
                 </button>
               )}
+            {selected[0]?.kept &&
+              (plan.labels ?? []).length < CAMERA_LABELS_MAX &&
+              !plan.labels?.some((l) => l.at === range.first) && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="Un texto donde quieras; qué dice, dónde y hasta cuándo se cambia en «Textos libres»"
+                  onClick={() =>
+                    onLabel(
+                      range.first,
+                      selected
+                        .filter((w) => w.kept)
+                        .map((w) => w.text.replace(/[.,;:]+/g, ""))
+                        .join(" "),
+                    )
+                  }
+                >
+                  Texto acá
+                </button>
+              )}
             {plan.effects &&
               selected[0]?.kept &&
               !plan.effects.some((e) => e.at === range.first) && (
@@ -2314,6 +2350,14 @@ function TranscriptEditor({
                             title={`Cartel: ${signAt(plan, word.id)?.text}`}
                           >
                             cartel
+                          </span>
+                        )}
+                        {plan.labels?.some((l) => l.at === word.id) && (
+                          <span
+                            className="self-center rounded-sm bg-tally-amber/20 px-1 text-[10px] text-tally-amber"
+                            title={`Texto: ${plan.labels.find((l) => l.at === word.id)?.text}`}
+                          >
+                            texto
                           </span>
                         )}
                         {plan.effects?.some((e) => e.at === word.id) && (

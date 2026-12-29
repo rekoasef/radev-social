@@ -21,6 +21,8 @@ import {
   cameraEffectSchema,
   placeEffects,
 } from "./effects";
+import { CAMERA_LABELS_MAX, cameraLabelSchema, labelSpan } from "./labels";
+import { letters } from "./letters";
 import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
@@ -133,6 +135,9 @@ const wordRange = { first: z.number().int().min(0), last: z.number().int().min(0
 
 const pieceSchema = z.object({ ...wordRange, why: z.string().max(240) });
 
+/** The last word a text stays for (ADR 0053, D3); none: the usual time. */
+const untilSchema = z.number().int().min(0).nullable().optional();
+
 /** The most a text over the video can have: the big text at the start and the end card's phrase. */
 export const CAMERA_TEXT_MAX = 80;
 /** The most a sign can have. */
@@ -142,6 +147,7 @@ const signSchema = z.object({
   /** The word where it shows up. */
   at: z.number().int().min(0),
   text: z.string().trim().min(1).max(CAMERA_SIGN_MAX),
+  until: untilSchema,
 });
 export type CameraSign = z.infer<typeof signSchema>;
 
@@ -158,6 +164,7 @@ const bigSchema = z.object({
   /** The word where it starts being said. */
   at: z.number().int().min(0),
   text: z.string().trim().min(1).max(CAMERA_BIG_MAX),
+  until: untilSchema,
 });
 export type CameraBig = z.infer<typeof bigSchema>;
 
@@ -287,6 +294,10 @@ export const cameraPlanAnswerSchema = z.object({
   strong: z.array(z.number().int().min(0)).max(40),
   /** The big text at the start, from what is said (C4b); empty: none. */
   hook: z.string().trim().max(CAMERA_TEXT_MAX),
+  /** The last word the text at the start stays for; null: the usual time. */
+  hookUntil: untilSchema,
+  /** The free texts (ADR 0053, D3): what the person asks for or points at; empty: none. */
+  labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX),
   /** One sign for each thing counted, if the talk counts things. */
   signs: z.array(signSchema).max(10),
   /** The big words behind the person (C7); empty: none. */
@@ -354,6 +365,9 @@ export const cameraPlanDocSchema = z.object({
   /** The texts over the video (C4b); cuts made before have none. null: the operator took it out. */
   hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
   signs: z.array(signSchema).optional(),
+  hookUntil: untilSchema,
+  /** The free texts (ADR 0053, D3); cuts made before have none. */
+  labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX).optional(),
   /** The big words behind the person (C7); cuts made before have none. */
   big: z.array(bigSchema).max(CAMERA_BIGS_MAX).optional(),
   /** The text at the start goes like the big words, behind; cuts made before: in front. */
@@ -472,13 +486,6 @@ export function strongWords(
   return strong;
 }
 
-/** The letters of a word, without accents or signs: what a correction cannot change. */
-const letters = (word: string) =>
-  word
-    .normalize("NFD")
-    .replace(/[^\p{L}\p{N}]/gu, "")
-    .toLowerCase();
-
 /** Two pieces that follow each other in the same phrase are one: cutting there repeats a sound. */
 function joinPieces(transcript: Transcript, pieces: CameraPlanAnswer["pieces"]) {
   const joined: CameraPlanAnswer["pieces"] = [];
@@ -545,6 +552,8 @@ export function cameraPlanDoc(
     strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
     hook: answer.hook || null,
     hookBehind: true,
+    ...(answer.hookUntil != null ? { hookUntil: answer.hookUntil } : {}),
+    labels: [...answer.labels].sort((a, b) => a.at - b.at),
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     big: [...answer.big].sort((a, b) => a.at - b.at),
     steps: [...answer.steps].sort((a, b) => a.at - b.at),
@@ -608,13 +617,47 @@ export function checkCameraOrders(
 /** How long a big word stays (C7): until it is said and a bit more, between these (seconds). */
 const CAMERA_BIG_SECONDS = { after: 0.5, least: 1.2, most: 2 } as const;
 
+/** How long a text stays when its last word was chosen, in frames; null: it was not. */
+function chosenFrames(
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+  until: number | null | undefined,
+  from: number,
+  most: number,
+): number | null {
+  const last = until == null ? null : wordFrame(transcript, pieces, until, "end");
+  if (last === null || last <= from) return null;
+  return Math.round(Math.min(most, Math.max(0.8, (last - from) / EDIT_FPS + 0.3)) * EDIT_FPS);
+}
+
+/** How long the text at the start stays, in frames. */
+export const hookFrames = (
+  plan: Pick<CameraPlanDoc, "hookUntil">,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+): number =>
+  chosenFrames(transcript, pieces, plan.hookUntil, 0, 4) ??
+  Math.round(CAMERA_HOOK_SECONDS * EDIT_FPS);
+
+/** How long a sign stays, in frames. */
+export const signFrames = (
+  sign: Pick<CameraSign, "until">,
+  from: number,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+): number =>
+  chosenFrames(transcript, pieces, sign.until, from, 6) ??
+  Math.round(CAMERA_SIGN_SECONDS * EDIT_FPS);
+
 /** The frame a big word is there until, if nothing else takes it out before. */
 export function bigUntil(
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
-  big: { at: number; text: string },
+  big: Pick<CameraBig, "at" | "text" | "until">,
   from: number,
 ): number {
+  const chosen = chosenFrames(transcript, pieces, big.until, from, 4);
+  if (chosen !== null) return from + chosen;
   const { after, least, most } = CAMERA_BIG_SECONDS;
   const last = big.at + big.text.trim().split(/\s+/).length - 1;
   const said = wordFrame(transcript, pieces, last, "end") ?? from;
@@ -626,7 +669,7 @@ export function bigUntil(
 
 /** Where the big texts are behind the person, at the longest. */
 function bigSpans(
-  plan: Pick<CameraPlanDoc, "big" | "hook" | "hookBehind">,
+  plan: Pick<CameraPlanDoc, "big" | "hook" | "hookBehind" | "hookUntil">,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
 ): { from: number; frames: number; text: string }[] {
@@ -637,12 +680,69 @@ function bigSpans(
       : [{ from, frames: bigUntil(transcript, pieces, big, from) - from, text: big.text }];
   });
   const hook = plan.hookBehind ? plan.hook : null;
-  return hook ? [{ from: 0, frames: CAMERA_HOOK_SECONDS * EDIT_FPS, text: hook }, ...spans] : spans;
+  return hook
+    ? [{ from: 0, frames: hookFrames(plan, transcript, pieces), text: hook }, ...spans]
+    : spans;
+}
+
+/**
+ * The free texts' problems (ADR 0053, D3; empty = good): on words that stayed, not over the lists,
+ * no more than three at once, and saying only what was said or what the client wrote (`given`: the
+ * request, the facts, the note). The place is not checked: the composition finds room.
+ */
+export function checkCameraLabels(
+  plan: Pick<CameraPlanDoc, "pieces" | "labels" | "steps" | "compare">,
+  transcript: Transcript,
+  given: string,
+): CameraPlanProblem[] {
+  const labels = plan.labels ?? [];
+  if (labels.length === 0 || checkCameraPieces(plan, transcript).length > 0) return [];
+  const pieces = cutPieces(transcript, plan.pieces);
+  const spoken = transcript.phrases.flatMap((p) => p.words.map((w) => w.word));
+  const known = new Set([...spoken, ...given.split(/[\s/]+/)].map(letters));
+  const numbers = new Set([
+    ...spoken.flatMap((w) => [...numbersIn(w, true)]),
+    ...numbersIn(given, true),
+  ]);
+  const steps = plan.steps ?? [];
+  const lists = [
+    steps[0] ? { first: steps[0].at, last: steps.at(-1)?.at ?? 0 } : null,
+    plan.compare ? compareSpan(plan.compare) : null,
+  ];
+  const spans = labels.map((label) => labelSpan(label, transcript, pieces));
+  return labels.flatMap((label, i) => {
+    const { at, until, text } = label;
+    const span = spans[i];
+    const strange = text.split(/\s+/).find((w) => letters(w).length > 3 && !known.has(letters(w)));
+    const number = [...numbersIn(text, false)].find((n) => !numbers.has(n));
+    const together = span
+      ? spans.slice(0, i).filter((s) => s && s.from + s.frames > span.from).length
+      : 0;
+    const why = !keptWord(plan, at)
+      ? "va sobre una palabra que no quedó en el video."
+      : until !== null && (until < at || !keptWord(plan, until))
+        ? "`until` tiene que ser una palabra que queda, desde `at` en adelante."
+        : number !== undefined
+          ? `dice ${number}, y ese número no se dice ni lo dio el cliente.`
+          : strange
+            ? `dice «${strange}», y eso no se dice ni lo escribió el cliente: usá sus palabras o sacalo.`
+            : lists.some((l) => l && at <= l.last && (until ?? at) >= l.first)
+              ? "se pisa con los pasos o la comparación."
+              : together >= 3
+                ? "ya hay tres textos en pantalla: que alguno se vaya antes."
+                : null;
+    return why
+      ? [{ message: `El texto «${text}» (palabra ${at}): ${why}`, cover: null, label: i }]
+      : [];
+  });
 }
 
 /** The effects' problems (ADR 0053, D3; empty = good): what would not be seen or would clash. */
 export function checkCameraEffects(
-  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "effects" | "big" | "hook" | "hookBehind">,
+  plan: Pick<
+    CameraPlanDoc,
+    "pieces" | "covers" | "effects" | "big" | "hook" | "hookBehind" | "hookUntil"
+  >,
   transcript: Transcript,
   clips: Parameters<typeof cutCovers>[3],
 ): CameraPlanProblem[] {
@@ -685,7 +785,7 @@ export function placeEffectOn(
  * word, a slow one with time to arrive, and open while a big text is behind the person.
  */
 export function checkCameraMoves(
-  plan: Pick<CameraPlanDoc, "pieces" | "camera" | "big" | "hook" | "hookBehind">,
+  plan: Pick<CameraPlanDoc, "pieces" | "camera" | "big" | "hook" | "hookBehind" | "hookUntil">,
   transcript: Transcript,
 ): CameraPlanProblem[] {
   const moves = plan.camera ?? [];
@@ -749,6 +849,8 @@ export type CameraPlanProblem = {
   mark?: true;
   /** A decision of the camera (D3). */
   camera?: number;
+  /** A free text (D3). */
+  label?: number;
   /** An effect (D3). */
   effect?: number;
   /** An order said in the recording (D1): without it, the operator only loses the note. */
@@ -858,6 +960,7 @@ export function withoutBadParts(
     p.mark ||
     p.camera !== undefined ||
     p.effect !== undefined ||
+    p.label !== undefined ||
     p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
@@ -866,11 +969,13 @@ export function withoutBadParts(
   const big = new Set(problems.map((p) => p.big));
   const camera = new Set(problems.map((p) => p.camera));
   const effects = new Set(problems.map((p) => p.effect));
+  const labels = new Set(problems.map((p) => p.label));
   const texts = new Set(problems.map((p) => p.text));
   // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
   const gone = [
     ...(plan.big ?? []).filter((_, i) => big.has(i)),
     ...(plan.signs ?? []).filter((_, i) => signs.has(i)),
+    ...(plan.labels ?? []).filter((_, i) => labels.has(i)),
   ];
   const told = (order: NonNullable<CameraPlanDoc["orders"]>[number]) => {
     const lost = gone.find((text) => text.at >= order.first && text.at <= order.last);
@@ -889,6 +994,7 @@ export function withoutBadParts(
     big: plan.big?.filter((_, i) => !big.has(i)),
     ...(plan.camera ? { camera: plan.camera.filter((_, i) => !camera.has(i)) } : {}),
     ...(plan.effects ? { effects: plan.effects.filter((_, i) => !effects.has(i)) } : {}),
+    ...(plan.labels ? { labels: plan.labels.filter((_, i) => !labels.has(i)) } : {}),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,
@@ -1015,6 +1121,7 @@ export function checkCameraTexts(
     | "pieces"
     | "covers"
     | "hook"
+    | "hookUntil"
     | "signs"
     | "big"
     | "steps"
@@ -1091,7 +1198,7 @@ const CAMERA_BIG_GAP = 5;
 function checkCameraBig(
   plan: Pick<
     CameraPlanDoc,
-    "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare" | "orders"
+    "pieces" | "covers" | "hook" | "hookUntil" | "signs" | "big" | "steps" | "compare" | "orders"
   >,
   transcript: Transcript,
 ): CameraPlanProblem[] {
@@ -1115,7 +1222,11 @@ function checkCameraBig(
     const ids = words.map((_, n) => at + n);
     const signNear = (plan.signs ?? []).some((s) => {
       const after = second(at) - second(s.at);
-      return keptWord(plan, s.at) && after >= 0 && after < CAMERA_SIGN_SECONDS;
+      return (
+        keptWord(plan, s.at) &&
+        after >= 0 &&
+        after < signFrames(s, second(s.at) * EDIT_FPS, transcript, pieces) / EDIT_FPS
+      );
     });
     let why: string | null = null;
     if (!ids.every((id) => keptWord(plan, id)))
@@ -1130,7 +1241,7 @@ function checkCameraBig(
       why = `viene a menos de ${CAMERA_BIG_GAP} segundos de la anterior: dejá la que más pesa.`;
     else if (ids.some((id) => coverOfWord(plan, id)))
       why = "hay una toma encima: ahí no se ve a la persona.";
-    else if (plan.hook && second(at) < CAMERA_HOOK_SECONDS)
+    else if (plan.hook && second(at) < hookFrames(plan, transcript, pieces) / EDIT_FPS)
       why = "todavía está el texto del comienzo.";
     else if (signNear) why = "se pisa con un cartel.";
     else if (spans.some((s) => s && at <= s.last && at + words.length > s.first))
