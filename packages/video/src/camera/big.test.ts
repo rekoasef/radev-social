@@ -160,6 +160,24 @@ describe("the big words the AI chooses (C7)", () => {
     ).toMatchObject([[1, expect.stringContaining("se pisa con la anterior")]]);
   });
 
+  it("keeps the one the person asked for over one too close to it (ADR 0053)", () => {
+    const big = [
+      { at: 24, text: said.phrases.flatMap((p) => p.words).find((w) => w.id === 24)?.word ?? "" },
+      { at: 28, text: "basura" },
+    ];
+    const order = { first: 26, last: 28, asked: "Basura", done: true, how: "Va", keep: true };
+    expect(why({ big })).toMatchObject([[1, expect.stringContaining("a menos de 5 segundos")]]);
+    expect(why({ big, orders: [order] })).toMatchObject([[0, expect.stringContaining("sacala")]]);
+  });
+
+  it("says an order was not done when its text goes out", () => {
+    const order = { first: 26, last: 28, asked: "Basura", done: true, how: "Va", keep: true };
+    const plan = doc({ big: [{ at: 28, text: "bolsa" }], orders: [order] });
+    const left = withoutBadParts(plan, checkCameraTexts(plan, said));
+    expect(left?.big).toEqual([]);
+    expect(left?.orders?.[0]).toMatchObject({ done: false, how: expect.stringContaining("bolsa") });
+  });
+
   it("refuses one under a take or while another text is there, and leaves only that one out", () => {
     const cover = {
       first: 12,

@@ -22,6 +22,9 @@ import type { CutOut } from "../matte";
 /** Inside the edit's folder; it is thrown away after the render. */
 export const MASKS_FOLDER = "masks";
 
+/** Covered up to here, a text with nowhere else to go stays behind the person. */
+const STILL_READ = 0.45;
+
 export type BehindDeps = {
   makeDir(path: string): Promise<void>;
   write(path: string, bytes: Uint8Array): Promise<void>;
@@ -82,12 +85,8 @@ export async function placeTextsBehind(
           person.fill,
           EDIT_SIZE[props.format],
         );
-        if (place?.behind) {
-          for (const [f, matte] of mattes.entries()) {
-            await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));
-          }
-        }
-        // In front, it goes under the chin if there is room before the captions.
+        // In front, it goes under the chin if there is room before the captions. If there is not,
+        // some letters covered are better than a text over the face.
         const { captions, format, type } = props;
         const frame = EDIT_SIZE[format];
         const under = place?.behind
@@ -97,10 +96,22 @@ export async function placeTextsBehind(
               behindBlock(text.text, type, frame).height / frame.height,
               captions.settings.show ? captions.settings.y - 0.05 : 0.85,
             );
+        const goesBehind =
+          place !== null && (place.behind || (under === null && place.hidden <= STILL_READ));
+        deps.log.info("text placed", {
+          text: text.text,
+          behind: goesBehind,
+          hidden: place ? Math.round(place.hidden * 100) / 100 : null,
+        });
+        if (goesBehind) {
+          for (const [f, matte] of mattes.entries()) {
+            await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));
+          }
+        }
         behind.push({
           ...text,
           top: under ?? place?.top ?? text.top,
-          masks: place?.behind ? masks : null,
+          masks: goesBehind ? masks : null,
         });
       }
       deps.log.info("person cut out", {

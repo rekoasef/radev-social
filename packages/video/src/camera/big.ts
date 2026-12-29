@@ -16,7 +16,7 @@ export const BIG_LINE = 0.95;
 /** Above this, the phone's own bar covers it. */
 const HIGHEST = 0.07;
 /** How much of the last line the head covers, in parts of the letter's size. */
-const BEHIND = 0.36;
+const BEHIND = 0.2;
 
 /** How wide a line of capitals is, in parts of the letter's size, in any of the heavy types. */
 export const bigWidth = (text: string) =>
@@ -152,28 +152,30 @@ export function hiddenPart(
 }
 
 /** More covered than this, it cannot be read («INTELI…ARTI», ADR 0053): it goes in front. */
-export const MOST_HIDDEN = 0.25;
+export const MOST_HIDDEN = 0.2;
 
 /**
- * Where a text goes, from the cut out of its frames: over the head (the middle one of the frames: a
- * hand up in some does not move it), and `behind: false` if it could not be read or there is nobody.
+ * Where a text goes, from the cut out of its frames: over the head where it is highest (but for a
+ * hand up in a few frames: whoever comes closer while the text is there covered it), and
+ * `behind: false` if in its worst moments it could not be read. Null: there is nobody.
  */
 export function placeBehind(
   layout: Pick<BigLayout, "size" | "width" | "height">,
   mattes: readonly Matte[],
   fill: { x: number; y: number },
   frame: Size,
-): { top: number; behind: boolean } | null {
+): { top: number; behind: boolean; hidden: number } | null {
   const heads = mattes
     .map((m) => headTop(m, fill))
     .filter((h) => h !== null)
     .sort((a, b) => a - b);
-  const head = heads[Math.floor(heads.length / 2)];
+  const head = heads[Math.floor(heads.length * 0.15)];
   if (head === undefined || heads.length < mattes.length / 2) return null;
   const top = bigTop(layout, head, frame);
   const block = { top, width: layout.width / frame.width, height: layout.height / frame.height };
-  const hidden = mattes.reduce((sum, m) => sum + hiddenPart(m, fill, block), 0) / mattes.length;
-  return { top, behind: hidden <= MOST_HIDDEN };
+  const covered = mattes.map((m) => hiddenPart(m, fill, block)).sort((a, b) => a - b);
+  const hidden = covered[Math.floor((covered.length - 1) * 0.85)] ?? 0;
+  return { top, behind: hidden <= MOST_HIDDEN, hidden };
 }
 
 /** How close the camera is while a big word is behind: as it was filmed, the most air above. */

@@ -717,6 +717,21 @@ export function withoutBadParts(
   const signs = new Set(problems.map((p) => p.sign));
   const big = new Set(problems.map((p) => p.big));
   const texts = new Set(problems.map((p) => p.text));
+  // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
+  const gone = [
+    ...(plan.big ?? []).filter((_, i) => big.has(i)),
+    ...(plan.signs ?? []).filter((_, i) => signs.has(i)),
+  ];
+  const told = (order: NonNullable<CameraPlanDoc["orders"]>[number]) => {
+    const lost = gone.find((text) => text.at >= order.first && text.at <= order.last);
+    return lost && order.done
+      ? {
+          ...order,
+          done: false,
+          how: `No se pudo poner «${lost.text}» en ese momento. Pedilo de nuevo o agregalo en el editor.`,
+        }
+      : order;
+  };
   return {
     ...plan,
     covers: plan.covers.filter((_, i) => !covers.has(i)),
@@ -727,7 +742,7 @@ export function withoutBadParts(
     mark: problems.some((p) => p.mark) ? null : plan.mark,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
-    ...(plan.orders ? { orders: plan.orders.filter((_, i) => !orders.has(i)) } : {}),
+    ...(plan.orders ? { orders: plan.orders.filter((_, i) => !orders.has(i)).map(told) } : {}),
   };
 }
 
@@ -845,7 +860,16 @@ function hanging(text: string, end = true): string | null {
 export function checkCameraTexts(
   plan: Pick<
     CameraPlanDoc,
-    "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare" | "mark" | "closing"
+    | "pieces"
+    | "covers"
+    | "hook"
+    | "signs"
+    | "big"
+    | "steps"
+    | "compare"
+    | "mark"
+    | "closing"
+    | "orders"
   >,
   transcript: Transcript,
 ): CameraPlanProblem[] {
@@ -913,7 +937,10 @@ const CAMERA_BIG_GAP = 5;
  * take over them), and not while the text at the start, a sign, the steps or the comparison are there.
  */
 function checkCameraBig(
-  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare">,
+  plan: Pick<
+    CameraPlanDoc,
+    "pieces" | "covers" | "hook" | "signs" | "big" | "steps" | "compare" | "orders"
+  >,
   transcript: Transcript,
 ): CameraPlanProblem[] {
   const big = plan.big ?? [];
@@ -928,7 +955,9 @@ function checkCameraBig(
   ];
   const problems: CameraPlanProblem[] = [];
   let before = -1;
-  let last = Number.NEGATIVE_INFINITY;
+  let previous: { i: number; at: number; text: string } | null = null;
+  const asked = (at: number) =>
+    (plan.orders ?? []).some((o) => o.done && at >= o.first && at <= o.last);
   for (const [i, { at, text }] of big.entries()) {
     const words = text.split(/\s+/).filter((w) => letters(w) !== "");
     const ids = words.map((_, n) => at + n);
@@ -945,7 +974,7 @@ function checkCameraBig(
       why = "no es lo que se dice desde esa palabra: copialo tal cual.";
     else if (at <= before) why = "no va en orden o se pisa con la anterior.";
     else if (hanging(text)) why = `${hanging(text)}: sola en pantalla no dice nada.`;
-    else if (second(at) - last < CAMERA_BIG_GAP)
+    else if (previous && second(at) - second(previous.at) < CAMERA_BIG_GAP && !asked(at))
       why = `viene a menos de ${CAMERA_BIG_GAP} segundos de la anterior: dejá la que más pesa.`;
     else if (ids.some((id) => coverOfWord(plan, id)))
       why = "hay una toma encima: ahí no se ve a la persona.";
@@ -956,7 +985,17 @@ function checkCameraBig(
       why = "se pisa con los pasos o la comparación.";
     else {
       before = at + words.length - 1;
-      last = second(at);
+      // One the person asked for goes in: the one that was too close before it is what is left out.
+      if (previous && asked(at) && !asked(previous.at)) {
+        if (second(at) - second(previous.at) < CAMERA_BIG_GAP) {
+          problems.push({
+            message: `La palabra gigante «${previous.text}» (palabra ${previous.at}): viene a menos de ${CAMERA_BIG_GAP} segundos de «${text}», que la persona pidió: sacala.`,
+            cover: null,
+            big: previous.i,
+          });
+        }
+      }
+      previous = { i, at, text };
     }
     if (why) {
       problems.push({

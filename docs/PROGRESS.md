@@ -12,13 +12,14 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 >
 > **▶ Las dos líneas de trabajo están unidas en `feat/video-library` (2026-12-29).** `main` (Claude como editor, D0 y D1, hecho en casa el 2026-12-28) entró en la rama de la fábrica (oficinas de edición, ADR 0051, y biblioteca, ADR 0052). Los dos ADR se llamaban 0051: «Claude como editor» pasó a ser el **0053**. La etapa D4 del 0053 (que revise su trabajo) ya la cubren las oficinas del 0051. `IMG_9931.MOV` ya está también en Descargas de la PC de la fábrica.
 >
-> **▶ Arreglos de los videos a cámara (ADR 0053, 2026-12-29), en `feat/video-library`. Sin subir ni desplegar.** Probados con la grabación real (`IMG_9931.MOV`), con un corte armado a mano:
+> **▶ Arreglos de los videos a cámara (ADR 0053, 2026-12-29), en `feat/video-library`. Sin desplegar.** Probados con la grabación real (`IMG_9931.MOV`), con un corte armado a mano:
 > - **Silencios:** el límite sale del ruido de fondo de la grabación. De una sola frase pasó a 30 tramos, y la pausa de prueba (52,4 a 57,5 s) queda afuera.
 > - **Cámara:** un detector gratuito (YuNet) dice dónde está la cara 4 veces por segundo y la cámara la sigue; entre dos movimientos que se notan pasan 3,5 s como mínimo, y no se acerca si ya estás cerca. Columna nueva `edit_assets.faces` (migración `0056`, solo agrega). Las ediciones ya preparadas siguen como antes: para que siga la cara hay que subir la grabación en una edición nueva.
 > - **La IA ve siempre la grabación**, un cuadro por segundo (antes, solo con tomas de apoyo y uno cada 4 s).
-> - **Textos:** el código rechaza pedazos de frase en el comienzo, la placa y las palabras gigantes, y pide 5 s entre dos gigantes. Si la cabeza tapa más del 25%, la palabra va adelante, debajo del mentón.
-> - **Sin probar:** un corte nuevo hecho por la IA real con todo esto, ni un video exportado entero con sonido. Falta reconstruir la imagen del `video-worker` (trae el modelo nuevo) y aplicar la migración en la base local.
-> - **Sigue:** esa prueba entera; después, los cuadros cada 0,2 s donde señala con la mano y las manos (lo que falta de D2) y D3.
+> - **Textos:** el código rechaza pedazos de frase en el comienzo, la placa y las palabras gigantes, y pide 5 s entre dos gigantes. Si la cabeza tapa más del 20%, la palabra va adelante, debajo del mentón; sin lugar ahí, queda detrás.
+> - **Primer corte con la IA real (edición local «eje radev», 2026-12-29):** 27 minutos hasta el editor, con tres chequeos. Bien: cámara, cortes, final y placa («Un editor con inteligencia artificial»). Mal, y corregido: la regla de los 5 s sacó «LUMUS», que era un pedido, y el panel decía «hecho». Ahora lo pedido en la grabación gana sobre lo demás, y un pedido cuyo texto se saca queda como no hecho. Los textos detrás se ubican por lo más alto que llega la cabeza, no por su posición media.
+> - **Sin probar:** el video exportado entero con sonido, y un corte de la IA después de esa corrección.
+> - **Sigue:** los cuadros cada 0,2 s donde señala con la mano y las manos (lo que falta de D2) y D3.
 >
 > **▶ EN CURSO: Claude como editor de los videos a cámara (ADR 0053, aprobado con las etapas D0 a D5).** La primera prueba real en producción («Prueba editor video») salió mal: solo los subtítulos andaban. Se reprodujo en local con la misma grabación (`IMG_9931.MOV`, en Descargas del operador) y quedó medido y diagnosticado en el ADR (§ Avance).
 > - **D0 hecha en local:** la caché de cuadros de Remotion (`VIDEO_CACHE_BYTES`, 512 MB) evita que el render del servidor muera por memoria. Probado en local con el mismo tope de 6 GB (`docker update`). **Falta desplegarlo** en el servidor.
