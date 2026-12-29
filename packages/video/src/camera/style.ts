@@ -11,11 +11,11 @@ export type CameraStyle = z.infer<typeof cameraStyleSchema>;
 export const CAMERA_STYLE_LABELS: Record<CameraStyle, { name: string; hint: string }> = {
   lively: {
     name: "Con movimiento",
-    hint: "Acercamientos marcados, tomas que entran de costado y la palabra que se dice, en color.",
+    hint: "Tomas que entran de costado y la palabra que se dice, en color.",
   },
   energetic: {
     name: "Con energía",
-    hint: "Golpes de zoom, barridos entre cortes, un temblor corto y luces. Pocos, para que se noten.",
+    hint: "Barridos entre cortes, un temblor corto y luces. Pocos, para que se noten.",
   },
   sober: {
     name: "Sobrio",

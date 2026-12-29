@@ -19,6 +19,7 @@ import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
 import { cameraMovementChoiceSchema } from "./movements";
+import { CAMERA_MOVES_MAX, cameraMoveSchema, ROOMY_ZOOM } from "./moves";
 import { musicTrackSchema } from "./music";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
@@ -310,6 +311,11 @@ export const cameraPlanAnswerSchema = z.object({
   }),
   /** The look, only in a video's first cut (ADR 0052); null: it already has one. */
   look: cameraLookAnswerSchema.nullable(),
+  /**
+   * The camera, moment by moment (ADR 0053, D3); empty: still all along. null: only in a change to a
+   * cut from before that has none, to leave it as it was.
+   */
+  camera: z.array(cameraMoveSchema).max(CAMERA_MOVES_MAX).nullable(),
   /** What the person told the editor while recording (ADR 0053, D1); empty: nothing. */
   orders: z.array(orderSchema).max(CAMERA_ORDERS_MAX),
   /** The footage's color, only if an order or a guide asks for it; null: as filmed. */
@@ -354,6 +360,8 @@ export const cameraPlanDocSchema = z.object({
   transition: cameraTransitionChoiceSchema.optional(),
   /** How the camera keeps moving (ADR 0052); none: only its slow drift, as always. */
   movement: cameraMovementChoiceSchema.optional(),
+  /** The camera decided by the AI (ADR 0053, D3); cuts made before have none: the code's rules. */
+  camera: z.array(cameraMoveSchema).max(CAMERA_MOVES_MAX).optional(),
   /** The look it started with and why (ADR 0052); what it has now is in each field. */
   look: cameraLookSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
@@ -545,6 +553,7 @@ export function cameraPlanDoc(
       beatAt: keptWord({ pieces }, answer.music.beatAt) ? answer.music.beatAt : null,
       silence: keptSilence({ pieces }, answer.music.silence),
     },
+    ...(answer.camera ? { camera: [...answer.camera].sort((a, b) => a.at - b.at) } : {}),
     removed: answer.removed,
     doubts,
     orders: [...answer.orders].sort((a, b) => a.first - b.first),
@@ -585,6 +594,62 @@ export function checkCameraOrders(
   return problems;
 }
 
+/** How long a big word or the text at the start needs the camera open, at most. */
+const BIG_OPEN = 2 * EDIT_FPS;
+
+/**
+ * The camera's problems (ADR 0053, D3; empty = good): each decision on a word that stayed, one per
+ * word, a slow one with time to arrive, and open while a big text is behind the person.
+ */
+export function checkCameraMoves(
+  plan: Pick<CameraPlanDoc, "pieces" | "camera" | "big" | "hook" | "hookBehind">,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const moves = plan.camera ?? [];
+  if (moves.length === 0 || checkCameraPieces(plan, transcript).length > 0) return [];
+  const problems: CameraPlanProblem[] = [];
+  const add = (camera: number, why: string) => {
+    if (problems.some((p) => p.camera === camera)) return;
+    const message = `Cámara ${camera + 1} (palabra ${moves[camera]?.at}): ${why}`;
+    problems.push({ message, cover: null, camera });
+  };
+  const pieces = cutPieces(transcript, plan.pieces);
+  const frameOf = (id: number) => wordFrame(transcript, pieces, id, "start");
+  for (const [i, move] of moves.entries()) {
+    const next = moves[i + 1];
+    if (!keptWord(plan, move.at)) add(i, "va en una palabra que no quedó en el video.");
+    else if (next?.at === move.at) add(i, "hay otra decisión en la misma palabra: dejá una.");
+    else if (move.arrive === "slow" && move.until !== null) {
+      if (move.until < move.at || !keptWord(plan, move.until)) {
+        add(i, "`until` tiene que ser una palabra que queda, después de `at`.");
+      } else if (next && move.until >= next.at) {
+        add(i, "no termina de llegar antes de la decisión siguiente: acortá `until`.");
+      }
+    }
+  }
+  const spans = (plan.big ?? []).flatMap((big) => {
+    const from = frameOf(big.at);
+    return from === null ? [] : [{ from, to: from + BIG_OPEN, text: big.text }];
+  });
+  if (plan.hook && plan.hookBehind) {
+    spans.push({ from: 0, to: CAMERA_HOOK_SECONDS * EDIT_FPS, text: plan.hook });
+  }
+  for (const [i, move] of moves.entries()) {
+    const at = frameOf(move.at);
+    const next = moves[i + 1];
+    const until = (next && frameOf(next.at)) ?? Number.POSITIVE_INFINITY;
+    if (at === null || move.zoom <= ROOMY_ZOOM) continue;
+    const over = spans.find((span) => at < span.to && until > span.from);
+    if (over) {
+      add(
+        i,
+        `está cerca mientras se ve el texto gigante «${over.text}», que necesita aire arriba de la cabeza. Abrí con otra decisión en zoom 1 en la palabra del texto (o antes) y volvé a acercarte 2 segundos después.`,
+      );
+    }
+  }
+  return problems;
+}
+
 const coverName = (cover: { first: number; last: number }, index: number) =>
   `Toma ${index + 1} (palabras ${cover.first} a ${cover.last})`;
 
@@ -605,6 +670,8 @@ export type CameraPlanProblem = {
   compare?: true;
   /** The circle. */
   mark?: true;
+  /** A decision of the camera (D3). */
+  camera?: number;
   /** An order said in the recording (D1): without it, the operator only loses the note. */
   order?: number;
 };
@@ -710,12 +777,14 @@ export function withoutBadParts(
     p.steps ||
     p.compare ||
     p.mark ||
+    p.camera !== undefined ||
     p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
   const orders = new Set(problems.map((p) => p.order));
   const signs = new Set(problems.map((p) => p.sign));
   const big = new Set(problems.map((p) => p.big));
+  const camera = new Set(problems.map((p) => p.camera));
   const texts = new Set(problems.map((p) => p.text));
   // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
   const gone = [
@@ -737,6 +806,7 @@ export function withoutBadParts(
     covers: plan.covers.filter((_, i) => !covers.has(i)),
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
     big: plan.big?.filter((_, i) => !big.has(i)),
+    ...(plan.camera ? { camera: plan.camera.filter((_, i) => !camera.has(i)) } : {}),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,

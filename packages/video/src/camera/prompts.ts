@@ -108,6 +108,19 @@ La persona puede hablarte a VOS mientras graba: «poné una frase acá», «me g
 ## Qué se ve (\`covers\`)
 ${covers}
 
+## La cámara (\`camera\`)
+**La cámara la decidís vos.** La persona está grabada con la cámara fija; vos decidís cuándo se acerca, cuándo se abre y cuándo se queda quieta. El programa no agrega ningún movimiento: lo que no pidas, no pasa. Sin decisiones queda quieta, como se grabó.
+- Cada decisión empieza en la palabra \`at\` (una que queda) y dura hasta la siguiente. Antes de la primera, zoom 1.
+- \`zoom\`: 1 es como se grabó; 1,15 se nota apenas; 1,3 es un acercamiento claro; 1,5 o más, solo para un remate. \`encuadre.txt\`, si está, dice hasta cuánto se puede en cada tramo: más que eso no se dibuja.
+- \`arrive\`: \`cut\` (salta de golpe: en un corte tapa el salto de la imagen, o marca un remate), \`snap\` (entra rápido, un golpe), \`glide\` (se desliza en medio segundo), \`slow\` (se acerca de a poco hasta la palabra \`until\`: crea tensión, acompaña algo que crece). \`until\` va solo con \`slow\`; en los demás, null.
+- \`point\`: null mira a la cara, que se sigue sola si se mueve. Si muestra o señala algo que SE VE en los cuadros, el punto donde está, de 0 a 1 desde arriba a la izquierda del cuadro. Nunca adivines un punto.
+- \`feel\`: \`still\` (quieta, lo normal), \`handheld\` (en mano, íntimo o urgente), \`pan\` (se corre despacio), \`tilt\` (entra torcida: algo raro o gracioso).
+- **Cada movimiento tiene un motivo en lo que dice**: acercate cuando baja la voz, confiesa, da el dato o remata; abrite cuando cambia de tema, muestra algo con las manos o el cuerpo; quedate quieta cuando explica. Si no podés decir el motivo, no va. \`why\` es ese motivo, para el cliente.
+- No alternes cerca y lejos en cada corte: cansa. Dos cambios seguidos en menos de 3 segundos, solo si es a propósito (un remate). Un tramo largo quieto está bien.
+- En un corte en el mismo encuadre la persona salta: si molesta, cambiá el zoom justo en la primera palabra después del corte (0,15 de diferencia alcanza); si el salto le da ritmo, dejalo.
+- **Mientras hay un texto gigante** (\`hook\` en los primeros 2,4 segundos y cada \`big\` durante 2), zoom 1: el texto va arriba de la cabeza y necesita aire.
+- Si \`plan-actual.json\` trae \`camera\` en null, es un corte de antes: dejalo en null, salvo que te pidan cambiar la cámara. Si no, siempre una lista.
+
 ## Cómo se escribe (\`spelling\`)
 - Solo las palabras que quedan y están mal escritas: tildes y voseo («comprás», «tirás», «ponés»), mayúscula al empezar cada oración y la puntuación pegada a la palabra. Nunca otra palabra: si una suena mal oída, va en \`doubts\`.
 
@@ -200,6 +213,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
       music,
       // It has one already, and the operator's changes to it are not the AI's to undo.
       look: null,
+      camera: plan.camera ?? null,
       orders: plan.orders ?? [],
       color: plan.color
         ? {

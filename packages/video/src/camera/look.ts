@@ -1,15 +1,10 @@
 // The look of an on-camera video (ADR 0052): its style, types, text animation, set of
-// effects, transition, camera movement and music. The code leaves out what the brand's last videos used and the AI chooses among the rest, so that they
+// effects, transition and music. The code leaves out what the brand's last videos used and the AI chooses among the rest, so that they
 // do not all come out the same. What it answers wrong is replaced here: a look never stops a cut.
 // No I/O.
 import { z } from "zod";
 import { CAMERA_MOTION_LABELS, type CameraMotion, cameraMotionSchema } from "./motion";
-import {
-  CAMERA_MOVEMENT_LABELS,
-  type CameraMovementChoice,
-  cameraMovementChoiceSchema,
-  cameraMovementSchema,
-} from "./movements";
+import { type CameraMovementChoice, cameraMovementChoiceSchema } from "./movements";
 import { MUSIC_TRACK_LABELS, type MusicTrack, musicTrackSchema } from "./music";
 import { SOUND_KIT_LABELS, type SoundKit, soundKitSchema } from "./sound";
 import { CAMERA_STYLE_LABELS, type CameraStyle, cameraStyleSchema } from "./style";
@@ -30,14 +25,14 @@ export type CameraLook = {
   movement: CameraMovementChoice;
   track: MusicTrack;
 };
-type Part = keyof CameraLook;
+/** All but the movement: the camera is decided moment by moment (ADR 0053, D3). */
+type Part = Exclude<keyof CameraLook, "movement">;
 const PARTS = [
   "style",
   "type",
   "motion",
   "kit",
   "transition",
-  "movement",
   "track",
 ] as const satisfies readonly Part[];
 
@@ -49,7 +44,6 @@ const LIBRARY: { [P in Part]: readonly CameraLook[P][] } = {
   motion: cameraMotionSchema.options,
   kit: soundKitSchema.options,
   transition: cameraTransitionSchema.options,
-  movement: cameraMovementSchema.options,
   track: musicTrackSchema.options,
 };
 
@@ -75,11 +69,6 @@ const CLASHES: readonly Partial<CameraLook>[] = [
   { style: "sober", transition: "spin" },
   { style: "sober", transition: "flash" },
   { style: "sober", transition: "glitch" },
-  // Jumping closer or coming in crooked takes a video with energy.
-  { style: "sober", movement: "steps" },
-  { style: "sober", movement: "tilt" },
-  { style: "lively", movement: "steps" },
-  { style: "lively", movement: "tilt" },
   // The music in the tone of the camera.
   { style: "sober", track: "house" },
   { style: "sober", track: "trap" },
@@ -96,7 +85,6 @@ export const cameraLookAnswerSchema = z.object({
   motion: z.string().max(20),
   kit: z.string().max(20),
   transition: z.string().max(20),
-  movement: z.string().max(20),
   track: z.string().max(20),
   /** The request or a guide asks for this look: then what was used lately is fine too. */
   asked: z.boolean(),
@@ -164,7 +152,6 @@ export function lookOffer(
       motion: left("motion"),
       kit: left("kit"),
       transition: left("transition"),
-      movement: left("movement"),
       track: left("track"),
     },
     fixedType,
@@ -193,8 +180,7 @@ export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): C
   const motion = pick("motion", { style, type });
   const kit = pick("kit", { style, motion });
   const transition = pick("transition", { style, motion, kit });
-  const movement = pick("movement", { style, motion, kit, transition });
-  const track = pick("track", { style, motion, kit, transition, movement });
+  const track = pick("track", { style, motion, kit, transition });
   const why = answer?.why.trim();
   return {
     style,
@@ -202,7 +188,7 @@ export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): C
     motion,
     kit,
     transition,
-    movement,
+    movement: "none",
     track,
     why: replaced || !why ? null : why,
   };
@@ -228,7 +214,6 @@ export function lookJson(offer: LookOffer): string {
       motion: list("motion", CAMERA_MOTION_LABELS),
       kit: list("kit", SOUND_KIT_LABELS),
       transition: list("transition", CAMERA_TRANSITION_LABELS),
-      movement: list("movement", CAMERA_MOVEMENT_LABELS),
       track: list("track", MUSIC_TRACK_LABELS),
       noVanJuntos: CLASHES,
     },
@@ -241,8 +226,8 @@ export function lookJson(offer: LookOffer): string {
 export const CAMERA_LOOK_RULES = `
 
 ## El look (\`look\`)
-\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición que va en algunos cortes (\`transition\`), cómo se mueve la cámara mientras habla (\`movement\`) y la música (\`track\`). Elegí un \`id\` de cada uno.
-- Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los siete vayan en el mismo tono.
+\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición que va en algunos cortes (\`transition\`) y la música (\`track\`). Elegí un \`id\` de cada uno.
+- Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los seis vayan en el mismo tono.
 - No elijas lo que dice \`usadoHacePoco\`: los últimos videos de la marca ya se ven así. Única excepción: que el pedido o una guía pidan ese look; ahí va \`asked\` en true. Si nadie pidió un look, \`asked\` va en false.
 - No juntes lo que está en \`noVanJuntos\`.
 - \`why\`: una frase para el cliente, con lo que tiene este video que pide ese look. Nada de «es moderno» ni «llama la atención»: eso vale para cualquiera.`;

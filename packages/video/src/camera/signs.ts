@@ -5,7 +5,7 @@ import { EDIT_SIZE } from "../edits/framing";
 import { CAPTION_FONT_SIZE, type EditCaptions } from "../edits/voice";
 import { bigWidth } from "./big";
 import { signParts } from "./plan";
-import { type CameraFace, type CameraShot, personMove, zoomAt } from "./shots";
+import { type CameraFace, type CameraShot, cameraMove, zoomAt } from "./shots";
 import { SPLIT, splitMove, splitZoom } from "./split";
 import { HEAD } from "./style";
 import { type CameraType, faceWidth, signText, typePair } from "./type";
@@ -90,7 +90,7 @@ function headAt(
   const close = cover ? splitZoom(zoom) : zoom;
   const move = cover
     ? splitMove(face, close, { width, height }, part)
-    : personMove(face, close, { width, height });
+    : cameraMove(scene.shots, at, face, close, { width, height });
   const x = part.x * width + face.x * width * close + move.x;
   const y = part.y * height + face.y * height * close + move.y;
   const half = HEAD * unit * close;

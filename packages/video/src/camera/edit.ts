@@ -10,6 +10,7 @@ import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import type { CameraMotion } from "./motion";
 import type { CameraMovementChoice } from "./movements";
+import { CAMERA_MOVES_MAX, type CameraMove } from "./moves";
 import {
   CAMERA_BIG_MAX,
   CAMERA_BIGS_MAX,
@@ -118,6 +119,9 @@ export function setWordsKept(
       : plan.compare === undefined
         ? undefined
         : null;
+  const camera = plan.camera
+    ?.filter((m) => kept.has(m.at))
+    .map((m) => (m.until !== null && !kept.has(m.until) ? { ...m, until: null } : m));
   const next = {
     ...plan,
     pieces,
@@ -125,6 +129,7 @@ export function setWordsKept(
     ...(signs ? { signs } : {}),
     ...(steps ? { steps } : {}),
     ...(big ? { big } : {}),
+    ...(camera ? { camera } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
   };
@@ -211,6 +216,33 @@ export const setCameraMovement = (
   plan: CameraPlanDoc,
   movement: CameraMovementChoice,
 ): CameraPlanDoc => ({ ...plan, movement });
+
+/** Changes the camera's decision on a word, or adds one there (ADR 0053, D3). */
+export function setCameraMove(
+  plan: CameraPlanDoc,
+  at: number,
+  change: Partial<Omit<CameraMove, "at">>,
+): CameraPlanDoc {
+  const moves = plan.camera ?? [];
+  const old = moves.find((m) => m.at === at);
+  if (!keptWord(plan, at) || (!old && moves.length >= CAMERA_MOVES_MAX)) return plan;
+  const fresh = {
+    at,
+    zoom: 1.3,
+    arrive: "glide",
+    until: null,
+    point: null,
+    feel: "still",
+  } as const;
+  const move: CameraMove = { ...fresh, why: "", ...old, ...change };
+  const camera = [...moves.filter((m) => m.at !== at), move].sort((a, b) => a.at - b.at);
+  return { ...plan, camera };
+}
+
+export const removeCameraMove = (plan: CameraPlanDoc, at: number): CameraPlanDoc => ({
+  ...plan,
+  camera: (plan.camera ?? []).filter((m) => m.at !== at),
+});
 
 /** The word where the logo comes in beside the face, or null: none. */
 export const setLogoAt = (plan: CameraPlanDoc, logoAt: number | null): CameraPlanDoc =>

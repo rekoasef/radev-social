@@ -31,8 +31,10 @@ import {
   cameraPlanRules,
   cameraReviewCorrection,
   cameraReviewDocSchema,
+  cameraRoomText,
   cameraTranscriptText,
   cameraTypeSchema,
+  checkCameraMoves,
   checkCameraOrders,
   checkCameraPlan,
   checkCameraTexts,
@@ -42,9 +44,11 @@ import {
   cutCovers,
   cutPieces,
   EDIT_FPS,
+  EDIT_SIZE,
   type EditTranscriptDoc,
   editTranscriptDocSchema,
   isNaturalColor,
+  keptWord,
   type LookOffer,
   lookJson,
   lookOffer,
@@ -180,6 +184,17 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   const hasScript = script.success;
   // Only an edit's first cut chooses the look (ADR 0052): after that it is the operator's.
   const offer = planDoc ? null : await firstLook(deps, edit);
+  // How close the camera can get to the face in each stretch (ADR 0053, D3).
+  const room = cameraRoomText(
+    transcript.data,
+    recordings.map((r, i) => ({
+      from: parts[i]?.from ?? 0,
+      width: r.width ?? 0,
+      height: r.height ?? 0,
+      faces: r.faces ?? null,
+    })),
+    EDIT_SIZE[edit.format],
+  );
   const files: Record<string, string> = {
     "CLAUDE.md": cameraPlanRules({
       hasCatalog,
@@ -191,6 +206,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     "pedido.txt": edit.brief,
     "datos.txt": edit.facts.trim() || "(el cliente no cargó datos)",
     "transcripcion.txt": cameraTranscriptText(transcript.data),
+    ...(room ? { "encuadre.txt": room } : {}),
     ...(hasCatalog ? { "catalogo.json": cameraCatalogJson(catalog) } : {}),
     ...(current ? { "plan-actual.json": cameraPlanJson(current, catalog) } : {}),
     ...(script.success
@@ -238,6 +254,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     ...checkCameraPlan(cut, transcript.data, catalog),
     ...checkCameraTexts(cut, transcript.data),
     ...checkCameraOrders(cut, transcript.data),
+    ...checkCameraMoves(cut, transcript.data),
   ];
   let plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
   let problems = check(plan);
@@ -308,6 +325,11 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       track,
       byAi: look.why !== null,
     });
+  }
+  // Without an answer about the camera: a cut from before keeps the code's; any other, its own.
+  if (!plan.camera && !(current && !current.camera)) {
+    const camera = (current?.camera ?? []).filter((m) => keptWord(plan, m.at));
+    plan = { ...plan, camera };
   }
   // The sound's settings are the operator's too; where the beat and the silence go, the new cut's.
   if (previous.success && previous.data.sound && plan.sound) {

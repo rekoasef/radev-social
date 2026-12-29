@@ -14,7 +14,7 @@ const look = (over: Partial<CameraLook> = {}): CameraLook => ({
   motion: "jump",
   kit: "classic",
   transition: "zoom",
-  movement: "push",
+  movement: "none",
   track: "groove",
   ...over,
 });
@@ -77,7 +77,7 @@ describe("chooseLook", () => {
       motion: "letters",
       kit: "film",
       transition: "sweep",
-      movement: "pull",
+      movement: "none",
       track: "house",
       why: null,
     });
@@ -136,15 +136,9 @@ describe("chooseLook", () => {
     expect(track("energetic", "calm")).not.toBe("calm");
   });
 
-  it("jumping closer or coming in crooked, only in a video with energy", () => {
-    const movement = (style: CameraLook["style"], wanted: CameraLook["movement"]) =>
-      chooseLook(answer({ style, movement: wanted, transition: "blur" }), lookOffer([])).movement;
-    for (const wanted of ["steps", "tilt"] as const) {
-      expect(movement("energetic", wanted)).toBe(wanted);
-      expect(movement("lively", wanted)).toBe("push");
-      expect(movement("sober", wanted)).toBe("push");
-    }
-    expect(movement("sober", "pan")).toBe("pan");
+  it("does not choose how the camera moves: that is decided moment by moment (ADR 0053)", () => {
+    expect(chooseLook(answer(), lookOffer([])).movement).toBe("none");
+    expect(lookJson(lookOffer([]))).not.toContain("movement");
   });
 
   it("the types the brand fixed stay, whatever the AI says", () => {
@@ -156,7 +150,6 @@ describe("chooseLook", () => {
         kit: "film",
         motion: "letters",
         transition: "band",
-        movement: "pan",
         track: "calm",
       }),
       offer,

@@ -93,7 +93,7 @@ export function reviewFrames(
   props: Pick<
     CameraVideoProps,
     "pieces" | "covers" | "hook" | "behind" | "signs" | "steps" | "compare" | "closing" | "sideLogo"
-  >,
+  > & { shots?: CameraVideoProps["shots"] },
   max = CAMERA_REVIEW_FRAMES,
 ): ReviewFrame[] {
   const last = cameraVideoFrames(props) - 1;
@@ -125,13 +125,20 @@ export function reviewFrames(
   if (props.closing) texts.push({ frame: middle(props.closing), shows: "la placa final" });
 
   const takes = props.covers.map((c) => ({ frame: middle(c), shows: "una toma encima" }));
+  // The camera the AI decided, once it has arrived.
+  const camera = (props.shots ?? [])
+    .filter((s) => s.over !== undefined && s.zoom > 1)
+    .map((s) => ({
+      frame: s.at + (s.over ?? 0),
+      shows: `la cámara cerca (zoom ${s.zoom.toFixed(2)})`,
+    }));
   const cuts = props.pieces.slice(1).flatMap((piece) => [
     { frame: piece.from - 1, shows: "justo antes de un corte" },
     { frame: piece.from, shows: "justo después de ese corte" },
   ]);
 
   const chosen = new Map<number, string>();
-  for (const { frame, shows } of [...texts, ...takes, ...cuts]) {
+  for (const { frame, shows } of [...texts, ...takes, ...camera, ...cuts]) {
     if (chosen.size >= max) break;
     const at = Math.min(last, Math.max(0, frame));
     if (!chosen.has(at)) chosen.set(at, shows);
@@ -149,6 +156,7 @@ Otra persona armó el video. Vos lo mirás antes de que lo vea quien lo pidió: 
 ## Qué buscar
 - Un texto que tapa los ojos o la boca, que se corta contra el borde, que se pisa con otro o que no se lee contra el fondo.
 - Una toma encima que no tiene que ver con lo que se dice, o que tapa a la persona justo cuando muestra algo.
+- La cámara demasiado cerca: la cara cortada, o lo que se señala afuera del cuadro. Se arregla con menos zoom o sacando esa decisión de \`camera\`.
 - Un cuadro negro, vacío o roto.
 - Un cartel o un texto con una falta de ortografía, o que dice algo distinto de lo que se habla.
 

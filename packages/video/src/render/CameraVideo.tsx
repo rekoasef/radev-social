@@ -37,7 +37,7 @@ import {
   faceAt,
   personAt,
 } from "../camera/props";
-import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
+import { type CoverEnter, cameraMove, zoomAt } from "../camera/shots";
 import { SIGN } from "../camera/signs";
 import { SPLIT, splitMove, splitZoom } from "../camera/split";
 import { type CameraStyle, logoPlace } from "../camera/style";
@@ -165,7 +165,7 @@ function useCamera(props: CameraProps) {
   const close = split ? splitZoom(zoom) : zoom;
   const move = split
     ? splitMove(face, close, { width, height }, part)
-    : personMove(face, close, { width, height });
+    : cameraMove(props.shots, frame, face, close, { width, height });
   return { face, part, close, move, accent, going };
 }
 
@@ -183,7 +183,10 @@ function Camera({ props, children }: { props: CameraProps; children: ReactNode }
   const cues = props.transitions ?? [];
   const back =
     // A transition brings it back its own way.
-    props.style === "sober" || cues.some((cue) => frame >= cue.at && frame < cue.at + 8)
+    // And with the camera in the AI's hands, nothing moves it on its own.
+    props.style === "sober" ||
+    props.shots.some((s) => s.over !== undefined) ||
+    cues.some((cue) => frame >= cue.at && frame < cue.at + 8)
       ? undefined
       : props.covers.find((c) => frame >= c.from + c.frames && frame < c.from + c.frames + 8);
   const land = back ? interpolate(frame - back.from - back.frames, [0, 8], [1.08, 1], clamp) : 1;

@@ -116,3 +116,15 @@ El plan repitió los errores del servidor. Mirado cuadro por cuadro (`Prueba-Rad
 - **Cámara:** sigue la cara suavizada (0,45 s), deja 3,5 s entre movimientos que se notan y la cara no pasa del 38% del alto. Si el operador marca la cara a mano, manda su punto.
 - **Límite conocido:** con la cara pegada al borde de la grabación no se puede centrar sin mostrar el borde. Una palabra larga («LUMINOSIDAD») con la cabeza alta queda con algunas letras tapadas en parte.
 - **Falta de D2:** las manos, y cuadros más seguidos donde señala. La etapa D4 la cubren las oficinas (ADR 0051).
+
+### D3, primer paso: la cámara (2026-12-29, PC de la fábrica)
+Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». D3 se hace en pasos: **cámara** (este), efectos y transiciones por corte, textos (dónde y cuánto), y después la línea de tiempo del panel para corregirlo a mano.
+
+- **`camera` en el plan** (`camera/moves.ts`): una lista de decisiones. Cada una dice en qué palabra empieza, qué tan cerca (`zoom`, 1 = como se grabó), cómo llega (`cut`, `snap`, `glide`, `slow` hasta otra palabra), qué mira (la cara, o un punto que se ve en los cuadros), con qué pulso (`still`, `handheld`, `pan`, `tilt`) y por qué. Dura hasta la siguiente.
+- **Sin decisiones, la cámara queda quieta.** En un corte nuevo no corre ninguna regla que mueva la cámara: ni alternar en los cortes, ni entrar en la palabra fuerte, ni la deriva, ni el rebote al volver de una toma, ni el golpe del estilo con energía. El look dejó de elegir un movimiento para todo el video.
+- **Lo que el código limita:** la cara no pasa del 38% del alto (`encuadre.txt` le dice a la IA hasta dónde puede en cada tramo), no se ve el borde de la grabación, al mirar un punto la cara queda en cuadro, y con un texto gigante la cámara va abierta (`checkCameraMoves` se lo devuelve a la IA; si insiste, sale solo esa decisión).
+- **Los cortes de antes no tienen `camera`** y siguen con sus reglas (`cameraShots`), también si se les pide otro cambio. Pidiendo «decidí vos la cámara» pasan a la forma nueva.
+- **Panel:** «Movimiento de cámara» lista las decisiones con su motivo; se cambian, se sacan o se agregan desde una palabra.
+- **Siguen por regla hasta el próximo paso:** el temblor de las palabras gigantes, los barridos, las luces y en qué cortes va la transición.
+
+**Prueba con la IA real** (misma grabación, como primer corte): 10 decisiones con su motivo, entre zoom 1 y 1,45. Se acerca de a poco hasta «inteligencia artificial», abre donde va «LUMUS» y se acerca apenas en «me voy a quedar callado». En los cuadros la cara está siempre en cuadro. Tardó 5,5 min: 5 el corte y 0,5 una corrección, por tres pedazos que cruzaban una pausa. No usó `point` en esta grabación: sin probar con la IA real.

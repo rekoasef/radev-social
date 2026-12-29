@@ -21,6 +21,7 @@ import {
 } from "./mix";
 import type { CameraMotion } from "./motion";
 import { type CameraMovementCue, cameraMovements } from "./movements";
+import { moveFeels, moveShots, ROOMY_ZOOM } from "./moves";
 import {
   CAMERA_HOOK_SECONDS,
   CAMERA_SIGN_SECONDS,
@@ -37,6 +38,7 @@ import {
   coverEntrances,
   DEFAULT_FACE,
   faceInFrame,
+  zoomAt,
 } from "./shots";
 import { roomAbove, signTop } from "./signs";
 import { CAMERA_LOGO_SECONDS, type CameraStyle, logoSide } from "./style";
@@ -249,6 +251,7 @@ export type CameraVideoPropsInput = {
     | "motion"
     | "transition"
     | "movement"
+    | "camera"
     | "style"
     | "logoAt"
     | "signs"
@@ -445,31 +448,56 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const covers = entered.map((cover) =>
     transitions.some((t) => t.at === cover.from) ? { ...cover, enter: "cut" as const } : cover,
   );
-  const moves = people.some((p) => p.face)
-    ? cameraShots(
-        plan,
-        transcript,
-        pieces,
-        covers.filter((c) => !c.split),
-        style,
-        (frame) => onTime.faceAt(frame)?.h ?? null,
-      )
-    : [];
-  const shots = openShots(moves, texts.behind);
-  const movements =
-    plan.movement && plan.movement !== "none" && moves.length > 0
+  const decided = people.some((p) => p.face) ? plan.camera : undefined;
+  const faceHeight = (frame: number) => onTime.faceAt(frame)?.h ?? null;
+  const moves = decided
+    ? moveShots(decided, transcript, pieces, {
+        faceHeight,
+        changeAfter: onTime.changeAfter,
+        pointAt: (point, frame) => {
+          const person = personOf(frame);
+          const asset = person && recordings[people.indexOf(person)];
+          const size = { width: asset?.width ?? 0, height: asset?.height ?? 0 };
+          return faceInFrame(point, size, EDIT_SIZE[edit.format]);
+        },
+      })
+    : people.some((p) => p.face)
+      ? cameraShots(
+          plan,
+          transcript,
+          pieces,
+          covers.filter((c) => !c.split),
+          style,
+          faceHeight,
+        )
+      : [];
+  const stillFor = [
+    ...texts.behind,
+    ...texts.signs,
+    ...(texts.hook ? [{ from: 0, frames: texts.hook.frames }] : []),
+    ...logoSpan,
+    ...covers.filter((c) => c.split),
+  ];
+  // The AI already leaves room for the big words; it only opens where a change by hand took it.
+  const shots = decided
+    ? openShots(
+        moves,
+        texts.behind.filter((b) =>
+          [b.from, b.from + b.frames - 1, ...moves.map((s) => s.at)].some(
+            (f) => f >= b.from && f < b.from + b.frames && zoomAt(moves, f, 1) > ROOMY_ZOOM,
+          ),
+        ),
+      ).map((shot) => (shot.over === undefined ? { ...shot, over: shot.soft ? 12 : 0 } : shot))
+    : openShots(moves, texts.behind);
+  const movements = decided
+    ? moveFeels(shots, stillFor, cutFrames(pieces))
+    : plan.movement && plan.movement !== "none" && moves.length > 0
       ? cameraMovements({
           kind: plan.movement,
           style,
           pieces: placedPieces,
           shots,
-          still: [
-            ...texts.behind,
-            ...texts.signs,
-            ...(texts.hook ? [{ from: 0, frames: texts.hook.frames }] : []),
-            ...logoSpan,
-            ...covers.filter((c) => c.split),
-          ],
+          still: stillFor,
         })
       : [];
   const accents =
@@ -479,7 +507,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           pieces: transitions.length > 0 ? [] : pieces,
           covers,
           big: texts.behind,
-          strong: moves.filter((shot) => shot.soft).map((shot) => shot.at),
+          strong: (decided ? [] : moves).filter((shot) => shot.soft).map((shot) => shot.at),
           talk: cutFrames(pieces),
         }).filter((a) => transitions.every((t) => Math.abs(t.at - a.at) >= NOT_BOTH))
       : [];

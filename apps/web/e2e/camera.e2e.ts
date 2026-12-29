@@ -406,3 +406,34 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
     page.getByText("Cambiaste: Editorial, Franja de color, Inclinada, Tranquila."),
   ).toBeVisible();
 });
+
+test("las decisiones de cámara de la IA se ven con su motivo y se corrigen (ADR 0053)", async ({
+  page,
+  db,
+}) => {
+  const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
+  const pieces = data.pieces as { first: number; last: number }[];
+  const at = pieces[0]?.first ?? 0;
+  const move = { at, zoom: 1.4, arrive: "cut", until: null, point: null, feel: "still" };
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'plan', $2, $3, 'office')`,
+    [
+      IDS.cameraEdit,
+      version + 1,
+      JSON.stringify({ ...data, camera: [{ ...move, why: "Acá da el dato." }] }),
+    ],
+  );
+  await page.goto(EDIT);
+  await expect(page.getByText("Acá da el dato.")).toBeVisible();
+  await expect(page.getByLabel("Movimiento de cámara del video")).toHaveCount(0);
+  await page.getByLabel(/^Cómo llega en/).selectOption("De a poco");
+  await page.getByLabel("Qué tan cerca").fill("120");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    camera: [{ at, zoom: 1.2, arrive: "slow", why: "Acá da el dato." }],
+  });
+  await page.getByRole("button", { name: /^Sacar la cámara en/ }).click();
+  await expect(page.getByText("Quieta en todo el video.")).toBeVisible();
+});

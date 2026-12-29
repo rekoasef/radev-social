@@ -27,10 +27,20 @@ export const CAMERA_HOLD = 3.5 * EDIT_FPS;
 /** On a cut before that, only this part of the difference between far and near: it hides the jump. */
 const NUDGE = 0.25;
 /** The tallest a face gets, in parts of the frame: somebody already close is not brought closer. */
-const TALLEST_FACE = 0.38;
+export const TALLEST_FACE = 0.38;
 
 /** From a frame on, how close the camera is; `soft`: it moves there instead of cutting. */
-export type CameraShot = { at: number; zoom: number; soft: boolean };
+export type CameraShot = {
+  at: number;
+  zoom: number;
+  soft: boolean;
+  /** Decided by the AI (ADR 0053, D3): the frames it takes to arrive. Then it holds, with no drift. */
+  over?: number;
+  /** What it looks at instead of the face, in the frame of the video. */
+  point?: { x: number; y: number };
+  /** Its pulse while it holds. */
+  feel?: "still" | "handheld" | "pan" | "tilt";
+};
 
 /**
  * The camera on the person: closer or farther on a cut, and in on a strong word that is not under a
@@ -81,6 +91,15 @@ export function cameraShots(
     }
   }
   const end = pieces.reduce((last, p) => Math.max(last, p.from + p.frames), 0);
+  return cappedShots(shots, end, faceHeight);
+}
+
+/** No shot brings the face closer than it can go. */
+export function cappedShots(
+  shots: readonly CameraShot[],
+  end: number,
+  faceHeight: (frame: number) => number | null = () => null,
+): CameraShot[] {
   return shots.map((shot, i) => {
     let tallest = 0;
     for (let f = shot.at; f < (shots[i + 1]?.at ?? end); f += 3) {
@@ -92,14 +111,27 @@ export function cameraShots(
   });
 }
 
+/** From 0 to 1: how much of a decided shot has arrived. */
+function arrived(shot: CameraShot, frame: number): number {
+  const p = shot.over ? Math.min(1, Math.max(0, (frame - shot.at) / shot.over)) : 1;
+  return p * p * (3 - 2 * p);
+}
+
 /** How close the camera is at a frame (with the move of a strong word and a slow drift). */
 export function zoomAt(shots: readonly CameraShot[], frame: number, arrive: number): number {
   let index = -1;
   for (const [i, shot] of shots.entries()) if (shot.at <= frame) index = i;
   const shot = shots[index];
   if (!shot) return 1;
-  const before = shots[index - 1]?.zoom ?? shot.zoom;
   const since = frame - shot.at;
+  if (shot.over !== undefined) {
+    const p = arrived(shot, frame);
+    if (p >= 1 || index === 0) return shot.zoom;
+    // From where the one before really was: it may not have finished arriving.
+    const from = zoomAt(shots.slice(0, index), shot.at, 1);
+    return from + (shot.zoom - from) * p;
+  }
+  const before = shots[index - 1]?.zoom ?? shot.zoom;
   const moved = shot.soft ? before + (shot.zoom - before) * arrive : shot.zoom;
   return moved + (since / EDIT_FPS) * 0.018;
 }
@@ -180,4 +212,49 @@ export function personMove(
   const x = Math.min(0, Math.max(width * (1 - zoom), width / 2 - face.x * width * zoom));
   const y = Math.min(0, Math.max(height * (1 - zoom), height * FACE_LINE - face.y * height * zoom));
   return { x, y };
+}
+
+/** The least air between the face and the edge when the camera looks at something else. */
+const FACE_AIR = 0.04;
+
+/** The same, looking at a point: in the middle, as long as the whole face stays in the frame. */
+function pointMove(
+  point: { x: number; y: number },
+  face: CameraFace,
+  zoom: number,
+  frame: { width: number; height: number },
+): { x: number; y: number } {
+  const { width, height } = frame;
+  const tall = (face.h ?? 0.2) * height * zoom;
+  const place = (whole: number, point: number, face: number, size: number) => {
+    const half = size / 2 + FACE_AIR * whole;
+    const at = face * whole * zoom;
+    const wanted = whole / 2 - point * whole * zoom;
+    const inside = Math.min(whole - half - at, Math.max(half - at, wanted));
+    return Math.min(0, Math.max(whole * (1 - zoom), inside));
+  };
+  return {
+    x: place(width, point.x, face.x, tall * 0.75),
+    y: place(height, point.y, face.y, tall),
+  };
+}
+
+/** The move of the picture at a frame: on the face, or on what the shot looks at, and in between. */
+export function cameraMove(
+  shots: readonly CameraShot[],
+  at: number,
+  face: CameraFace,
+  zoom: number,
+  frame: { width: number; height: number },
+): { x: number; y: number } {
+  const on = (shot: CameraShot | undefined) =>
+    shot?.point ? pointMove(shot.point, face, zoom, frame) : personMove(face, zoom, frame);
+  const index = shots.findLastIndex((s) => s.at <= at);
+  const shot = shots[index];
+  const now = on(shot);
+  const before = shots[index - 1];
+  if (!shot || !before || (!shot.point && !before.point)) return now;
+  const p = arrived(shot, at);
+  const from = on(before);
+  return { x: from.x + (now.x - from.x) * p, y: from.y + (now.y - from.y) * p };
 }

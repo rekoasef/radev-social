@@ -11,6 +11,7 @@ import {
   CAMERA_CARD_MAX,
   CAMERA_MOTION_LABELS,
   CAMERA_MOVEMENT_LABELS,
+  CAMERA_MOVES_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_STEP_MAX,
   CAMERA_STEPS_MAX,
@@ -36,6 +37,7 @@ import {
   cameraTypeSchema,
   coverDrift,
   DEFAULT_MARK_SIZE,
+  EDIT_FPS,
   endsWithBrand,
   faceInVideo,
   keptSilence,
@@ -47,6 +49,7 @@ import {
   phraseRange,
   pointInTake,
   removeBig,
+  removeCameraMove,
   removeCompare,
   removeCovers,
   removeMark,
@@ -58,6 +61,7 @@ import {
   setBeat,
   setBigText,
   setCameraMotion,
+  setCameraMove,
   setCameraMovement,
   setCameraSound,
   setCameraStyle,
@@ -111,6 +115,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
+import { CameraMoves } from "./camera-moves";
 import { type BrandColor, ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
@@ -432,11 +437,35 @@ export function CameraCut({
           />
         </PanelSection>
         <PanelSection title="Movimiento de cámara">
-          <MovementChoice
-            movement={plan.movement ?? "none"}
-            parts={view.player.movements?.length ?? 0}
-            onChange={(movement) => change((p) => setCameraMovement(p, movement))}
-          />
+          {plan.camera ? (
+            <CameraMoves
+              moves={plan.camera}
+              placeOf={(id) => {
+                const word = view.phrases.flatMap((p) => p.words).find((w) => w.id === id);
+                return word && word.frame !== null
+                  ? { word: word.text, second: word.frame / EDIT_FPS }
+                  : null;
+              }}
+              onGo={(at) => {
+                const frame = frameOfWord(at);
+                if (frame !== null) playerRef.current?.seekTo(frame);
+              }}
+              onChange={(at, next) => change((p) => setCameraMove(p, at, next), `camera-${at}`)}
+              onRemove={(at) => change((p) => removeCameraMove(p, at))}
+            />
+          ) : (
+            <>
+              <MovementChoice
+                movement={plan.movement ?? "none"}
+                parts={view.player.movements?.length ?? 0}
+                onChange={(movement) => change((p) => setCameraMovement(p, movement))}
+              />
+              <p className="text-xs text-ink-dim">
+                Este corte es de antes: la cámara la mueve una regla. Para que la decida la IA,
+                pedile «decidí vos la cámara».
+              </p>
+            </>
+          )}
         </PanelSection>
         <PanelSection title="Transición">
           <TransitionChoice
@@ -603,6 +632,7 @@ export function CameraCut({
           onSign={(at, text) => change((p) => addSign(p, at, text))}
           onBig={(at, text) => change((p) => addBig(p, at, text))}
           onLogo={(at) => change((p) => setLogoAt(p, at))}
+          onCamera={(at) => change((p) => setCameraMove(p, at, {}))}
           onStep={(at, text) => change((p) => addStep(p, at, text))}
           onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
           onMark={(at, what) => change((p) => setMark(p, at, what))}
@@ -982,7 +1012,15 @@ function LookReason({ plan }: { plan: CameraPlanDoc }) {
       name: CAMERA_TRANSITION_LABELS[look.transition].name,
       same: look.transition === now.transition,
     },
-    { name: CAMERA_MOVEMENT_LABELS[look.movement].name, same: look.movement === now.movement },
+    // Only in cuts from before: now the camera is decided moment by moment (ADR 0053, D3).
+    ...(look.movement === "none" && now.movement === "none"
+      ? []
+      : [
+          {
+            name: CAMERA_MOVEMENT_LABELS[look.movement].name,
+            same: look.movement === now.movement,
+          },
+        ]),
     { name: MUSIC_TRACK_LABELS[look.track].name, same: look.track === now.track },
   ];
   const changed = parts.filter((part) => !part.same).map((part) => part.name);
@@ -1818,6 +1856,7 @@ function TranscriptEditor({
   onSign,
   onBig,
   onLogo,
+  onCamera,
   onStep,
   onCompare,
   onVersus,
@@ -1840,6 +1879,7 @@ function TranscriptEditor({
   onSign: (at: number, text: string) => void;
   onBig: (at: number, text: string) => void;
   onLogo: (at: number) => void;
+  onCamera: (at: number) => void;
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
@@ -2037,6 +2077,19 @@ function TranscriptEditor({
                   {bigAt(plan, range.first) ? "Rehacer la palabra gigante" : "Palabra gigante"}
                 </button>
               )}
+            {plan.camera &&
+              selected[0]?.kept &&
+              plan.camera.length < CAMERA_MOVES_MAX &&
+              !plan.camera.some((m) => m.at === range.first) && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="La cámara se acerca desde esta palabra; se ajusta en «Movimiento de cámara»"
+                  onClick={() => onCamera(range.first)}
+                >
+                  Mover la cámara acá
+                </button>
+              )}
             {view.player.style === "sober" && selected[0]?.kept && plan.logoAt !== range.first && (
               <button
                 type="button"
@@ -2216,6 +2269,14 @@ function TranscriptEditor({
                             title={`Cartel: ${signAt(plan, word.id)?.text}`}
                           >
                             cartel
+                          </span>
+                        )}
+                        {plan.camera?.some((m) => m.at === word.id) && (
+                          <span
+                            className="self-center rounded-sm bg-panel-raised px-1 text-[10px] text-ink-dim"
+                            title="Acá se mueve la cámara"
+                          >
+                            cámara
                           </span>
                         )}
                         {bigAt(plan, word.id) && (

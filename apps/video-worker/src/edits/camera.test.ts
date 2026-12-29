@@ -99,6 +99,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   logoAt: null,
   look: null,
   music: { beatAt: 14, silence: null },
+  camera: null,
   orders: [],
   color: null,
   removed: [],
@@ -409,7 +410,6 @@ describe("planCameraEdit", () => {
       motion: "letters",
       kit: "film",
       transition: "blur",
-      movement: "pan",
       track: "calm",
       asked: false,
       why: "Habla bajo y de algo delicado.",
@@ -425,7 +425,7 @@ describe("planCameraEdit", () => {
       motion: "letters",
       sound: { kit: "film", track: "calm" },
       transition: "blur",
-      movement: "pan",
+      movement: "none",
       look: { why: "Habla bajo y de algo delicado." },
     });
 
@@ -452,9 +452,47 @@ describe("planCameraEdit", () => {
       style: "sober",
       type: "street",
       transition: "blur",
-      movement: "pan",
+      movement: "none",
       look: { type: "editorial", why: "Habla bajo y de algo delicado." },
     });
+  });
+
+  it("the AI decides the camera; a cut from before keeps its own (ADR 0053, D3)", async () => {
+    const move = {
+      at: 12,
+      zoom: 1.3,
+      arrive: "cut" as const,
+      until: null,
+      point: null,
+      feel: "still" as const,
+      why: "Cambia de idea.",
+    };
+    const first = setup([seen, cut({ camera: [move] })]);
+    await first.run();
+    const plan = planOf(first.calls)?.data as object;
+    expect(plan).toMatchObject({ camera: [move] });
+    // A decision that cannot be goes out alone, after asking once more.
+    const wrong = () => cut({ camera: [move, { ...move, at: 99 }] });
+    const bad = setup([seen, wrong(), wrong()]);
+    await bad.run();
+    expect(bad.calls.rejected).toHaveLength(2);
+    expect(planOf(bad.calls)?.data).toMatchObject({ camera: [move] });
+    // No answer: still in a first cut, the one it had in the next ones, and none in one from before.
+    const none = setup([seen, cut()]);
+    await none.run();
+    expect(planOf(none.calls)?.data).toMatchObject({ camera: [] });
+    const again = async (before: object) => {
+      const t = setup([cut({ covers: [] })], {
+        edit: edit({ note: "Más corto" }),
+        assets: [recording],
+        documents: { plan: { ...before, covers: [] } },
+      });
+      await t.run();
+      return planOf(t.calls)?.data as { camera?: unknown };
+    };
+    expect(await again(plan)).toMatchObject({ camera: [move] });
+    const { camera: _camera, ...old } = plan as { camera?: unknown };
+    expect((await again(old)).camera).toBeUndefined();
   });
 
   it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {

@@ -10,6 +10,7 @@ export * from "./mark";
 export * from "./mix";
 export * from "./motion";
 export * from "./movements";
+export * from "./moves";
 export * from "./music";
 export * from "./plan";
 export * from "./prompts";
