@@ -36,7 +36,7 @@ El operador quiere lo mismo para él, no solo para el amigo: escribir su criteri
   - **«Redactar como regla» (P2, 2026-12-23):** en una guía nueva, la IA pasa lo escrito a reglas claras y propone el título (tarea `guide.draft`, tabla `guide_drafts`, migración `0054`). Vuelve al formulario y no se guarda solo; se puede recuperar el texto propio. El código rechaza cualquier número que el operador no haya escrito.
   - Queda para después sugerir una guía cuando un pedido se repite (P3, nunca activada sola).
 - **Lo que una guía pidió y no se pudo hacer, se dice** (2026-12-23): en el corte a cámara, la IA lo escribe en las dudas («De tu guía: …»). Los demás trabajos no tienen dudas en el panel.
-- El color (más cálido, los verdes, los blancos) **no** es una guía: la IA no tiene un control de color. Va como función propia, aparte.
+- El color (más cálido, los verdes, los blancos) **no** es una guía: la IA no tiene un control de color. Va como función propia, aparte. **Cambiado por el ADR 0051 (D1, 2026-12-28):** la IA elige brillo, contraste, temperatura y saturación cuando una orden de la grabación o una guía lo pide.
 
 ## Antes de pasarle el repo al amigo
 - El seed crea RAdev y Lumus, y `seeds/brands` trae sus voces, precios y casos (también en el historial de git). Su copia no puede llevarlos.

@@ -37,7 +37,8 @@ services:
     # 2 cuadros a la vez (`concurrency: 2` en remotion.ts) y con menos de 2 núcleos se niega.
     cpu_shares: 256
     # El servidor no tiene swap: si el render se pasa, muere este contenedor y no Postgres.
-    # Medido el 2026-12-03: 2,4 GB en el render de un corto en los dos formatos.
+    # Medido el 2026-12-03: 2,4 GB en el render de un corto en los dos formatos. Un video a cámara
+    # llegó a 6,5 GB hasta limitar la caché de cuadros de Remotion (ADR 0051, D0: VIDEO_CACHE_BYTES).
     mem_limit: 6g
     memswap_limit: 6g
     logging: *logging

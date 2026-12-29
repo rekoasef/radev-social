@@ -1,0 +1,110 @@
+# ADR 0051 — Claude como editor de los videos a cámara
+
+- Fecha: 2026-12-28
+- Estado: **aprobada** (2026-12-28). El operador pidió que Claude decida todo en la edición, delegó la elección del camino («hacelo vos») y aprobó las etapas D0 a D5.
+- Cambia el ADR 0037 (videos a cámara) y deja sin efecto, para los videos a cámara, las reglas fijas de cámara y efectos de los ADR 0040 y 0049.
+
+## Contexto
+
+El 2026-12-28 se hizo la primera prueba real en producción: una grabación de 80 s («Prueba editor video») en la que el operador le daba instrucciones al editor. El resultado fue malo. Lo único que salió bien fueron los subtítulos. Mirando el plan y el código:
+
+1. **Tomó las instrucciones como contenido.** El corte está pensado para convertir la grabación en un video publicable, así que sacó como «comentarios de prueba» justo lo que se le pedía (el silencio para probar los cortes, «me gusta esta luz», las transiciones). Por eso el video termina a mitad del mensaje (en «lo dejo a su criterio», 49,7 s).
+2. **No ve.** Recibe la transcripción y un cuadro cada 4 segundos. Cuando el operador dice «acá, acá y acá» señalando con el dedo (26 a 28 s), no tiene forma de saber dónde.
+3. **No sabía qué es Lumus.** La edición no tenía marca ni guías: no había de dónde sacar frases.
+4. **Decide poco.** La IA elige qué frases quedan, el gancho, hasta 6 palabras gigantes y el tipo. Los zooms los pone el código (alternar en cada corte y acercarse en las palabras fuertes) y, sin la cara marcada a mano, apunta al centro (`DEFAULT_FACE`). Los efectos de «Con energía» también los ubica el código. Nada de eso mira lo que se dice.
+5. **No puede tocar el color** (ADR 0041: la IA no tiene control de color), aunque se lo pidan.
+6. **No revisa lo que hizo.** Nadie mira el resultado antes del operador.
+
+Además, en el servidor (2 núcleos ARM, 11 GB) el plan tardó 3,4 min, el recorte de la persona 5 min, y el render se quedó sin memoria dos veces (Remotion llegó a 4,4 GB con el tope de 6 GB del `video-worker`) y quedó reintentando solo.
+
+Lo que pide el operador: **pasarle el material en crudo y que Claude lo edite**, como si se lo diera a Claude con HyperFrames: que entienda lo que dice, lo que señala, sus guías, y decida cada cosa.
+
+## Decisión (propuesta)
+
+**Claude dirige y el código dibuja, con un espacio libre acotado para gráficos propios** (camino C).
+
+### 1. Claude decide todo; el código no inventa decisiones
+El plan pasa a ser una **línea de tiempo de decisiones** que escribe Claude:
+- **Cortes**: qué queda y qué sale (como hoy, siempre con palabras que existen, regla 9).
+- **Cámara**, tramo por tramo: qué tan cerca, hacia qué punto (la cara, la mano, lo que se señala) y cómo llega (corte, acercamiento lento, golpe).
+- **Textos**: qué dice cada uno, dónde va, cuándo entra y sale, con qué estilo y animación (las de los ADR 0047 y 0048), adelante o detrás de la persona.
+- **Gráficos** del vocabulario (pasos, comparación, círculo, carteles) y transiciones.
+- **Color**, con los mismos controles del ADR 0043 (brillo, contraste, temperatura…). Deja de ser solo manual.
+- **Sonido**: música, efectos y en qué momentos (juegos del ADR 0050).
+
+El código **valida** (Zod, regla 4), **controla** (que nada tape la cara, zonas seguras, números solo de datos provistos) y **dibuja**. Si Claude no pide un zoom, no hay zoom: las reglas fijas de cámara y efectos quedan solo como ejemplos en sus instrucciones. Los estilos («Con movimiento», «Sobrio», «Con energía») pasan a ser **criterio que lee Claude**, no reglas del código.
+
+### 2. Que vea el video
+- Cuadros cada 1 s, y **cada 0,2 s alrededor de las palabras que señalan** («acá», «esto», «mirá», «ahí») y de los silencios. Van en hojas de contacto con la hora marcada, para gastar menos.
+- El código le da **dónde está la cara y las manos** en cada cuadro (detección gratuita en CPU; el modelo se elige en D2). Así la cámara apunta bien sin marcar la cara a mano, y un texto puede ir donde señala el dedo.
+
+### 3. Órdenes dichas en la grabación
+Claude separa cada frase en **para el público** u **orden al editor**. Las órdenes se cumplen y, salvo que se diga otra cosa, salen del video. En el panel aparece «Lo que pediste en la grabación», con lo que se hizo y lo que no (como «De tu guía: …» del ADR 0041).
+
+### 4. Que revise su trabajo
+Después del plan, el `video-worker` dibuja **cuadros sueltos** de los momentos clave con la composición real (`renderStill` de Remotion, sin render completo). Claude los mira y corrige lo que quedó mal (cara tapada, zoom hacia la nada, texto cortado). Hasta 2 vueltas. Recién ahí se abre en el editor.
+
+### 5. Gráficos propios, en un espacio acotado
+Además del vocabulario, Claude puede **diseñar un gráfico** para un momento (una animación que explica algo): dentro de un recuadro, con duración fija, solo HTML/CSS/SVG sin scripts ni red, con la tipografía y los colores de la marca. Si no pasa el control, ese momento queda sin gráfico y el resto del video sigue igual.
+
+### Lo que no cambia
+- El operador ve y cambia todo en el editor, y aprueba antes de exportar.
+- `claude -p` fuera del repo (regla 7), Zod en todo lo generado (regla 4), números solo de datos provistos (regla 9).
+- Las guías (ADR 0041) siguen siendo la forma de corregir el criterio: este ADR le da a Claude con qué cumplirlas.
+- **Marca:** una edición sin marca sigue siendo válida, pero si la grabación nombra una marca cargada, el panel avisa que conviene elegirla.
+
+## Alternativas descartadas
+- **A. Solo el vocabulario, sin gráficos propios.** Resultados parejos, pero Claude no puede resolver algo que no esté previsto. Queda como base de C.
+- **B. Claude escribe el video entero como código (estilo HyperFrames).** Libertad total, pero un video puede salir muy bien y el siguiente roto, no se puede validar con Zod (es código, no datos), tarda más y nos saca de Remotion. HyperFrames rinde en piezas cortas de diseño; para una grabación de una persona, lo crítico es no taparla y cortar bien.
+
+## Consecuencias
+- El pedido del corte crece (imágenes y más decisiones): se estima entre 5 y 10 min por plan, más las vueltas de revisión. Sigue sin costo extra: va con la suscripción (regla 13). Hay que medirlo en D0.
+- Buena parte del código que hoy decide (`camera/shots.ts`, `camera/accents.ts`, la elección de efectos) pasa a solo dibujar lo que se le pide.
+- Las ediciones ya hechas siguen abriendo con su plan viejo (`schema_version`).
+- **Velocidad y memoria en el servidor**, aparte de este ADR pero necesario: limitar la memoria del render de Remotion (cuadros en paralelo, caché) para que no muera, y medir en D0 cuánto más rápido es en la PC de casa.
+
+## Etapas
+- **D0** Punto de partida: la misma grabación en local, con el editor de hoy, midiendo cada etapa. Arreglo de la memoria del render en el servidor.
+- **D1** Órdenes en la grabación, y aviso de marca.
+- **D2** Que vea: cuadros densos donde se señala, cara y manos.
+- **D3** El director completo: nueva línea de tiempo de decisiones (schema v2) y el dibujo que la sigue; color y cámara en manos de Claude.
+- **D4** La revisión con cuadros sueltos.
+- **D5** Gráficos propios en espacio acotado.
+
+Cada etapa se prueba con la misma grabación (`IMG_9931.MOV`) y se compara con la anterior antes de seguir.
+
+## Avance
+
+### D0 (2026-12-28, PC de casa)
+La misma grabación, el mismo pedido y sin marca («Prueba Radev», base local, `video-worker` en Docker):
+
+| Etapa | PC de casa | Servidor |
+|---|---|---|
+| Preparar | ~1,7 min | 5,5 min |
+| Transcribir | 1,7 min | 4,2 min |
+| Plan (Claude, ~16.000 tokens de salida) | 2,9 min | 3,4 min |
+| Recortar la persona (5-6 palabras gigantes) | 2,7 min | 5 min |
+| Dibujar (1.466 cuadros) | 5,8 min | nunca terminó |
+
+El plan repitió los errores del servidor. Mirado cuadro por cuadro (`Prueba-Radev-local.mp4`, 48,9 s):
+1. **Fuera de cuadro 7 s** (0:20-0:26, «frases sobre Lumus acá, acá y acá»): zoom cerrado al centro (`DEFAULT_FACE`) con la persona inclinada a un costado. Lo peor del video.
+2. **Zoom en serrucho** cada 1 a 3 s: alternar en cada corte + palabra fuerte + abrirse en cada palabra gigante.
+3. **Palabras gigantes tapadas por la cabeza** («INTELI…ARTI», «LUMI…DAD») y copiadas sueltas, sin idea.
+4. **La «cara estirada» no es del render** (la luz redonda del techo sigue redonda): es el gran angular del iPhone al acercarse, agrandado por el zoom.
+5. **Final abrupto**: «su criterio» dura un tercio de segundo antes de la placa; la placa dice «QUE SEA un poco creativo».
+6. **Ninguna orden cumplida.** Bien: los subtítulos y «LUMUS» detrás.
+7. **Sin cuadros de la grabación para la IA** cuando no hay tomas de apoyo: `frames()` solo se pide con catálogo. Va en D2.
+
+**Memoria del render:** el compositor de Remotion usa por defecto la mitad de la memoria de la máquina como caché de cuadros. En el servidor (11,6 GB) eso pasaba el tope de 6 GB del `video-worker`. Con `offthreadVideoCacheSizeInBytes` en 1 GB y el mismo tope en local, el render terminó (pico 5,4 GB); queda en 512 MB para tener margen.
+
+### D1 (2026-12-28, sin commitear)
+- `orders` en la respuesta y en el plan: qué pidió, si se hizo y cómo. Sus palabras salen del video salvo `keep`; el código lo controla (`checkCameraOrders`) y, si después de la segunda vuelta una orden sigue mal, sale solo esa nota.
+- `color`: Claude elige brillo, contraste, temperatura y saturación (±60) solo si una orden o una guía lo pide. Gana sobre el de la marca y el del operador; si lo devuelve igual, se queda el del operador (que puede ir hasta ±100). Claude ahora ve el color actual en `plan-actual.json`. **Cambia el ADR 0041:** el color ya no queda fuera de la IA.
+- En el panel: «Lo que pediste en la grabación», con lo hecho y lo que no.
+- Aviso de marca: si la grabación nombra una marca cargada y la edición no tiene, el panel lo dice (`brandsNamedIn`).
+
+**Prueba con la IA real (misma grabación):**
+- Primera vuelta: detectó las 6 órdenes, pero sacó todas sus palabras y el video quedó de 12 s. «Lumus atrás mío» no se pudo cumplir porque sacó justo el momento que señalaba.
+- Se sumó la regla de que una orden que señala un momento, o un video que ES la prueba, conserva sus palabras. Segunda vuelta: 4 de 6 hechas, entre ellas «LUMUS» gigante detrás en el momento señalado y el brillo +15. Las dos que no se hicieron dan la razón correcta: no dijo qué tenían que decir las frases, y no hay transiciones con una sola toma.
+
+**Hallazgo: la transcripción no encuentra ningún silencio en esta grabación.** El umbral es el volumen medio − 14 dB (−42 dB), y el ruido de la pieza está entre −39 y −43 dB. Todo queda como una sola frase, y cada palabra empieza donde terminó la anterior: «Para» dura 6 s (52,3 a 58,2), y dentro de esos 6 s está el silencio de prueba. Por eso los cortes no respetan las pausas. Propuesta, sin hacer: medir el piso de ruido (percentil bajo del volumen por ventanas) y poner el umbral unos dB por encima de ese piso, no por debajo del volumen medio. Además, limitar cuánto puede durar una palabra según sus letras, para que una pausa no quede pegada a una palabra.

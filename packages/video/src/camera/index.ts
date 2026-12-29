@@ -1,5 +1,6 @@
 export * from "./accents";
 export * from "./big";
+export * from "./brands";
 export * from "./cut";
 export * from "./edit";
 export * from "./export";

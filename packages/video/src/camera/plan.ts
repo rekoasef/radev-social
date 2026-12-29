@@ -3,7 +3,7 @@
 // anybody's mouth. No I/O: asking and saving is the worker's.
 import { EDIT_MAX_SECONDS, EDIT_MIN_SECONDS } from "@radev/core";
 import { z } from "zod";
-import { colorSchema } from "../color";
+import { colorSchema, NATURAL_COLOR } from "../color";
 import { EDIT_FPS } from "../edits/framing";
 import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
@@ -215,6 +215,36 @@ const markSchema = z.object({
 export type CameraMark = z.infer<typeof markSchema>;
 const spellingSchema = z.object({ id: z.number().int().min(0), word: z.string().min(1).max(40) });
 
+/** The most orders said in a recording that the cut keeps track of. */
+export const CAMERA_ORDERS_MAX = 12;
+/**
+ * Something the person tells the editor while recording (ADR 0051, D1): «poné una frase acá», «me
+ * quedo callado para ver si respeta los cortes». The words go out of the video unless they are also
+ * for the audience (`keep`); the operator sees what was done and what not.
+ */
+const orderSchema = z.object({
+  ...wordRange,
+  /** What was asked, in a few words, for the operator. */
+  asked: z.string().trim().min(1).max(160),
+  /** The words are also for the audience: they stay in the video. */
+  keep: z.boolean(),
+  done: z.boolean(),
+  /** How it was done, or why not (what the editor cannot do yet). */
+  how: z.string().trim().max(240),
+});
+export type CameraOrder = z.infer<typeof orderSchema>;
+
+/**
+ * The footage's color the AI chooses when an order or a guide asks for it (ADR 0051, D1): the four
+ * basic controls of ADR 0043; the rest stay as filmed.
+ */
+const colorAnswerSchema = z.object({
+  temperature: z.number().int().min(-60).max(60),
+  saturation: z.number().int().min(-60).max(60),
+  contrast: z.number().int().min(-60).max(60),
+  brightness: z.number().int().min(-60).max(60),
+});
+
 /** What the AI answers. */
 export const cameraPlanAnswerSchema = z.object({
   idea: z.string().min(1).max(400),
@@ -274,6 +304,10 @@ export const cameraPlanAnswerSchema = z.object({
     beatAt: z.number().int().min(0),
     silence: z.object(wordRange).nullable(),
   }),
+  /** What the person told the editor while recording (ADR 0051, D1); empty: nothing. */
+  orders: z.array(orderSchema).max(CAMERA_ORDERS_MAX),
+  /** The footage's color, only if an order or a guide asks for it; null: as filmed. */
+  color: colorAnswerSchema.nullable(),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -348,6 +382,8 @@ export const cameraPlanDocSchema = z.object({
   captions: editPlanSchema.shape.captions,
   removed: z.array(z.string()),
   doubts: z.array(z.string()),
+  /** What the person told the editor while recording (ADR 0051, D1); cuts made before have none. */
+  orders: z.array(orderSchema).optional(),
   /** The faces marked in the other recordings, by `edit_assets.id` (C10); `face` is the first's. */
   faces: z
     .record(z.string(), z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }))
@@ -497,8 +533,42 @@ export function cameraPlanDoc(
     },
     removed: answer.removed,
     doubts,
+    orders: [...answer.orders].sort((a, b) => a.first - b.first),
+    // Asked for in the recording or by a guide (D1); the worker decides whether it wins.
+    ...(answer.color ? { color: { ...NATURAL_COLOR, ...answer.color } } : {}),
     ...meta,
   };
+}
+
+/**
+ * The orders' problems (ADR 0051, D1; empty = good): each one over words that exist, without
+ * stepping on another, and out of the video unless it is also for the audience.
+ */
+export function checkCameraOrders(
+  plan: Pick<CameraPlanDoc, "pieces" | "orders">,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const problems: CameraPlanProblem[] = [];
+  const words = new Set(transcript.phrases.flatMap((p) => p.words.map((w) => w.id)));
+  let before = -1;
+  for (const [i, order] of (plan.orders ?? []).entries()) {
+    const name = `Orden ${i + 1} («${order.asked}», palabras ${order.first} a ${order.last})`;
+    let why: string | null = null;
+    if (order.last < order.first) why = "está al revés.";
+    else if (!words.has(order.first) || !words.has(order.last))
+      why = "va sobre palabras que no existen.";
+    else if (order.first <= before) why = "se pisa con la anterior o no va en orden.";
+    else if (!order.keep) {
+      const stays = [];
+      for (let id = order.first; id <= order.last; id++) if (keptWord(plan, id)) stays.push(id);
+      if (stays.length > 0) {
+        why = `sus palabras ${stays.join(", ")} quedaron en el video: una orden al editor sale, salvo que también sea para el público (\`keep: true\`).`;
+      }
+    }
+    before = Math.max(before, order.last);
+    if (why) problems.push({ message: `${name}: ${why}`, cover: null, order: i });
+  }
+  return problems;
 }
 
 const coverName = (cover: { first: number; last: number }, index: number) =>
@@ -521,6 +591,8 @@ export type CameraPlanProblem = {
   compare?: true;
   /** The circle. */
   mark?: true;
+  /** An order said in the recording (D1): without it, the operator only loses the note. */
+  order?: number;
 };
 
 /**
@@ -623,9 +695,11 @@ export function withoutBadParts(
     p.text ||
     p.steps ||
     p.compare ||
-    p.mark;
+    p.mark ||
+    p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
+  const orders = new Set(problems.map((p) => p.order));
   const signs = new Set(problems.map((p) => p.sign));
   const big = new Set(problems.map((p) => p.big));
   const texts = new Set(problems.map((p) => p.text));
@@ -639,6 +713,7 @@ export function withoutBadParts(
     mark: problems.some((p) => p.mark) ? null : plan.mark,
     hook: texts.has("hook") ? null : plan.hook,
     closing: texts.has("closing") ? null : plan.closing,
+    ...(plan.orders ? { orders: plan.orders.filter((_, i) => !orders.has(i)) } : {}),
   };
 }
 

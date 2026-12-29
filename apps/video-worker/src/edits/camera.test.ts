@@ -97,6 +97,8 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   closing: "",
   logoAt: null,
   music: { beatAt: 14, silence: null },
+  orders: [],
+  color: null,
   removed: [],
   doubts: [],
   ...over,
@@ -458,8 +460,34 @@ describe("planCameraEdit", () => {
       documents: { catalog: first.calls.saved[0]?.data, plan: before },
     });
     expect(await t.run()).toBe("planned");
-    expect(t.requests[0]?.files["plan-actual.json"]).not.toContain("temperature");
+    // The AI sees it (ADR 0051, D1) and answering without one keeps it.
+    expect(t.requests[0]?.files["plan-actual.json"]).toContain('"temperature": -35');
     expect(planOf(t.calls)?.data).toMatchObject({ color: cold, style: "sober" });
+  });
+
+  it("puts the color the recording asked for, over the brand's and the operator's (ADR 0051, D1)", async () => {
+    const lit = { temperature: 0, saturation: 0, contrast: 5, brightness: 20 };
+    const branded = edit({ brandId: "b1" });
+    const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
+    const t = setup([seen, cut({ color: lit })], { edit: branded, brandColor: warm });
+    expect(await t.run()).toBe("planned");
+    expect(planOf(t.calls)?.data).toMatchObject({ color: { ...lit, greens: 0 } });
+
+    // Made again: the operator's strong color answered back within ±60 stays exact; a new one wins.
+    const strong = { ...lit, temperature: 90, greens: 30, blues: 0, reds: 0, whites: 0 };
+    const before = { ...(planOf(t.calls)?.data as object), color: strong };
+    const documents = { catalog: t.calls.saved[0]?.data, plan: before };
+    const echoed = { ...lit, temperature: 60 };
+    const same = setup([cut({ color: echoed })], { edit: edit({ note: "Más corto" }), documents });
+    await same.run();
+    expect(planOf(same.calls)?.data).toMatchObject({ color: strong });
+    const brighter = { ...echoed, brightness: 35 };
+    const changed = setup([cut({ color: brighter })], {
+      edit: edit({ note: "Más luz" }),
+      documents,
+    });
+    await changed.run();
+    expect(planOf(changed.calls)?.data).toMatchObject({ color: { ...brighter, greens: 0 } });
   });
 
   it("keeps the sound's settings, not where the beat goes, when the cut is made again (C4c, ADR 0050)", async () => {

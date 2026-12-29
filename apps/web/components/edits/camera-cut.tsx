@@ -74,7 +74,7 @@ import {
 } from "@radev/video";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "@radev/video/render/camera";
 import type { PlayerRef } from "@remotion/player";
-import { Crosshair, Redo2, Save, TriangleAlert, Undo2, X } from "lucide-react";
+import { Check, Crosshair, Redo2, Save, TriangleAlert, Undo2, X } from "lucide-react";
 import {
   Fragment,
   type RefObject,
@@ -502,6 +502,7 @@ export function CameraCut({
 
       <div className="flex flex-col gap-6">
         <Doubts doubts={view.doubts} />
+        <Orders orders={plan.orders ?? []} />
         <Texts
           view={view}
           plan={plan}
@@ -2246,5 +2247,29 @@ function CameraPhone({
         computadora.
       </p>
     </div>
+  );
+}
+
+/** What the person told the editor while recording, and whether it was done (ADR 0051, D1). */
+function Orders({ orders }: { orders: NonNullable<CameraPlanDoc["orders"]> }) {
+  if (orders.length === 0) return null;
+  return (
+    <PanelSection title="Lo que pediste en la grabación">
+      <ul className="flex flex-col gap-2 text-sm text-ink">
+        {orders.map((order) => (
+          <li key={`${order.first}-${order.last}`} className="flex gap-2">
+            {order.done ? (
+              <Check size={15} aria-label="Hecho" className="mt-0.5 shrink-0 text-tally-green" />
+            ) : (
+              <X size={15} aria-label="No se pudo" className="mt-0.5 shrink-0 text-tally-amber" />
+            )}
+            <span>
+              <span className="font-medium">{order.asked}.</span>{" "}
+              <span className="text-ink-dim">{order.how}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </PanelSection>
   );
 }

@@ -8,7 +8,23 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-23)
+> ### ▶ Retomar acá (última sesión: 2026-12-28, PC de casa)
+>
+> **▶ EN CURSO: Claude como editor de los videos a cámara (ADR 0051, aprobado con las etapas D0 a D5).** La primera prueba real en producción («Prueba editor video») salió mal: solo los subtítulos andaban. Se reprodujo en local con la misma grabación (`IMG_9931.MOV`, en Descargas del operador) y quedó medido y diagnosticado en el ADR (§ Avance).
+> - **D0 hecha en local:** la caché de cuadros de Remotion (`VIDEO_CACHE_BYTES`, 512 MB) evita que el render del servidor muera por memoria. Probado en local con el mismo tope de 6 GB (`docker update`). **Falta desplegarlo** en el servidor.
+> - **D1 escrita y con tests:** órdenes dichas en la grabación (`orders`), color elegido por Claude cuando se lo piden, «Lo que pediste en la grabación» en el panel y aviso de marca. Probada con la IA real: 4 de 6 órdenes cumplidas (ADR 0051 § Avance).
+> - **En `main` desde el 2026-12-28, sin desplegar.** Para que llegue al servidor: `ssh radev-oracle '~/radev-social/infra/server/deploy.sh'`. Hay que desplegar antes de despausar «Prueba editor video».
+> - **Para retomar en la PC de la fábrica:** `git pull`, `pnpm install`, `pnpm db:migrate`. La grabación de prueba (`IMG_9931.MOV`) está solo en Descargas de la PC de casa: hay que pasarla o grabar otra. El video-worker local se reconstruye con `docker compose --profile video up -d --build video-worker` (Remotion, whisper y MODNet: ~2 GB, la primera vez tarda).
+> - **Qué falta corregir, en orden:** (1) los silencios (abajo); (2) los zooms en serrucho y la cara fuera de cuadro (D2: que vea dónde está la persona); (3) las palabras gigantes tapadas por la cabeza y copiadas sin idea; (4) el final cortado y la placa con un texto sin sentido; (5) la última regla de `prompts.ts` (sin nombres de campos en lo que lee el operador) no se probó con la IA real.
+> - En el servidor, la edición «Prueba editor video» quedó **en pausa por el operador** (se pausó para cortar el render que moría por memoria).
+> - **Antes de D2: arreglar la detección de silencios** (en esta grabación no encuentra ninguno: el umbral queda por debajo del ruido de la pieza; ver ADR 0051 § Avance).
+> - Siguiente: D2, que vea (cuadros de la grabación aunque no haya tomas, más densos donde señala, cara y manos).
+>
+> **⏸ PENDIENTE en la PC de casa (commiteado en `main` el 2026-12-28 como spike): automatizar los videos de Lumus desde la plataforma (rama `feat/lumus-video-auto`, sale de `main`).** Pedido del operador: un apartado en el panel, como `/videos`, con videos como las dos muestras (motion graphics premium) y **Lumus tal cual es: no se inventa ni la UI ni la UX**.
+> - **Plan conversado (falta su ADR; el número 0037 ya lo tomaron los videos a cámara):** bloques de escena parametrizados; guion con IA que aprueba el operador; voz; render; revisión y descarga; apartado «Avisos» atado a la marca, con tablas y estados propios y las colas en el `video-worker`.
+> - **Las muestras actuales no cumplen la regla:** tarjetas, torta, billeteras y cartel del aviso están redibujados a mano.
+> - **Prueba hecha (2026-12-07):** `BudgetCard` importada del repo de Lumus dentro de Remotion, igual a la captura de la app (salvo el espaciado de algunas letras) y animada de 0% a sobregirado. Cómo repetirla: `spikes/lumus-ads/README.md`. **Falta la opinión del operador.**
+> - **Sin resolver:** componentes que consultan la base o dependen de Next; cómo llega el código de Lumus al servidor; datos de ejemplo congelados (la semilla cambia según el día); la tarjeta real tiene letra chica para un celular (usar acercamientos de cámara).
 >
 > **▶ Guías: «Redactar como regla» y aviso de lo no cumplido (rama `feat/guide-draft`, sale de `fix/keep-sound-settings`, 2026-12-23, ADR 0041).** En una guía nueva, la IA pasa lo escrito a reglas claras y propone el título; vuelve al formulario y no se guarda solo (tabla `guide_drafts`, migración `0054`, tarea `guide.draft`). En el corte a cámara, lo que una guía pidió y no se pudo hacer sale en «Para revisar» («De tu guía: …»).
 > - Verificado: tipos, tests, el recorrido de Playwright (29) y la IA real con tres pedidos.

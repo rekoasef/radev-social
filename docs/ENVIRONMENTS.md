@@ -24,7 +24,7 @@ Verificado el 2026-11-20.
 | Postgres | El del proyecto, en Docker, en `127.0.0.1:5433`. Hay un Postgres nativo de otros proyectos en 5432: no tocarlo |
 | `ffmpeg` | 6.1.1-3ubuntu5 (apt, solo para pruebas; desde el 2026-11-21) |
 | Python | 3.12.3 del sistema; `python3.12-venv` y `espeak-ng` 1.51 con apt (solo para V0-2, desde el 2026-11-23). El entorno virtual de las voces vive en `spikes/video-v0/out/tts/.venv` (1,7 GB, fuera de git) |
-| SSH a producción | **No**: no hay llave ni `Host radev-oracle` en `~/.ssh` |
+| SSH a producción | **Sí** desde el 2026-12-28: `Host radev-oracle` en `~/.ssh/config`, llave `id_ed25519_radev_oracle` (sin frase, para que Claude pueda usarla) |
 | `/etc/wsl.conf` | Mal formado: falta un salto de línea antes de `[boot]`, por eso **systemd no arranca** (PID 1 es `init`). Pendiente de decisión aparte: no tocar sin aprobar |
 
 ### V0-0 de RAdev Studio (hecho el 2026-11-21)
@@ -50,7 +50,10 @@ V0-0 de RAdev Studio, ver `docs/RADEV-STUDIO-REVISION.md` (D-I):
 |---|---|---|---|
 | 2026-11-21 | `.wslconfig` creado y aplicado con `wsl --shutdown`: 10 GB de RAM (WSL ve 9,7 GiB), 8 GB de swap, `autoMemoryReclaim=dropCache` | WSL 2.6.3.0 | Borrar `C:\Users\rekoa\.wslconfig` y `wsl --shutdown` |
 | 2026-11-21 | `ffmpeg` instalado con apt (solo para pruebas) | 6.1.1-3ubuntu5 | `sudo apt remove ffmpeg` |
+| 2026-12-07 | Lumus local para sacar pantallas: imágenes de Supabase descargadas en Docker (CLI con `npx supabase@2.122.1`, sin instalarla), volumen de la base de prueba de Lumus y Chrome headless de Remotion para `spikes/lumus-ads` | Supabase CLI 2.122.1 | `npx supabase@2.122.1 stop --no-backup` en el repo de Lumus (borra la base de prueba) y `docker rmi` de las imágenes `supabase/*` |
 | 2026-11-23 | `python3.12-venv` y `espeak-ng` instalados con apt por el operador (V0-2: entornos virtuales de Python y fonemas para Kokoro) | 3.12.3-1ubuntu0.17 · 1.51+dfsg-12build1 | `sudo apt remove python3.12-venv espeak-ng` |
+| 2026-12-28 | SSH a producción: llave `~/.ssh/id_ed25519_radev_oracle` (ed25519, sin frase) y `Host radev-oracle` en `~/.ssh/config`; la parte pública la copió el operador con `ssh-copy-id` | OpenSSH de Ubuntu 24.04 | Borrar la línea `radev-casa-Renzo` de `~/.ssh/authorized_keys` en el servidor, la llave y el bloque `Host radev-oracle` |
+| 2026-12-28 | Imagen `video-worker` construida en local (perfil `video`): whisper, MODNet, Claude Code y el Chrome de Remotion (~2 GB) | `890ade5` + D0/D1 | `docker compose --profile video down` y `docker rmi radev-social-video-worker` |
 
 ## PC de la fábrica (Crucianelli)
 
