@@ -34,6 +34,7 @@ import {
   cameraRoomText,
   cameraTranscriptText,
   cameraTypeSchema,
+  checkCameraEffects,
   checkCameraMoves,
   checkCameraOrders,
   checkCameraPlan,
@@ -102,7 +103,8 @@ export type PlanCameraDeps = {
   log: Logger;
 };
 
-const AI_TIMEOUT_MS = 8 * 60_000;
+// It decides the camera and the effects too (ADR 0053, D3): up to 6.4 min with a real recording.
+const AI_TIMEOUT_MS = 12 * 60_000;
 
 export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Promise<PlanOutcome> {
   const edit = await deps.getEdit(job.editId);
@@ -255,6 +257,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     ...checkCameraTexts(cut, transcript.data),
     ...checkCameraOrders(cut, transcript.data),
     ...checkCameraMoves(cut, transcript.data),
+    ...checkCameraEffects(cut, transcript.data, catalog.clips),
   ];
   let plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
   let problems = check(plan);
@@ -326,10 +329,14 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
       byAi: look.why !== null,
     });
   }
-  // Without an answer about the camera: a cut from before keeps the code's; any other, its own.
+  // Without an answer about the camera or the effects: a cut from before keeps the code's; any other, its own.
   if (!plan.camera && !(current && !current.camera)) {
     const camera = (current?.camera ?? []).filter((m) => keptWord(plan, m.at));
     plan = { ...plan, camera };
+  }
+  if (!plan.effects && !(current && !current.effects)) {
+    const effects = (current?.effects ?? []).filter((e) => keptWord(plan, e.at));
+    plan = { ...plan, effects };
   }
   // The sound's settings are the operator's too; where the beat and the silence go, the new cut's.
   if (previous.success && previous.data.sound && plan.sound) {

@@ -226,7 +226,7 @@ export function lookJson(offer: LookOffer): string {
 export const CAMERA_LOOK_RULES = `
 
 ## El look (\`look\`)
-\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición que va en algunos cortes (\`transition\`) y la música (\`track\`). Elegí un \`id\` de cada uno.
+\`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición principal del video (\`transition\`: la que más se repite en \`effects\`) y la música (\`track\`). Elegí un \`id\` de cada uno.
 - Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los seis vayan en el mismo tono.
 - No elijas lo que dice \`usadoHacePoco\`: los últimos videos de la marca ya se ven así. Única excepción: que el pedido o una guía pidan ese look; ahí va \`asked\` en true. Si nadie pidió un look, \`asked\` va en false.
 - No juntes lo que está en \`noVanJuntos\`.

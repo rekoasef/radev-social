@@ -6,6 +6,7 @@ import { EDIT_FPS } from "../edits/framing";
 import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/voice";
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
+import { CAMERA_EFFECTS_MAX, type CameraEffectKind } from "./effects";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
 import type { CameraMotion } from "./motion";
@@ -122,6 +123,7 @@ export function setWordsKept(
   const camera = plan.camera
     ?.filter((m) => kept.has(m.at))
     .map((m) => (m.until !== null && !kept.has(m.until) ? { ...m, until: null } : m));
+  const effects = plan.effects?.filter((e) => kept.has(e.at));
   const next = {
     ...plan,
     pieces,
@@ -130,6 +132,7 @@ export function setWordsKept(
     ...(steps ? { steps } : {}),
     ...(big ? { big } : {}),
     ...(camera ? { camera } : {}),
+    ...(effects ? { effects } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
   };
@@ -242,6 +245,22 @@ export function setCameraMove(
 export const removeCameraMove = (plan: CameraPlanDoc, at: number): CameraPlanDoc => ({
   ...plan,
   camera: (plan.camera ?? []).filter((m) => m.at !== at),
+});
+
+/** Changes the effect on a word, or puts one there (ADR 0053, D3); the reason was of the other one. */
+export function setCameraEffect(
+  plan: CameraPlanDoc,
+  at: number,
+  kind: CameraEffectKind,
+): CameraPlanDoc {
+  const others = (plan.effects ?? []).filter((e) => e.at !== at);
+  if (!keptWord(plan, at) || others.length >= CAMERA_EFFECTS_MAX) return plan;
+  return { ...plan, effects: [...others, { at, kind, why: "" }].sort((a, b) => a.at - b.at) };
+}
+
+export const removeCameraEffect = (plan: CameraPlanDoc, at: number): CameraPlanDoc => ({
+  ...plan,
+  effects: (plan.effects ?? []).filter((e) => e.at !== at),
 });
 
 /** The word where the logo comes in beside the face, or null: none. */

@@ -437,3 +437,32 @@ test("las decisiones de cámara de la IA se ven con su motivo y se corrigen (ADR
   await page.getByRole("button", { name: /^Sacar la cámara en/ }).click();
   await expect(page.getByText("Quieta en todo el video.")).toBeVisible();
 });
+
+test("las transiciones y los efectos se ven uno por uno y se corrigen (ADR 0053)", async ({
+  page,
+  db,
+}) => {
+  const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
+  const pieces = data.pieces as { first: number; last: number }[];
+  const at = pieces[1]?.first ?? 0;
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'plan', $2, $3, 'office')`,
+    [
+      IDS.cameraEdit,
+      version + 1,
+      JSON.stringify({ ...data, effects: [{ at, kind: "zoom", why: "Acá cambia de tema." }] }),
+    ],
+  );
+  await page.goto(EDIT);
+  await expect(page.getByText("Acá cambia de tema.")).toBeVisible();
+  await expect(page.getByLabel("Transición del video")).toHaveCount(0);
+  await page.getByLabel(/^Efecto en/).selectOption("Desenfoque");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    effects: [{ at, kind: "blur" }],
+  });
+  await page.getByRole("button", { name: /^Sacar el efecto en/ }).click();
+  await expect(page.getByText("Todos los cortes son secos.")).toBeVisible();
+});

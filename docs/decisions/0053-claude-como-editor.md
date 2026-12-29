@@ -128,3 +128,14 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 - **Siguen por regla hasta el próximo paso:** el temblor de las palabras gigantes, los barridos, las luces y en qué cortes va la transición.
 
 **Prueba con la IA real** (misma grabación, como primer corte): 10 decisiones con su motivo, entre zoom 1 y 1,45. Se acerca de a poco hasta «inteligencia artificial», abre donde va «LUMUS» y se acerca apenas en «me voy a quedar callado». En los cuadros la cara está siempre en cuadro. Tardó 5,5 min: 5 el corte y 0,5 una corrección, por tres pedazos que cruzaban una pausa. No usó `point` en esta grabación: sin probar con la IA real.
+
+### D3, segundo paso: transiciones y efectos (2026-12-29, PC de la fábrica)
+- **`effects` en el plan** (`camera/effects.ts`): una lista, cada uno con su palabra, su tipo y su motivo. Las ocho transiciones de la biblioteca van en la primera palabra después de un corte, donde entra una toma o donde se vuelve a la persona. Los golpes (`punch`, `shake`, `leak`) van sobre la palabra que los pide, en cualquier estilo.
+- **Lo que no se pide es un corte seco**, también en las tomas de apoyo (antes entraban siempre de costado, con zoom o con destello). Ya no se reparten por regla la transición, los barridos, el temblor de las palabras gigantes ni la luz al volver de una toma.
+- **Lo que el código limita** (`placeEffects`, el mismo para el control y para el dibujo): que haya un cambio de imagen en esa palabra, que no se mueva la imagen con un texto gigante o el logo a la vista, ni media pantalla partida, y que dos efectos no se pisen. Se le devuelve a la IA una vez; si insiste, sale solo ese efecto.
+- **El look sigue eligiendo una transición principal**, para que los videos de una marca no se repitan (ADR 0052): es la que la IA usa casi siempre en `effects`.
+- **Los cortes de antes no tienen `effects`** y siguen con sus reglas hasta que se pida «decidí vos las transiciones y los efectos».
+- **Panel:** «Transiciones y efectos» los lista con su motivo; se cambian, se sacan o se agregan desde una palabra. Si un cambio a mano saca el corte donde iba uno, dice por qué no se ve.
+- **Siguen por regla:** los sonidos que no son de un efecto (el toque de la palabra fuerte, el de las palabras gigantes y los carteles).
+
+**Prueba con la IA real** (misma grabación): en 21 cortes puso 3 transiciones de zoom, un golpe en «me gusta esta luz» y una luz cálida al final. Vistos cuadro por cuadro, caen donde corresponde. Tardó 8 min (6,4 el corte y 1,8 la corrección); el tope por pedido pasó de 8 a 12 min.

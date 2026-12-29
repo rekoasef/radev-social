@@ -100,6 +100,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   look: null,
   music: { beatAt: 14, silence: null },
   camera: null,
+  effects: null,
   orders: [],
   color: null,
   removed: [],
@@ -493,6 +494,32 @@ describe("planCameraEdit", () => {
     expect(await again(plan)).toMatchObject({ camera: [move] });
     const { camera: _camera, ...old } = plan as { camera?: unknown };
     expect((await again(old)).camera).toBeUndefined();
+  });
+
+  it("the AI decides the effects one by one; a cut from before keeps its rule (ADR 0053, D3)", async () => {
+    const effect = { at: 12, kind: "blur" as const, why: "Cambia de tema." };
+    const first = setup([seen, cut({ effects: [effect] })]);
+    await first.run();
+    const plan = planOf(first.calls)?.data as object;
+    expect(plan).toMatchObject({ effects: [effect] });
+    const wrong = () => cut({ effects: [effect, { ...effect, at: 15 }] });
+    const bad = setup([seen, wrong(), wrong()]);
+    await bad.run();
+    expect(bad.calls.rejected).toHaveLength(2);
+    expect(planOf(bad.calls)?.data).toMatchObject({ effects: [effect] });
+    const again = async (before: object) => {
+      const t = setup([cut({ covers: [] })], {
+        edit: edit({ note: "Más corto" }),
+        assets: [recording],
+        documents: { plan: { ...before, covers: [] } },
+      });
+      await t.run();
+      const saved = planOf(t.calls)?.data as { effects?: unknown } | undefined;
+      return saved?.effects;
+    };
+    expect(await again(plan)).toEqual([effect]);
+    const { effects: _effects, ...old } = plan as { effects?: unknown };
+    expect(await again(old)).toBeUndefined();
   });
 
   it("leaves the AI's end without a brand's phrase, and in edits from before (ADR 0046)", async () => {

@@ -15,6 +15,12 @@ import {
   phraseOfWord,
   wordFrame,
 } from "./cut";
+import {
+  CAMERA_EFFECTS_MAX,
+  type CameraEffectKind,
+  cameraEffectSchema,
+  placeEffects,
+} from "./effects";
 import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
 import { markBoxSchema } from "./mark";
 import { cameraMotionSchema } from "./motion";
@@ -316,6 +322,8 @@ export const cameraPlanAnswerSchema = z.object({
    * cut from before that has none, to leave it as it was.
    */
   camera: z.array(cameraMoveSchema).max(CAMERA_MOVES_MAX).nullable(),
+  /** The transitions and the hits, one by one (ADR 0053, D3); empty: plain cuts. null: as above. */
+  effects: z.array(cameraEffectSchema).max(CAMERA_EFFECTS_MAX).nullable(),
   /** What the person told the editor while recording (ADR 0053, D1); empty: nothing. */
   orders: z.array(orderSchema).max(CAMERA_ORDERS_MAX),
   /** The footage's color, only if an order or a guide asks for it; null: as filmed. */
@@ -362,6 +370,8 @@ export const cameraPlanDocSchema = z.object({
   movement: cameraMovementChoiceSchema.optional(),
   /** The camera decided by the AI (ADR 0053, D3); cuts made before have none: the code's rules. */
   camera: z.array(cameraMoveSchema).max(CAMERA_MOVES_MAX).optional(),
+  /** The effects decided by the AI (ADR 0053, D3); cuts made before have none: the code's rules. */
+  effects: z.array(cameraEffectSchema).max(CAMERA_EFFECTS_MAX).optional(),
   /** The look it started with and why (ADR 0052); what it has now is in each field. */
   look: cameraLookSchema.optional(),
   /** Where the logo comes in beside the face, in the sober style; cuts made before have none. */
@@ -554,6 +564,7 @@ export function cameraPlanDoc(
       silence: keptSilence({ pieces }, answer.music.silence),
     },
     ...(answer.camera ? { camera: [...answer.camera].sort((a, b) => a.at - b.at) } : {}),
+    ...(answer.effects ? { effects: [...answer.effects].sort((a, b) => a.at - b.at) } : {}),
     removed: answer.removed,
     doubts,
     orders: [...answer.orders].sort((a, b) => a.first - b.first),
@@ -594,8 +605,80 @@ export function checkCameraOrders(
   return problems;
 }
 
-/** How long a big word or the text at the start needs the camera open, at most. */
-const BIG_OPEN = 2 * EDIT_FPS;
+/** How long a big word stays (C7): until it is said and a bit more, between these (seconds). */
+const CAMERA_BIG_SECONDS = { after: 0.5, least: 1.2, most: 2 } as const;
+
+/** The frame a big word is there until, if nothing else takes it out before. */
+export function bigUntil(
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+  big: { at: number; text: string },
+  from: number,
+): number {
+  const { after, least, most } = CAMERA_BIG_SECONDS;
+  const last = big.at + big.text.trim().split(/\s+/).length - 1;
+  const said = wordFrame(transcript, pieces, last, "end") ?? from;
+  const long = Math.max(Math.round(least * EDIT_FPS), said - from + Math.round(after * EDIT_FPS));
+  // Once said, it does not go on over the next piece: it would look like a mistake.
+  const next = pieces.find((p) => p.from >= said && p.from > from)?.from;
+  return Math.min(from + Math.min(Math.round(most * EDIT_FPS), long), next ?? Infinity);
+}
+
+/** Where the big texts are behind the person, at the longest. */
+function bigSpans(
+  plan: Pick<CameraPlanDoc, "big" | "hook" | "hookBehind">,
+  transcript: Transcript,
+  pieces: ReturnType<typeof cutPieces>,
+): { from: number; frames: number; text: string }[] {
+  const spans = (plan.big ?? []).flatMap((big) => {
+    const from = wordFrame(transcript, pieces, big.at, "start");
+    return from === null
+      ? []
+      : [{ from, frames: bigUntil(transcript, pieces, big, from) - from, text: big.text }];
+  });
+  const hook = plan.hookBehind ? plan.hook : null;
+  return hook ? [{ from: 0, frames: CAMERA_HOOK_SECONDS * EDIT_FPS, text: hook }, ...spans] : spans;
+}
+
+/** The effects' problems (ADR 0053, D3; empty = good): what would not be seen or would clash. */
+export function checkCameraEffects(
+  plan: Pick<CameraPlanDoc, "pieces" | "covers" | "effects" | "big" | "hook" | "hookBehind">,
+  transcript: Transcript,
+  clips: Parameters<typeof cutCovers>[3],
+): CameraPlanProblem[] {
+  const effects = plan.effects ?? [];
+  if (effects.length === 0 || checkCameraPieces(plan, transcript).length > 0) return [];
+  const pieces = cutPieces(transcript, plan.pieces);
+  const covers = cutCovers(plan, transcript, pieces, clips).flatMap((placed) => {
+    const cover = plan.covers[placed.index];
+    return cover && placed.frames > 0
+      ? [{ ...placed, split: cover.split ?? false, first: cover.first, last: cover.last }]
+      : [];
+  });
+  const still = bigSpans(plan, transcript, pieces);
+  return placeEffects(effects, { transcript, pieces, covers, still }).problems.map((p) => ({
+    message: `Efecto ${p.index + 1} (${effects[p.index]?.kind}, palabra ${effects[p.index]?.at}): ${p.why}`,
+    cover: null,
+    effect: p.index,
+  }));
+}
+
+/** An effect put by hand: the video's transition if the picture changes there, else a punch. */
+export function placeEffectOn(
+  plan: CameraPlanDoc,
+  transcript: Transcript,
+  clips: Parameters<typeof cutCovers>[3],
+  at: number,
+): CameraPlanDoc {
+  const main: CameraEffectKind =
+    plan.transition && plan.transition !== "none" ? plan.transition : "sweep";
+  const alone: CameraPlanDoc = { ...plan, effects: [{ at, kind: main, why: "" }] };
+  const kind: CameraEffectKind =
+    checkCameraEffects(alone, transcript, clips).length === 0 ? main : "punch";
+  const others = (plan.effects ?? []).filter((e) => e.at !== at);
+  if (!keptWord(plan, at) || others.length >= CAMERA_EFFECTS_MAX) return plan;
+  return { ...plan, effects: [...others, { at, kind, why: "" }].sort((a, b) => a.at - b.at) };
+}
 
 /**
  * The camera's problems (ADR 0053, D3; empty = good): each decision on a word that stayed, one per
@@ -627,19 +710,13 @@ export function checkCameraMoves(
       }
     }
   }
-  const spans = (plan.big ?? []).flatMap((big) => {
-    const from = frameOf(big.at);
-    return from === null ? [] : [{ from, to: from + BIG_OPEN, text: big.text }];
-  });
-  if (plan.hook && plan.hookBehind) {
-    spans.push({ from: 0, to: CAMERA_HOOK_SECONDS * EDIT_FPS, text: plan.hook });
-  }
+  const spans = bigSpans(plan, transcript, pieces);
   for (const [i, move] of moves.entries()) {
     const at = frameOf(move.at);
     const next = moves[i + 1];
     const until = (next && frameOf(next.at)) ?? Number.POSITIVE_INFINITY;
     if (at === null || move.zoom <= ROOMY_ZOOM) continue;
-    const over = spans.find((span) => at < span.to && until > span.from);
+    const over = spans.find((span) => at < span.from + span.frames && until > span.from);
     if (over) {
       add(
         i,
@@ -672,6 +749,8 @@ export type CameraPlanProblem = {
   mark?: true;
   /** A decision of the camera (D3). */
   camera?: number;
+  /** An effect (D3). */
+  effect?: number;
   /** An order said in the recording (D1): without it, the operator only loses the note. */
   order?: number;
 };
@@ -778,6 +857,7 @@ export function withoutBadParts(
     p.compare ||
     p.mark ||
     p.camera !== undefined ||
+    p.effect !== undefined ||
     p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
@@ -785,6 +865,7 @@ export function withoutBadParts(
   const signs = new Set(problems.map((p) => p.sign));
   const big = new Set(problems.map((p) => p.big));
   const camera = new Set(problems.map((p) => p.camera));
+  const effects = new Set(problems.map((p) => p.effect));
   const texts = new Set(problems.map((p) => p.text));
   // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
   const gone = [
@@ -807,6 +888,7 @@ export function withoutBadParts(
     signs: plan.signs?.filter((_, i) => !signs.has(i)),
     big: plan.big?.filter((_, i) => !big.has(i)),
     ...(plan.camera ? { camera: plan.camera.filter((_, i) => !camera.has(i)) } : {}),
+    ...(plan.effects ? { effects: plan.effects.filter((_, i) => !effects.has(i)) } : {}),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,

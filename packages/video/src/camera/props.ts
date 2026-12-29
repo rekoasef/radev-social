@@ -10,6 +10,7 @@ import { type CameraAccent, cameraAccents } from "./accents";
 import { bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
+import { effectCues, placeEffects } from "./effects";
 import { type FaceSample, faceOnTrack, smoothTrack } from "./face-track";
 import { markInFrame } from "./mark";
 import {
@@ -23,6 +24,7 @@ import type { CameraMotion } from "./motion";
 import { type CameraMovementCue, cameraMovements } from "./movements";
 import { moveFeels, moveShots, ROOMY_ZOOM } from "./moves";
 import {
+  bigUntil,
   CAMERA_HOOK_SECONDS,
   CAMERA_SIGN_SECONDS,
   type CameraCardPhoto,
@@ -252,6 +254,7 @@ export type CameraVideoPropsInput = {
     | "transition"
     | "movement"
     | "camera"
+    | "effects"
     | "style"
     | "logoAt"
     | "signs"
@@ -340,7 +343,10 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     .filter((a) => !isRecording(a) && (a.kind === "video" || a.kind === "photo"))
     .map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
   const placed = cutCovers(plan, transcript, pieces, clips).filter((c) => c.frames > 0);
-  const entrances = coverEntrances(placed);
+  // With the effects in the AI's hands, a take comes in with a plain cut unless one was asked for.
+  const entrances = coverEntrances(placed).map((enter) =>
+    plan.effects && enter !== "none" ? ("cut" as const) : enter,
+  );
   /** In split screen there is a face to put on the other side all along. */
   const facesAll = (span: { from: number; frames: number }) =>
     placedPieces
@@ -433,8 +439,23 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       : null;
   const logoSpan =
     logoAt === null ? [] : [{ from: logoAt, frames: CAMERA_LOGO_SECONDS * EDIT_FPS }];
-  const transitions =
-    plan.transition && plan.transition !== "none"
+  const chosen = plan.effects
+    ? effectCues(
+        placeEffects(plan.effects, {
+          transcript,
+          pieces,
+          covers: placed.flatMap((c) => {
+            const cover = plan.covers[c.index];
+            const split = (cover?.split ?? false) && facesAll(c);
+            return cover ? [{ ...c, split, first: cover.first, last: cover.last }] : [];
+          }),
+          still: [...texts.behind, ...logoSpan],
+        }).placed,
+      )
+    : null;
+  const transitions = chosen
+    ? chosen.transitions
+    : plan.transition && plan.transition !== "none"
       ? cameraTransitions({
           kind: plan.transition,
           style,
@@ -500,8 +521,10 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           still: stillFor,
         })
       : [];
-  const accents =
-    style === "energetic" && moves.length > 0
+  const accents = chosen
+    ? // Without anybody the camera follows, only the light is drawn.
+      chosen.accents.filter((a) => a.kind === "leak" || moves.length > 0)
+    : style === "energetic" && moves.length > 0
       ? cameraAccents({
           // The video's transition takes the place of the style's own sweep.
           pieces: transitions.length > 0 ? [] : pieces,
@@ -518,6 +541,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     covers,
     accents,
     transitions,
+    decided: chosen !== null,
     texts: soundingTexts(texts),
     motion: plan.motion,
     signs: texts.signs,
@@ -605,8 +629,6 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
 }
 export type { EditFont } from "../render/edit-text";
 
-/** How long a big word stays (C7): until it is said and a bit more, between these (seconds). */
-const CAMERA_BIG_SECONDS = { after: 0.5, least: 1.2, most: 2 } as const;
 /** A text behind the person for less than this is not seen: the one at the start goes in front. */
 const HOOK_LEAST = EDIT_FPS;
 /** How long the end card lasts, in seconds (as in C0). */
@@ -797,22 +819,12 @@ function cameraTexts(
     ({ from }) => !(showsHook && from < hookFrames) && !covered(from) && !busyAt(from),
   );
   for (const [i, { text, at, from }] of bigs.entries()) {
-    const said = wordFrame(transcript, pieces, at + text.trim().split(/\s+/).length - 1, "end");
-    const long = Math.min(
-      hold(CAMERA_BIG_SECONDS.most),
-      Math.max(
-        hold(CAMERA_BIG_SECONDS.least),
-        (said ?? from) - from + hold(CAMERA_BIG_SECONDS.after),
-      ),
-    );
     const until = Math.min(
-      from + long,
+      bigUntil(transcript, pieces, { at, text }, from),
       bigs[i + 1]?.from ?? talk,
       busyAfter(from),
       graphicAfter(from),
       picture.changeAfter(from),
-      // Once said, it does not go on over the next piece: it would look like a mistake.
-      pieces.find((p) => p.from >= (said ?? from) && p.from > from)?.from ?? talk,
       talk,
     );
     if (until - from < EDIT_FPS / 2) continue;

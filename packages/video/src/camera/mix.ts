@@ -212,6 +212,8 @@ export function cameraSoundMake(input: {
   accents?: readonly CameraAccent[];
   /** The video's transition, where it goes (ADR 0052). */
   transitions?: readonly CameraTransitionCue[];
+  /** The effects were decided one by one (ADR 0053, D3): coming back from a take has no sound of its own. */
+  decided?: boolean;
   signs: readonly Frames[];
   /** The big words (C7), without the text at the start. */
   big?: readonly Frames[];
@@ -286,6 +288,7 @@ export function cameraSoundMake(input: {
   const changes = (frame: number) => (input.transitions ?? []).some((t) => t.at === frame);
   if (
     last &&
+    !input.decided &&
     (last.enter !== "cut" || changes(last.from)) &&
     !changes(last.from + last.frames) &&
     last.from + last.frames < talk

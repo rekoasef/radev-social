@@ -3,6 +3,7 @@ export * from "./big";
 export * from "./brands";
 export * from "./cut";
 export * from "./edit";
+export * from "./effects";
 export * from "./export";
 export * from "./face-track";
 export * from "./look";

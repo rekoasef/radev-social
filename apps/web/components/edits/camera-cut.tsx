@@ -35,6 +35,7 @@ import {
   cameraStyleSchema,
   cameraTransitionChoiceSchema,
   cameraTypeSchema,
+  checkCameraEffects,
   coverDrift,
   DEFAULT_MARK_SIZE,
   EDIT_FPS,
@@ -47,8 +48,10 @@ import {
   musicTrackSchema,
   personAt,
   phraseRange,
+  placeEffectOn,
   pointInTake,
   removeBig,
+  removeCameraEffect,
   removeCameraMove,
   removeCompare,
   removeCovers,
@@ -60,6 +63,7 @@ import {
   SPELLING_MAX,
   setBeat,
   setBigText,
+  setCameraEffect,
   setCameraMotion,
   setCameraMove,
   setCameraMovement,
@@ -115,6 +119,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
+import { CameraEffects } from "./camera-effects";
 import { CameraMoves } from "./camera-moves";
 import { type BrandColor, ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
@@ -206,6 +211,16 @@ export function CameraCut({
   /** The frame of the video where a word is said, or null. */
   const frameOfWord = (id: number) =>
     bare?.phrases.flatMap((p) => p.words).find((w) => w.id === id)?.frame ?? null;
+
+  /** A word that stays, as it is written, and its second in the video. */
+  const placeOf = (id: number) => {
+    const word = bare?.phrases.flatMap((p) => p.words).find((w) => w.id === id);
+    return word && word.frame !== null ? { word: word.text, second: word.frame / EDIT_FPS } : null;
+  };
+  const goTo = (id: number) => {
+    const frame = frameOfWord(id);
+    if (frame !== null) playerRef.current?.seekTo(frame);
+  };
 
   /**
    * The circle goes where the player was touched (C6c): from the frame, through how the take is
@@ -335,6 +350,7 @@ export function CameraCut({
   if (!wide) return <CameraPhone editId={editId} view={view} playerRef={playerRef} />;
 
   const captions = cameraCaptionsOf(plan, source.edit.format);
+  const effectProblems = checkCameraEffects(plan, source.transcript, source.catalog.clips);
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
@@ -440,16 +456,8 @@ export function CameraCut({
           {plan.camera ? (
             <CameraMoves
               moves={plan.camera}
-              placeOf={(id) => {
-                const word = view.phrases.flatMap((p) => p.words).find((w) => w.id === id);
-                return word && word.frame !== null
-                  ? { word: word.text, second: word.frame / EDIT_FPS }
-                  : null;
-              }}
-              onGo={(at) => {
-                const frame = frameOfWord(at);
-                if (frame !== null) playerRef.current?.seekTo(frame);
-              }}
+              placeOf={placeOf}
+              onGo={goTo}
               onChange={(at, next) => change((p) => setCameraMove(p, at, next), `camera-${at}`)}
               onRemove={(at) => change((p) => removeCameraMove(p, at))}
             />
@@ -467,13 +475,33 @@ export function CameraCut({
             </>
           )}
         </PanelSection>
-        <PanelSection title="Transición">
-          <TransitionChoice
-            transition={plan.transition ?? "none"}
-            times={view.player.transitions?.length ?? 0}
-            onChange={(transition) => change((p) => setCameraTransition(p, transition))}
-          />
-        </PanelSection>
+        {plan.effects ? (
+          <PanelSection title="Transiciones y efectos">
+            <CameraEffects
+              effects={plan.effects}
+              placeOf={placeOf}
+              unseen={(index) =>
+                effectProblems.find((p) => p.effect === index)?.message.replace(/^.*?\): /, "") ??
+                null
+              }
+              onGo={goTo}
+              onChange={(at, kind) => change((p) => setCameraEffect(p, at, kind))}
+              onRemove={(at) => change((p) => removeCameraEffect(p, at))}
+            />
+          </PanelSection>
+        ) : (
+          <PanelSection title="Transición">
+            <TransitionChoice
+              transition={plan.transition ?? "none"}
+              times={view.player.transitions?.length ?? 0}
+              onChange={(transition) => change((p) => setCameraTransition(p, transition))}
+            />
+            <p className="text-xs text-ink-dim">
+              Este corte es de antes: una regla elige en qué cortes va. Para que lo decida la IA,
+              pedile «decidí vos las transiciones y los efectos».
+            </p>
+          </PanelSection>
+        )}
         <PanelSection title="Subtítulos">
           <Toggle
             checked={captions.show}
@@ -633,6 +661,9 @@ export function CameraCut({
           onBig={(at, text) => change((p) => addBig(p, at, text))}
           onLogo={(at) => change((p) => setLogoAt(p, at))}
           onCamera={(at) => change((p) => setCameraMove(p, at, {}))}
+          onEffect={(at) =>
+            change((p) => placeEffectOn(p, source.transcript, source.catalog.clips, at))
+          }
           onStep={(at, text) => change((p) => addStep(p, at, text))}
           onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
           onMark={(at, what) => change((p) => setMark(p, at, what))}
@@ -1857,6 +1888,7 @@ function TranscriptEditor({
   onBig,
   onLogo,
   onCamera,
+  onEffect,
   onStep,
   onCompare,
   onVersus,
@@ -1880,6 +1912,7 @@ function TranscriptEditor({
   onBig: (at: number, text: string) => void;
   onLogo: (at: number) => void;
   onCamera: (at: number) => void;
+  onEffect: (at: number) => void;
   onStep: (at: number, text: string) => void;
   onCompare: (cards: { a: { at: number; text: string }; b: { at: number; text: string } }) => void;
   onVersus: (at: number) => void;
@@ -2090,6 +2123,18 @@ function TranscriptEditor({
                   Mover la cámara acá
                 </button>
               )}
+            {plan.effects &&
+              selected[0]?.kept &&
+              !plan.effects.some((e) => e.at === range.first) && (
+                <button
+                  type="button"
+                  className="studio-secondary h-7 text-xs"
+                  title="Una transición si hay un corte en esta palabra; si no, un golpe de zoom. Se cambia en «Transiciones y efectos»"
+                  onClick={() => onEffect(range.first)}
+                >
+                  Efecto acá
+                </button>
+              )}
             {view.player.style === "sober" && selected[0]?.kept && plan.logoAt !== range.first && (
               <button
                 type="button"
@@ -2269,6 +2314,14 @@ function TranscriptEditor({
                             title={`Cartel: ${signAt(plan, word.id)?.text}`}
                           >
                             cartel
+                          </span>
+                        )}
+                        {plan.effects?.some((e) => e.at === word.id) && (
+                          <span
+                            className="self-center rounded-sm bg-panel-raised px-1 text-[10px] text-ink-dim"
+                            title="Acá hay una transición o un efecto"
+                          >
+                            efecto
                           </span>
                         )}
                         {plan.camera?.some((m) => m.at === word.id) && (

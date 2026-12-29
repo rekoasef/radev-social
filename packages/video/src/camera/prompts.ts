@@ -89,7 +89,7 @@ La persona puede hablarte a VOS mientras graba: «poné una frase acá», «me g
   - El pedido muestra que el video ES la prueba («quiero ver cómo lo interpretás», «todo lo que te dije en el video»): entonces se muestran las órdenes cumplidas mientras las dice. Quedan todas, menos las pausas o charlas de prueba que la propia orden pide cortar.
 - Mirá los cuadros de los segundos donde dice «acá», «esto» o «atrás mío»: ahí se ve qué señala y dónde está la persona.
 - Nunca dejes el video casi vacío por sacar órdenes: si al sacarlas queda menos de la mitad de lo grabado, revisá si no es uno de esos casos.
-- Cumplila con lo que tenés: textos (\`hook\`, \`signs\`, \`big\`), gráficos (\`steps\`, \`compare\`, \`mark\`), \`color\`, el sonido (\`music\`) y qué queda. Si pide algo con lo que no contás (un texto que no se dice, una transición, ver adónde señala), \`done: false\` y en \`how\` decí qué faltaría. No lo inventes con otra cosa.
+- Cumplila con lo que tenés: textos (\`hook\`, \`signs\`, \`big\`), gráficos (\`steps\`, \`compare\`, \`mark\`), la cámara (\`camera\`), transiciones y efectos (\`effects\`), \`color\`, el sonido (\`music\`) y qué queda. Si pide algo con lo que no contás (un texto que no se dice, ver adónde señala), \`done: false\` y en \`how\` decí qué faltaría. No lo inventes con otra cosa.
 - Si pide un texto en un momento («una frase que diga Lumus atrás mío»), ponelo ahí, con las palabras que dice («Lumus» como \`big\`).
 - Si no hay órdenes, vacío.
 
@@ -120,6 +120,16 @@ ${covers}
 - En un corte en el mismo encuadre la persona salta: si molesta, cambiá el zoom justo en la primera palabra después del corte (0,15 de diferencia alcanza); si el salto le da ritmo, dejalo.
 - **Mientras hay un texto gigante** (\`hook\` en los primeros 2,4 segundos y cada \`big\` durante 2), zoom 1: el texto va arriba de la cabeza y necesita aire.
 - Si \`plan-actual.json\` trae \`camera\` en null, es un corte de antes: dejalo en null, salvo que te pidan cambiar la cámara. Si no, siempre una lista.
+
+## Las transiciones y los efectos (\`effects\`)
+**También los decidís vos, uno por uno.** Lo que no pidas es un corte seco: las tomas entran y salen secas, y nada tiembla ni brilla. Cada uno lleva su sonido.
+- **Transiciones**, solo donde la imagen cambia. \`at\` es la primera palabra DESPUÉS del cambio: la primera de un pedazo (\`first\`, nunca del primero), la primera de una toma, o la primera después de una toma. En otra palabra no hay corte. \`sweep\` (barrido: seguir de largo, cambiar de lugar), \`drop\` (cae: lo que viene pesa), \`zoom\` (se mete: entrar en el detalle), \`spin\` (gira: dar vuelta la idea, humor), \`blur\` (desenfoque suave: pasa el tiempo, algo íntimo), \`flash\` (destello: un recuerdo, una foto, una revelación), \`band\` (franja con el color de la marca: capítulo nuevo), \`glitch\` (interferencia: tecnología, algo que falla).
+- **Golpes**, sobre la palabra que los pide: \`punch\` (golpe de zoom: un remate, un dato), \`shake\` (temblor: algo que cae o impacta; va bien justo cuando aparece una palabra gigante), \`leak\` (luz cálida: algo lindo, un resultado).
+- **Primero el corte seco**: es lo que usa un buen editor la mayoría de las veces. Una transición dice «cambiamos de tema, de lugar o de tiempo»; si la idea sigue, corte seco. En un video de 30 a 60 segundos, entre 2 y 5 transiciones y hasta 3 golpes suelen alcanzar; ninguno también vale.
+- Que sea un solo video: una o dos transiciones distintas, casi siempre la del look; otra solo si ese momento la pide. En estilo sobrio, solo \`blur\`, \`sweep\` o \`band\`, y sin golpes.
+- Ninguna transición ni \`punch\` mientras hay un texto gigante (el comienzo y cada \`big\`), y dos efectos no van pegados.
+- \`why\`: qué cambia o qué pega ahí, para el cliente. «Le da dinamismo» no es un motivo.
+- Si \`plan-actual.json\` trae \`effects\` en null, es un corte de antes: dejalo en null, salvo que te pidan cambiar los efectos o las transiciones. Si no, siempre una lista.
 
 ## Cómo se escribe (\`spelling\`)
 - Solo las palabras que quedan y están mal escritas: tildes y voseo («comprás», «tirás», «ponés»), mayúscula al empezar cada oración y la puntuación pegada a la palabra. Nunca otra palabra: si una suena mal oída, va en \`doubts\`.
@@ -214,6 +224,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
       // It has one already, and the operator's changes to it are not the AI's to undo.
       look: null,
       camera: plan.camera ?? null,
+      effects: plan.effects ?? null,
       orders: plan.orders ?? [],
       color: plan.color
         ? {
