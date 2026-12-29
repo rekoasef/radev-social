@@ -4,5 +4,6 @@
     "types": ["node"],
     "lib": ["DOM", "ES2023"]
   },
-  "include": ["src", "scripts"]
+  "include": ["src", "scripts"],
+  "exclude": ["src/real/BudgetScene.tsx", "src/real/entry.tsx"]
 }

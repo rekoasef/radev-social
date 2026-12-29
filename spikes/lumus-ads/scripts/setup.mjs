@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 for (const [pkg, file, name] of [
   ["@fontsource-variable/hanken-grotesk", "hanken-grotesk-latin-wght-normal.woff2", "hanken.woff2"],
   ["@fontsource-variable/geist", "geist-latin-wght-normal.woff2", "geist.woff2"],
+  ["@fontsource-variable/geist-mono", "geist-mono-latin-wght-normal.woff2", "geist-mono.woff2"],
 ]) {
   const dir = dirname(require.resolve(`${pkg}/package.json`));
   copyFileSync(join(dir, "files", file), join(root, "public", name));

@@ -30,6 +30,23 @@ Salen de Lumus corriendo en local, nunca de producción. En el repo de Lumus: `s
 
 El script oculta lo que no va en un aviso (franja de acceso gratis, negocio de prueba, pagos fijos atrasados). Las cifras animadas están escritas en las escenas: si se resiembra la base, hay que revisar que coincidan con las capturas.
 
+## Interfaz real (prueba del 2026-12-07)
+
+La interfaz de Lumus no se redibuja: `src/real/BudgetScene.tsx` **importa** `BudgetCard` del repo de Lumus (se busca en `../../../Lumus` o en `LUMUS_REPO`), con sus estilos compilados (`scripts/lumus-css.mjs`). El motion graphics va por fuera.
+
+```
+# en el repo de Lumus: la base local
+npx supabase@2.122.1 start -x realtime,storage-api,imgproxy,inbucket,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+# acá: usuario de prueba, datos y .env.development.local (que apunta Lumus a la base local)
+bash scripts/local-lumus.sh
+# en Lumus: npm run dev -- -p 3100
+pnpm setup && pnpm reference   # captura la tarjeta de la app y guarda sus datos
+pnpm real                      # out/real/video.png (comparar con app.png) y clip.mp4
+# al terminar, en Lumus: rm .env.development.local && npx supabase@2.122.1 stop
+```
+
+La CLI 3.x de Supabase no entiende el `config.toml` de Lumus: usar la 2.x.
+
 ## Reglas
 
 Sin recomendar inversiones, sin prometer ahorro, sin números ni funciones inventadas, sin testimonios.
