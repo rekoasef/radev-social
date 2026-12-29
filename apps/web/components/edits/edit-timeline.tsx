@@ -6,21 +6,12 @@ import {
   type EditPlanScene,
   editVoiceTrack,
   MAX_SCENES,
-  nearestFrame,
 } from "@radev/video";
-import { Copy, Maximize2, Scissors, Trash, ZoomIn, ZoomOut } from "lucide-react";
-import {
-  type DragEvent,
-  type PointerEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Copy, Scissors, Trash } from "lucide-react";
+import { type DragEvent, type PointerEvent, useMemo, useRef, useState } from "react";
 import { ASSET_DRAG } from "./edit-panels";
-import { clock, type Editor } from "./editor-model";
-import { usePlayerFrame } from "./use-editor-hooks";
+import type { Editor } from "./editor-model";
+import { Filmstrip, TimelineFrame, TrackLabel, wordsFit } from "./timeline-frame";
 import { useWaveform, Waveform } from "./waveform";
 
 // The timeline (ADR 0037, like CapCut): the whole width under the player, in tracks. Texts on top,
@@ -29,247 +20,79 @@ import { useWaveform, Waveform } from "./waveform";
 // and drag the playhead; zoom with the buttons or Ctrl+wheel. A scene is dragged to reorder and its
 // edges trim; a take or photo dragged from «Material» comes in as a new scene where it is dropped.
 
-const LABELS = "w-[5.5rem]";
-const RULER = 22;
 const ROWS = { texts: 28, video: 60, voice: 40, music: 34 } as const;
-const MAX_ZOOM = 16;
-const TAIL = 48;
-/** Ruler steps, in seconds: the smallest one with at least 64 px between marks. */
-const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60];
-
-/** A ruler mark: 0:07, and 0:07,5 for the half-second marks of the closest zoom. */
-function rulerLabel(seconds: number) {
-  const whole = Math.floor(seconds);
-  const half = seconds - whole >= 0.25 ? ",5" : "";
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}${half}`;
-}
-
 type Trim = { index: number; edge: "start" | "end"; x: number; key: string };
 
 const url = (base: string, path: string) => (path.startsWith("/") ? path : `${base}${path}`);
 
 export function EditTimeline({ editor }: { editor: Editor }) {
   const { plan, cut, starts, total } = editor;
-  const scroller = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(800);
-  const [zoom, setZoom] = useState(1);
-  const anchor = useRef<{ seconds: number; x: number } | null>(null);
-  const { frame, playing } = usePlayerFrame(editor.playerRef);
-
-  const fit = Math.max(4, (width - TAIL) / Math.max(1, total));
-  const pps = fit * zoom;
-  const inner = total * pps + TAIL;
-  const now = frame / EDIT_FPS;
   const texts = useMemo(() => layoutTexts(plan, starts), [plan, starts]);
 
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const zoomTo = (next: number, at?: { seconds: number; x: number }) => {
-    const el = scroller.current;
-    const clamped = Math.min(MAX_ZOOM, Math.max(1, next));
-    anchor.current = at ?? (el ? { seconds: now, x: now * pps - el.scrollLeft } : null);
-    setZoom(clamped);
-  };
-  // After zooming, the second under the mouse (or the playhead) stays where it was.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    const a = anchor.current;
-    if (!el || !a) return;
-    el.scrollLeft = Math.max(0, a.seconds * pps - a.x);
-    anchor.current = null;
-  }, [pps]);
-
-  // Ctrl+wheel zooms (a native listener: React's wheel events cannot stop the page's zoom).
-  const wheel = useRef({ zoom, pps });
-  wheel.current = { zoom, pps };
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      event.preventDefault();
-      const x = event.clientX - el.getBoundingClientRect().left;
-      const seconds = (el.scrollLeft + x) / wheel.current.pps;
-      const next = Math.min(
-        MAX_ZOOM,
-        Math.max(1, wheel.current.zoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15)),
-      );
-      anchor.current = { seconds, x };
-      setZoom(next);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
-
-  // Playing, the view follows the playhead.
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || !playing) return;
-    const x = now * pps;
-    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24)
-      el.scrollLeft = Math.max(0, x - 24);
-  }, [now, pps, playing]);
-
-  // The ruler: a click jumps, a drag scrubs.
-  const scrubbing = useRef(false);
-  const scrubTo = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const seconds = Math.min(total, Math.max(0, (event.clientX - box.left) / pps));
-    editor.seek(Math.min(Math.round(seconds * EDIT_FPS), Math.round(total * EDIT_FPS) - 1));
-  };
-
-  const step = STEPS.find((s) => s * pps >= 64) ?? 60;
-  const marks = Array.from({ length: Math.floor(total / step) + 1 }, (_, i) => i * step);
-
-  const canSplit = (() => {
+  const canSplit = (now: number) => {
     const s = editor.scene;
     if (!s) return false;
     const start = (starts[editor.index] ?? 0) / EDIT_FPS;
     return now > start + 0.5 && now < start + s.seconds - 0.5;
-  })();
+  };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-bezel px-2">
-        <button
-          type="button"
-          className="studio-icon"
-          onClick={editor.split}
-          disabled={!canSplit}
-          title="Dividir en el cursor (Ctrl+B)"
-          aria-label="Dividir en el cursor"
-        >
-          <Scissors size={16} />
-        </button>
-        <button
-          type="button"
-          className="studio-icon"
-          onClick={editor.duplicate}
-          disabled={!editor.scene || plan.scenes.length >= MAX_SCENES}
-          title="Duplicar la escena"
-          aria-label="Duplicar la escena"
-        >
-          <Copy size={16} />
-        </button>
-        <button
-          type="button"
-          className="studio-icon"
-          onClick={editor.removeSelected}
-          disabled={!editor.selectedTextId && plan.scenes.length <= 1}
-          title={editor.selectedTextId ? "Borrar el texto (Supr)" : "Borrar la escena (Supr)"}
-          aria-label={editor.selectedTextId ? "Borrar el texto" : "Borrar la escena"}
-        >
-          <Trash size={16} />
-        </button>
-        <span className="timecode ml-3 text-xs text-ink-dim">
-          <span className="text-ink">{clock(now)}</span> / {clock(total)}
-        </span>
-        <div className="ml-auto flex items-center gap-1">
+    <TimelineFrame
+      playerRef={editor.playerRef}
+      total={total}
+      onSeek={editor.seek}
+      tools={(now) => (
+        <>
           <button
             type="button"
             className="studio-icon"
-            onClick={() => zoomTo(zoom / 1.5)}
-            disabled={zoom <= 1}
-            aria-label="Alejar"
+            onClick={editor.split}
+            disabled={!canSplit(now)}
+            title="Dividir en el cursor (Ctrl+B)"
+            aria-label="Dividir en el cursor"
           >
-            <ZoomOut size={16} />
-          </button>
-          <input
-            type="range"
-            aria-label="Zoom de la línea de tiempo"
-            min={0}
-            max={100}
-            value={Math.round((Math.log(zoom) / Math.log(MAX_ZOOM)) * 100)}
-            onChange={(e) => zoomTo(MAX_ZOOM ** (Number(e.currentTarget.value) / 100))}
-            className="w-28 accent-[var(--color-ink)]"
-          />
-          <button
-            type="button"
-            className="studio-icon"
-            onClick={() => zoomTo(zoom * 1.5)}
-            disabled={zoom >= MAX_ZOOM}
-            aria-label="Acercar"
-          >
-            <ZoomIn size={16} />
+            <Scissors size={16} />
           </button>
           <button
             type="button"
             className="studio-icon"
-            onClick={() => zoomTo(1, { seconds: 0, x: 0 })}
-            title="Ver todo el video"
-            aria-label="Ver todo el video"
+            onClick={editor.duplicate}
+            disabled={!editor.scene || plan.scenes.length >= MAX_SCENES}
+            title="Duplicar la escena"
+            aria-label="Duplicar la escena"
           >
-            <Maximize2 size={15} />
+            <Copy size={16} />
           </button>
-        </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1">
-        <div className={`${LABELS} shrink-0 border-r border-bezel text-[11px] text-ink-faint`}>
-          <div style={{ height: RULER }} />
+          <button
+            type="button"
+            className="studio-icon"
+            onClick={editor.removeSelected}
+            disabled={!editor.selectedTextId && plan.scenes.length <= 1}
+            title={editor.selectedTextId ? "Borrar el texto (Supr)" : "Borrar la escena (Supr)"}
+            aria-label={editor.selectedTextId ? "Borrar el texto" : "Borrar la escena"}
+          >
+            <Trash size={16} />
+          </button>
+        </>
+      )}
+      labels={
+        <>
           <TrackLabel height={textsHeight(texts.lanes)}>Textos</TrackLabel>
           <TrackLabel height={ROWS.video}>Video</TrackLabel>
           {cut.context.voice !== "none" && <TrackLabel height={ROWS.voice}>Voz</TrackLabel>}
           <TrackLabel height={ROWS.music}>Música</TrackLabel>
-        </div>
-        <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
-          <div className="relative select-none" style={{ width: inner }}>
-            <div
-              className="relative cursor-pointer border-b border-bezel"
-              style={{ height: RULER, width: total * pps }}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                scrubbing.current = true;
-                scrubTo(event);
-              }}
-              onPointerMove={(event) => scrubbing.current && scrubTo(event)}
-              onPointerUp={() => {
-                scrubbing.current = false;
-              }}
-              onPointerCancel={() => {
-                scrubbing.current = false;
-              }}
-            >
-              {marks.map((m) => (
-                <span
-                  key={m}
-                  className="timecode absolute top-0 h-full border-l border-bezel-strong pl-1 text-[10px] leading-[22px] text-ink-faint"
-                  style={{ left: m * pps }}
-                >
-                  {rulerLabel(m)}
-                </span>
-              ))}
-            </div>
-
-            <TextsTrack editor={editor} pps={pps} layout={texts} />
-            <VideoTrack editor={editor} pps={pps} />
-            {cut.context.voice !== "none" && <VoiceTrack editor={editor} pps={pps} />}
-            <MusicTrack editor={editor} pps={pps} />
-
-            <div
-              className="pointer-events-none absolute top-0 bottom-0 w-px bg-tally-red"
-              style={{ left: Math.min(now, total) * pps }}
-            >
-              <span className="absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-sm bg-tally-red" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TrackLabel({ height, children }: { height: number; children: string }) {
-  return (
-    <div className="flex items-center border-b border-bezel px-3" style={{ height }}>
-      {children}
-    </div>
+        </>
+      }
+    >
+      {(pps) => (
+        <>
+          <TextsTrack editor={editor} pps={pps} layout={texts} />
+          <VideoTrack editor={editor} pps={pps} />
+          {cut.context.voice !== "none" && <VoiceTrack editor={editor} pps={pps} />}
+          <MusicTrack editor={editor} pps={pps} />
+        </>
+      )}
+    </TimelineFrame>
   );
 }
 
@@ -465,7 +288,7 @@ function VideoTrack({ editor, pps }: { editor: Editor; pps: number }) {
               aria-label={`Escena ${index + 1}, ${scene.asset}, ${scene.seconds.toFixed(1).replace(".", ",")} s`}
               className={`relative h-full w-full cursor-grab overflow-hidden rounded-[3px] bg-panel-raised active:cursor-grabbing ${selected ? "ring-2 ring-ink" : doubt ? "ring-1 ring-tally-amber" : "ring-1 ring-black/40"}`}
             >
-              <Filmstrip scene={scene} editor={editor} width={Math.max(4, w - 2)} pps={pps} />
+              <SceneStrip scene={scene} editor={editor} width={Math.max(4, w - 2)} pps={pps} />
               <span className="timecode absolute top-0.5 left-0.5 max-w-[calc(100%-4px)] truncate rounded-sm bg-black/70 px-1 text-[10px] text-ink">
                 {index + 1} · {scene.asset}
                 {(scene.speed ?? 1) !== 1 ? ` · ${String(scene.speed).replace(".", ",")}×` : ""}
@@ -505,7 +328,7 @@ function VideoTrack({ editor, pps }: { editor: Editor; pps: number }) {
 }
 
 /** The take along the block: a thumbnail every so often, from the second of the take it shows. */
-function Filmstrip({
+function SceneStrip({
   scene,
   editor,
   width,
@@ -517,26 +340,16 @@ function Filmstrip({
   pps: number;
 }) {
   const asset = editor.cut.assets[scene.asset];
-  const height = ROWS.video - 8;
-  const aspect = asset && asset.height > 0 ? asset.width / asset.height : 16 / 9;
-  const tile = Math.round(height * Math.min(1.78, Math.max(0.56, aspect)));
-  const count = Math.max(1, Math.ceil(width / tile));
-  const speed = scene.speed ?? 1;
   return (
-    <span className="absolute inset-0 flex">
-      {Array.from({ length: count }, (_, i) => {
-        const at = asset?.kind === "video" ? scene.from + ((i + 0.5) * tile * speed) / pps : 0;
-        const thumb = nearestFrame(asset?.frames ?? [], at);
-        return (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: tiles are positions along the block
-            key={i}
-            className="h-full shrink-0 bg-cover bg-center"
-            style={{ width: tile, backgroundImage: thumb ? `url(${thumb.url})` : undefined }}
-          />
-        );
-      })}
-    </span>
+    <Filmstrip
+      frames={asset?.frames ?? []}
+      aspect={asset && asset.height > 0 ? asset.width / asset.height : 16 / 9}
+      height={ROWS.video - 8}
+      width={width}
+      pps={pps}
+      from={asset?.kind === "video" ? scene.from : null}
+      speed={scene.speed ?? 1}
+    />
   );
 }
 
@@ -594,20 +407,6 @@ function VoiceTrack({ editor, pps }: { editor: Editor; pps: number }) {
       )}
     </div>
   );
-}
-
-/** About how wide a word is at 10 px, in px. */
-const WORD_PX = 5.6;
-
-/**
- * Whether every word fits in the room up to the next one (or the end of its part): then each goes
- * under its moment; if not, the part shows its sentence, so words never overlap or get cut.
- */
-function wordsFit(words: readonly { word: string; start: number }[], end: number, pps: number) {
-  return words.every((w, i) => {
-    const next = words[i + 1]?.start ?? end;
-    return (next - w.start) * pps - 3 >= (w.word.length + 1) * WORD_PX;
-  });
 }
 
 function ClipWave({

@@ -67,6 +67,7 @@ export function Waveform({
   color,
   gain = 1,
   loop,
+  from = 0,
 }: {
   wave: Wave;
   width: number;
@@ -75,6 +76,8 @@ export function Waveform({
   color: string;
   gain?: number;
   loop: boolean;
+  /** The second of the file where the drawing starts. */
+  from?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -93,7 +96,7 @@ export function Waveform({
     const mid = el.height / 2;
     const n = wave.peaks.length;
     for (let x = 0; x < w; x++) {
-      let at = x / ratio / pps;
+      let at = from + x / ratio / pps;
       if (loop && wave.seconds > 0) at %= wave.seconds;
       else if (at >= wave.seconds) break;
       const i = Math.min(n - 1, Math.floor(at * wave.rate));
@@ -103,7 +106,7 @@ export function Waveform({
       const h = Math.max(1, peak * Math.min(1, gain) * (el.height - 2));
       ctx.fillRect(x, mid - h / 2, 1, h);
     }
-  }, [wave, width, height, pps, color, gain, loop]);
+  }, [wave, width, height, pps, color, gain, loop, from]);
   return (
     <canvas
       ref={canvas}

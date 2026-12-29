@@ -77,8 +77,9 @@ export function EditCut({
   const dirty = plan !== saved.plan;
 
   // A new version came from the server (the AI, another tab or «Volver a esta») and there is
-  // nothing unsaved here: start from it.
-  if (cut.planVersion !== saved.version && !dirty) {
+  // nothing unsaved here: start from it. Not an older one: right after saving, the page still has
+  // the version before, and going back to it lost what was done next and the undo.
+  if (cut.planVersion > saved.version && !dirty) {
     setSaved({ version: cut.planVersion, plan: cut.plan });
     history.reset(cut.plan);
   }

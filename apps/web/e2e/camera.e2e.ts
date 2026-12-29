@@ -489,3 +489,71 @@ test("un texto libre se pone desde una palabra, se ubica y se guarda (ADR 0053)"
   await page.getByRole("button", { name: /^Sacar el texto en/ }).click();
   await expect(page.getByLabel(/^Qué dice el texto en/)).toHaveCount(0);
 });
+
+test("la línea de tiempo: un texto se suma, se arrastra a otra palabra, se estira y se saca", async ({
+  page,
+  db,
+}) => {
+  const plan = async () =>
+    (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+      labels?: { at: number; until: number | null; text: string }[];
+      pieces: { first: number; last: number }[];
+    };
+  const save = async () => {
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page.getByText("Cambios sin guardar")).toHaveCount(0);
+  };
+  await page.goto(EDIT);
+  const timeline = page.getByRole("region", { name: "Línea de tiempo" });
+  await expect(timeline.getByRole("button", { name: /^Corte 1:/ })).toBeVisible();
+
+  await timeline.getByRole("button", { name: "+ Texto" }).click();
+  const text = timeline.getByRole("button", { name: /^Texto: (Tu texto|En la línea)/ });
+  await expect(text).toHaveAttribute("aria-pressed", "true");
+  await timeline.getByLabel("Qué dice el texto elegido").fill("En la línea");
+  await save();
+  const mine = async () => (await plan()).labels?.find((l) => l.text === "En la línea");
+  const added = await mine();
+  expect(added).toBeDefined();
+
+  const drag = async (x: number, y: number, by: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by / 2, y, { steps: 3 });
+    await page.mouse.move(x + by, y, { steps: 3 });
+    await page.mouse.up();
+  };
+  let box = await text.boundingBox();
+  if (!box) throw new Error("no text on the timeline");
+  await drag(box.x + 6, box.y + 8, 250);
+  await save();
+  const moved = await mine();
+  expect(moved?.at).toBeGreaterThan(added?.at ?? 0);
+  expect(moved?.until).toBeNull();
+
+  // With the keyboard, a word back.
+  await text.press("ArrowLeft");
+  box = await text.boundingBox();
+  if (!box) throw new Error("no text on the timeline");
+  await drag(box.x + box.width - 3, box.y + 8, 120);
+  await save();
+  const longer = await mine();
+  expect(longer?.at).toBeLessThan(moved?.at ?? 0);
+  expect(longer?.until).toBeGreaterThanOrEqual(longer?.at ?? 0);
+
+  await text.press("Delete");
+  await expect(text).toHaveCount(0);
+
+  // The edge of a piece leaves whole words out, and one step back brings them back.
+  const before = (await plan()).pieces;
+  const piece = timeline.getByRole("button", { name: /^Corte 1:/ });
+  const cut = await piece.boundingBox();
+  if (!cut) throw new Error("no piece on the timeline");
+  await drag(cut.x + cut.width - 3, cut.y + 20, -cut.width / 2);
+  await save();
+  const after = (await plan()).pieces;
+  expect(after[0]?.last).toBeLessThan(before[0]?.last ?? 0);
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await save();
+  expect((await plan()).pieces).toEqual(before);
+});

@@ -150,3 +150,13 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 - **El chequeo no reescribe textos** después de un cambio pedido: si devuelve el corte, los textos vuelven a ser los que estaban, y la oficina de imagen sabe qué cambio se pidió.
 - **Los cortes de antes** se abren igual.
 - **Probado con la grabación real**, con tres frases de ejemplo escritas en el pedido: cada una cae en su «acá» y a la altura del dedo. Falta: verlo en movimiento y probar el paso con el chequeo de verdad.
+
+### Paso 4: la línea de tiempo (2026-12-29, PC de la fábrica)
+
+- **Abajo, a todo el ancho y siempre a la vista** (`camera-timeline.tsx`), con pistas: textos, cámara, tomas, cortes, efectos, voz y música. Se puede ocultar. Muestra lo que decidió la IA; el código no agrega nada.
+- **Todo cae en una palabra.** Lo que se arrastra se pega a la palabra más cercana que quedó en el video (`camera/timeline.ts`), porque el corte entero está atado a palabras: si después sale una frase, lo demás no se corre. Una transición solo cae donde cambia la imagen.
+- **Qué se hace ahí:** mover y estirar textos y acercamientos, mover efectos, recortar o alargar un corte por los bordes (entran y salen palabras enteras), sacar con Supr, y sumar un texto, un acercamiento o un efecto donde está el cursor. Con el teclado, las flechas mueven a la palabra vecina. Las tomas se eligen y se sacan; se ponen desde el texto, como antes.
+- **El marco es el de las ediciones con tomas** (`timeline-frame.tsx`): regla, cursor y acercamiento, uno solo para las dos.
+- **En los cortes de antes** la cámara y los efectos se ven pero no se arrastran: los pone una regla.
+- **La onda de la voz** se dibuja en grabaciones de hasta 5 minutos: el navegador tiene que leer el archivo entero.
+- **De paso:** al guardar, el editor volvía por un momento a la versión anterior y perdía lo que se hacía enseguida y el «Deshacer». Pasaba en las dos clases de edición.

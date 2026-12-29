@@ -26,5 +26,6 @@ export * from "./signs";
 export * from "./sound";
 export * from "./split";
 export * from "./style";
+export * from "./timeline";
 export * from "./transitions";
 export * from "./type";

@@ -43,11 +43,14 @@ export function StudioPlayer<Props extends Record<string, unknown>>({
   playerRef,
   overlay,
   fill = false,
+  room = "70vh",
 }: PlayerOptions & {
   component: ComponentType<Props>;
   props: Props;
   frames: number;
   size: { width: number; height: number };
+  /** How tall a vertical video can be (CSS). */
+  room?: string;
 }) {
   const { width, height } = size;
   const vertical = height > width;
@@ -94,7 +97,8 @@ export function StudioPlayer<Props extends Record<string, unknown>>({
   }
   return (
     <div
-      className={`relative overflow-hidden rounded-md border border-bezel bg-black ${vertical ? "mx-auto w-full max-w-[min(100%,calc(70vh*9/16))]" : "w-full"}`}
+      className="relative mx-auto w-full overflow-hidden rounded-md border border-bezel bg-black"
+      style={vertical ? { maxWidth: `min(100%, calc((${room}) * 9 / 16))` } : undefined}
     >
       {player}
     </div>

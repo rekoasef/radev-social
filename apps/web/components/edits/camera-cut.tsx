@@ -57,6 +57,7 @@ import {
   removeCameraMove,
   removeCompare,
   removeCovers,
+  removeItem,
   removeMark,
   removeSign,
   removeStep,
@@ -125,6 +126,7 @@ import {
 import { CameraEffects } from "./camera-effects";
 import { CameraLabels } from "./camera-labels";
 import { CameraMoves } from "./camera-moves";
+import { CameraTimeline, type Picked } from "./camera-timeline";
 import { type BrandColor, ColorControls } from "./color-panel";
 import { AskAi, ExportButton, PanelSection, Slider, Toggle } from "./edit-panels";
 import { StudioPlayer } from "./edit-player";
@@ -157,8 +159,9 @@ export function CameraCut({
   const dirty = plan !== saved.plan;
 
   // A new version came from the server (the AI, another tab or «Volver a esta») and there is
-  // nothing unsaved here: start from it.
-  if (source.planVersion !== saved.version && !dirty) {
+  // nothing unsaved here: start from it. Not an older one: right after saving, the page still has
+  // the version before, and going back to it lost what was done next and the undo.
+  if (source.planVersion > saved.version && !dirty) {
     setSaved({ version: source.planVersion, plan: source.plan });
     history.reset(source.plan);
   }
@@ -182,6 +185,9 @@ export function CameraCut({
   const wide = useWide();
   const playerRef = useRef<PlayerRef>(null);
   const [selection, setSelection] = useState<Selection>(null);
+  /** What is picked on the timeline (ADR 0053, step 4); a piece is its words, in `selection`. */
+  const [picked, setPicked] = useState<Picked>(null);
+  const [showTimeline, setShowTimeline] = useState(true);
   const [message, setMessage] = useState<EditorMessage>(null);
   /** Marking the face (C4a) or the circle's place (C6c) by touching the player. */
   const [marking, setMarking] = useState<"face" | "mark" | null>(null);
@@ -300,11 +306,27 @@ export function CameraCut({
       }
     : null;
 
+  /** Takes out what is picked on the timeline or, if nothing is, the selected words. */
+  const removePicked = () => {
+    if (!picked) {
+      if (range) keep(range, false);
+      return;
+    }
+    setPicked(null);
+    change((p) =>
+      picked.kind === "cover"
+        ? removeCovers(p, { first: picked.at, last: picked.at })
+        : removeItem(p, picked),
+    );
+  };
+
   // Keys: Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y), Ctrl+S, Supr takes out what is selected and Escape lets
   // it go. Inside a field, the field's own keys.
-  const keys = useRef({ dirty, saving, save, undo: history.undo, redo: history.redo, range, keep });
+  const { undo, redo } = history;
+  const removable = picked !== null || range !== null;
+  const keys = useRef({ dirty, saving, save, undo, redo, removable, removePicked });
   useEffect(() => {
-    keys.current = { dirty, saving, save, undo: history.undo, redo: history.redo, range, keep };
+    keys.current = { dirty, saving, save, undo, redo, removable, removePicked };
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -324,11 +346,12 @@ export function CameraCut({
       } else if (ctrl && ((key === "z" && event.shiftKey) || key === "y")) {
         event.preventDefault();
         e.redo();
-      } else if (!ctrl && (key === "delete" || key === "backspace") && e.range) {
+      } else if (!ctrl && (key === "delete" || key === "backspace") && e.removable) {
         event.preventDefault();
-        e.keep(e.range, false);
+        e.removePicked();
       } else if (key === "escape") {
         setSelection(null);
+        setPicked(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -356,341 +379,379 @@ export function CameraCut({
   const captions = cameraCaptionsOf(plan, source.edit.format);
   const effectProblems = checkCameraEffects(plan, source.transcript, source.catalog.clips);
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
-        <CameraPlayer
-          view={view}
-          playerRef={playerRef}
-          marking={
-            marking === "face"
-              ? {
-                  kind: "face",
-                  onPoint: (point) => {
-                    // The recording on screen: with several, each one has its face (C10).
-                    const now = playerRef.current?.getCurrentFrame() ?? 0;
-                    const person = personAt(view.player, now);
-                    const recording = view.recordings.find((r) => r.id === person?.asset);
-                    if (!recording) return;
-                    const size = cameraVideoSize(source.edit.format);
-                    const face = faceInVideo(point, recording, size);
-                    change((p) => setFace(p, recording.id, face), `face-${recording.id}`);
-                  },
-                }
-              : marking === "mark" && plan.mark
-                ? { kind: "mark", onPoint: (point) => placeMark(point) }
-                : null
-          }
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="studio-secondary h-8"
-            onClick={history.undo}
-            disabled={!history.canUndo}
-            title="Deshacer (Ctrl+Z)"
-          >
-            <Undo2 size={15} aria-hidden />
-            <span className="sr-only">Deshacer</span>
-          </button>
-          <button
-            type="button"
-            className="studio-secondary h-8"
-            onClick={history.redo}
-            disabled={!history.canRedo}
-            title="Rehacer (Ctrl+Shift+Z)"
-          >
-            <Redo2 size={15} aria-hidden />
-            <span className="sr-only">Rehacer</span>
-          </button>
-          <button
-            type="button"
-            className="studio-primary h-8"
-            onClick={save}
-            disabled={!dirty || saving}
-            title="Guardar (Ctrl+S)"
-          >
-            <Save size={15} aria-hidden />
-            {saving ? "Guardando…" : "Guardar"}
-          </button>
-          <span className="text-xs text-ink-dim">
-            {dirty ? "Cambios sin guardar" : `Versión ${saved.version}`}
-          </span>
-          <div className="ml-auto">
-            <ExportButton editId={editId} dirty={dirty} problems={0} />
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex flex-col gap-5 lg:sticky lg:top-24 lg:self-start">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="studio-secondary h-8"
+              onClick={history.undo}
+              disabled={!history.canUndo}
+              title="Deshacer (Ctrl+Z)"
+            >
+              <Undo2 size={15} aria-hidden />
+              <span className="sr-only">Deshacer</span>
+            </button>
+            <button
+              type="button"
+              className="studio-secondary h-8"
+              onClick={history.redo}
+              disabled={!history.canRedo}
+              title="Rehacer (Ctrl+Shift+Z)"
+            >
+              <Redo2 size={15} aria-hidden />
+              <span className="sr-only">Rehacer</span>
+            </button>
+            <button
+              type="button"
+              className="studio-primary h-8"
+              onClick={save}
+              disabled={!dirty || saving}
+              title="Guardar (Ctrl+S)"
+            >
+              <Save size={15} aria-hidden />
+              {saving ? "Guardando…" : "Guardar"}
+            </button>
+            <span className="text-xs text-ink-dim">
+              {dirty ? "Cambios sin guardar" : `Versión ${saved.version}`}
+            </span>
+            <div className="ml-auto">
+              <ExportButton editId={editId} dirty={dirty} problems={0} />
+            </div>
           </div>
-        </div>
-        {message && (
-          <p
-            role="status"
-            className={`text-sm ${message.tone === "error" ? "text-tally-red" : "text-ink-dim"}`}
-          >
-            {message.text}
-          </p>
-        )}
-        {view.problems.length > 0 && (
-          <ul className="flex flex-col gap-1 text-sm text-tally-amber">
-            {view.problems.map((problem) => (
-              <li key={problem} className="flex items-start gap-2">
-                <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
-                {problem}
-              </li>
-            ))}
-          </ul>
-        )}
-        <LookReason plan={plan} />
-        <PanelSection title="Estilo">
-          <StyleChoice
-            style={view.player.style}
-            onChange={(style) => change((p) => setCameraStyle(p, style))}
+          <CameraPlayer
+            view={view}
+            playerRef={playerRef}
+            room={showTimeline ? "max(14rem, 100vh - 34rem)" : "70vh"}
+            marking={
+              marking === "face"
+                ? {
+                    kind: "face",
+                    onPoint: (point) => {
+                      // The recording on screen: with several, each one has its face (C10).
+                      const now = playerRef.current?.getCurrentFrame() ?? 0;
+                      const person = personAt(view.player, now);
+                      const recording = view.recordings.find((r) => r.id === person?.asset);
+                      if (!recording) return;
+                      const size = cameraVideoSize(source.edit.format);
+                      const face = faceInVideo(point, recording, size);
+                      change((p) => setFace(p, recording.id, face), `face-${recording.id}`);
+                    },
+                  }
+                : marking === "mark" && plan.mark
+                  ? { kind: "mark", onPoint: (point) => placeMark(point) }
+                  : null
+            }
           />
-        </PanelSection>
-        <PanelSection title="Tipografías">
-          <TypeChoice
-            type={view.player.type}
-            onChange={(type) => change((p) => setCameraType(p, type))}
-          />
-        </PanelSection>
-        <PanelSection title="Animación de los textos">
-          <MotionChoice
-            motion={view.player.motion}
-            onChange={(motion) => change((p) => setCameraMotion(p, motion))}
-          />
-        </PanelSection>
-        <PanelSection title="Movimiento de cámara">
-          {plan.camera ? (
-            <CameraMoves
-              moves={plan.camera}
-              placeOf={placeOf}
-              onGo={goTo}
-              onChange={(at, next) => change((p) => setCameraMove(p, at, next), `camera-${at}`)}
-              onRemove={(at) => change((p) => removeCameraMove(p, at))}
+          {message && (
+            <p
+              role="status"
+              className={`text-sm ${message.tone === "error" ? "text-tally-red" : "text-ink-dim"}`}
+            >
+              {message.text}
+            </p>
+          )}
+          {view.problems.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm text-tally-amber">
+              {view.problems.map((problem) => (
+                <li key={problem} className="flex items-start gap-2">
+                  <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
+                  {problem}
+                </li>
+              ))}
+            </ul>
+          )}
+          <LookReason plan={plan} />
+          <PanelSection title="Estilo">
+            <StyleChoice
+              style={view.player.style}
+              onChange={(style) => change((p) => setCameraStyle(p, style))}
             />
+          </PanelSection>
+          <PanelSection title="Tipografías">
+            <TypeChoice
+              type={view.player.type}
+              onChange={(type) => change((p) => setCameraType(p, type))}
+            />
+          </PanelSection>
+          <PanelSection title="Animación de los textos">
+            <MotionChoice
+              motion={view.player.motion}
+              onChange={(motion) => change((p) => setCameraMotion(p, motion))}
+            />
+          </PanelSection>
+          <PanelSection title="Movimiento de cámara">
+            {plan.camera ? (
+              <CameraMoves
+                moves={plan.camera}
+                placeOf={placeOf}
+                onGo={goTo}
+                onChange={(at, next) => change((p) => setCameraMove(p, at, next), `camera-${at}`)}
+                onRemove={(at) => change((p) => removeCameraMove(p, at))}
+              />
+            ) : (
+              <>
+                <MovementChoice
+                  movement={plan.movement ?? "none"}
+                  parts={view.player.movements?.length ?? 0}
+                  onChange={(movement) => change((p) => setCameraMovement(p, movement))}
+                />
+                <p className="text-xs text-ink-dim">
+                  Este corte es de antes: la cámara la mueve una regla. Para que la decida la IA,
+                  pedile «decidí vos la cámara».
+                </p>
+              </>
+            )}
+          </PanelSection>
+          {plan.effects ? (
+            <PanelSection title="Transiciones y efectos">
+              <CameraEffects
+                effects={plan.effects}
+                placeOf={placeOf}
+                unseen={(index) =>
+                  effectProblems.find((p) => p.effect === index)?.message.replace(/^.*?\): /, "") ??
+                  null
+                }
+                onGo={goTo}
+                onChange={(at, kind) => change((p) => setCameraEffect(p, at, kind))}
+                onRemove={(at) => change((p) => removeCameraEffect(p, at))}
+              />
+            </PanelSection>
           ) : (
-            <>
-              <MovementChoice
-                movement={plan.movement ?? "none"}
-                parts={view.player.movements?.length ?? 0}
-                onChange={(movement) => change((p) => setCameraMovement(p, movement))}
+            <PanelSection title="Transición">
+              <TransitionChoice
+                transition={plan.transition ?? "none"}
+                times={view.player.transitions?.length ?? 0}
+                onChange={(transition) => change((p) => setCameraTransition(p, transition))}
               />
               <p className="text-xs text-ink-dim">
-                Este corte es de antes: la cámara la mueve una regla. Para que la decida la IA,
-                pedile «decidí vos la cámara».
+                Este corte es de antes: una regla elige en qué cortes va. Para que lo decida la IA,
+                pedile «decidí vos las transiciones y los efectos».
               </p>
-            </>
+            </PanelSection>
           )}
-        </PanelSection>
-        {plan.effects ? (
-          <PanelSection title="Transiciones y efectos">
-            <CameraEffects
-              effects={plan.effects}
-              placeOf={placeOf}
-              unseen={(index) =>
-                effectProblems.find((p) => p.effect === index)?.message.replace(/^.*?\): /, "") ??
-                null
-              }
-              onGo={goTo}
-              onChange={(at, kind) => change((p) => setCameraEffect(p, at, kind))}
-              onRemove={(at) => change((p) => removeCameraEffect(p, at))}
+          <PanelSection title="Subtítulos">
+            <Toggle
+              checked={captions.show}
+              onChange={(show) => change((p) => ({ ...p, captions: { ...captions, show } }))}
+            >
+              {view.player.style === "sober"
+                ? "Chicos y blancos, de a pocas palabras"
+                : "Palabra por palabra; la que se dice, en el color de la marca, y la fuerte en caja"}
+            </Toggle>
+            {captions.show && (
+              <CaptionControls
+                captions={captions}
+                onChange={(next, merge) => change((p) => ({ ...p, captions: next }), merge)}
+              />
+            )}
+          </PanelSection>
+          <PanelSection title="Color">
+            <ColorControls
+              color={plan.color}
+              onChange={(color, merge) => {
+                setColorOff(false);
+                change((p) => ({ ...p, color }), merge);
+              }}
+              comparing={colorOff}
+              onCompare={setColorOff}
+              editId={editId}
+              brand={brandColor}
             />
           </PanelSection>
-        ) : (
-          <PanelSection title="Transición">
-            <TransitionChoice
-              transition={plan.transition ?? "none"}
-              times={view.player.transitions?.length ?? 0}
-              onChange={(transition) => change((p) => setCameraTransition(p, transition))}
-            />
-            <p className="text-xs text-ink-dim">
-              Este corte es de antes: una regla elige en qué cortes va. Para que lo decida la IA,
-              pedile «decidí vos las transiciones y los efectos».
-            </p>
-          </PanelSection>
-        )}
-        <PanelSection title="Subtítulos">
-          <Toggle
-            checked={captions.show}
-            onChange={(show) => change((p) => ({ ...p, captions: { ...captions, show } }))}
-          >
-            {view.player.style === "sober"
-              ? "Chicos y blancos, de a pocas palabras"
-              : "Palabra por palabra; la que se dice, en el color de la marca, y la fuerte en caja"}
-          </Toggle>
-          {captions.show && (
-            <CaptionControls
-              captions={captions}
-              onChange={(next, merge) => change((p) => ({ ...p, captions: next }), merge)}
-            />
-          )}
-        </PanelSection>
-        <PanelSection title="Color">
-          <ColorControls
-            color={plan.color}
-            onChange={(color, merge) => {
-              setColorOff(false);
-              change((p) => ({ ...p, color }), merge);
-            }}
-            comparing={colorOff}
-            onCompare={setColorOff}
-            editId={editId}
-            brand={brandColor}
-          />
-        </PanelSection>
-        <PanelSection title="Encuadre">
-          {view.player.people.some((p) => p.face) ? (
-            <>
-              <p className="text-sm text-ink-dim">
-                {view.player.style === "sober"
-                  ? "La cámara casi no se mueve: se acerca apenas en un corte sí y otro no."
-                  : "La cámara se acerca o se aleja en algunos cortes, y un poco más en la palabra fuerte, apuntando a la cara."}
-                {view.recordings.length !== 1 || view.recordings[0]?.faceMarked
-                  ? ""
-                  : view.recordings[0]?.faceFollowed
-                    ? " Sigue tu cara sola: marcala solo si querés que se quede en un punto."
-                    : " Todavía no marcaste dónde está: se toma arriba y al centro."}
-              </p>
-              {view.recordings.length > 1 && (
-                <ul className="flex flex-col gap-1 text-xs text-ink-dim">
-                  {view.recordings.map((recording, i) => (
-                    <li key={recording.id}>
-                      Grabación {i + 1} ({recording.ref}):{" "}
-                      {recording.faceMarked
-                        ? "cara marcada"
-                        : recording.faceFollowed
-                          ? "sigue tu cara sola"
-                          : "sin marcar, se toma arriba al centro"}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button
-                type="button"
-                className={marking === "face" ? "studio-primary h-8" : "studio-secondary h-8"}
-                aria-pressed={marking === "face"}
-                onClick={() => setMarking((m) => (m === "face" ? null : "face"))}
-              >
-                <Crosshair size={15} aria-hidden />
-                {marking === "face" ? "Listo" : "Marcar dónde está la cara"}
-              </button>
-              {marking === "face" && (
-                <p className="text-xs text-ink-dim">
-                  Tocá la cara en el video. Mientras marcás, se ve la grabación sin acercar, sin
-                  tomas ni subtítulos.
-                  {view.recordings.length > 1 &&
-                    " Cada grabación tiene la suya: andá a una parte de cada una y marcala."}
+          <PanelSection title="Encuadre">
+            {view.player.people.some((p) => p.face) ? (
+              <>
+                <p className="text-sm text-ink-dim">
+                  {view.player.style === "sober"
+                    ? "La cámara casi no se mueve: se acerca apenas en un corte sí y otro no."
+                    : "La cámara se acerca o se aleja en algunos cortes, y un poco más en la palabra fuerte, apuntando a la cara."}
+                  {view.recordings.length !== 1 || view.recordings[0]?.faceMarked
+                    ? ""
+                    : view.recordings[0]?.faceFollowed
+                      ? " Sigue tu cara sola: marcala solo si querés que se quede en un punto."
+                      : " Todavía no marcaste dónde está: se toma arriba y al centro."}
                 </p>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-ink-dim">
-              La grabación no llena el cuadro, así que la cámara no se mueve.
-            </p>
-          )}
-        </PanelSection>
-        <CameraVersions
-          versions={source.versions}
-          current={saved.version}
-          disabled={saving || dirty}
-          onRestore={restore}
-        />
-      </div>
-
-      <div className="flex flex-col gap-6">
-        <Doubts doubts={view.doubts} />
-        <Orders orders={plan.orders ?? []} />
-        <Texts
-          view={view}
-          plan={plan}
-          hasLogo={
-            source.brand.logo !== null || source.assets.some((a) => a.kind === "logo" && a.ready)
-          }
-          playerRef={playerRef}
-          onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
-          onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
-          onRemoveSign={(at) => change((p) => removeSign(p, at))}
-          onBig={(at, value) => change((p) => setBigText(p, at, value), `big-${at}`)}
-          onRemoveBig={(at) => change((p) => removeBig(p, at))}
-          onHookBehind={(on) => change((p) => setHookBehind(p, on))}
-          onRemoveLogo={() => change((p) => setLogoAt(p, null))}
-          onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
-          onRemoveStep={(at) => change((p) => removeStep(p, at))}
-          onCardText={(side, value) => change((p) => setCardText(p, side, value), `card-${side}`)}
-          onCardPhoto={(side, moment) =>
-            change((p) => setCardPhoto(p, source.catalog, side, moment))
-          }
-          onVersus={(at) => change((p) => setVersus(p, at))}
-          onRemoveCompare={() => change(removeCompare)}
-          markingCircle={marking === "mark"}
-          onMarkPlace={startMark}
-          onMarkSize={(w) =>
-            change((p) => {
-              const box = p.mark?.box;
-              return box ? setMarkBox(p, { ...box, w, h: box.h * (w / (box.w || w)) }) : p;
-            }, "mark-size")
-          }
-          onRemoveMark={() => {
-            setMarking((m) => (m === "mark" ? null : m));
-            change(removeMark);
-          }}
-        />
-        <PanelSection title="Textos libres">
-          <CameraLabels
-            labels={plan.labels ?? []}
-            words={view.phrases.flatMap((p) => p.words).filter((w) => w.kept)}
-            onGo={goTo}
-            onChange={(at, next) => change((p) => setCameraLabel(p, at, next), `label-${at}`)}
-            onRemove={(at) => change((p) => removeCameraLabel(p, at))}
+                {view.recordings.length > 1 && (
+                  <ul className="flex flex-col gap-1 text-xs text-ink-dim">
+                    {view.recordings.map((recording, i) => (
+                      <li key={recording.id}>
+                        Grabación {i + 1} ({recording.ref}):{" "}
+                        {recording.faceMarked
+                          ? "cara marcada"
+                          : recording.faceFollowed
+                            ? "sigue tu cara sola"
+                            : "sin marcar, se toma arriba al centro"}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  className={marking === "face" ? "studio-primary h-8" : "studio-secondary h-8"}
+                  aria-pressed={marking === "face"}
+                  onClick={() => setMarking((m) => (m === "face" ? null : "face"))}
+                >
+                  <Crosshair size={15} aria-hidden />
+                  {marking === "face" ? "Listo" : "Marcar dónde está la cara"}
+                </button>
+                {marking === "face" && (
+                  <p className="text-xs text-ink-dim">
+                    Tocá la cara en el video. Mientras marcás, se ve la grabación sin acercar, sin
+                    tomas ni subtítulos.
+                    {view.recordings.length > 1 &&
+                      " Cada grabación tiene la suya: andá a una parte de cada una y marcala."}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-ink-dim">
+                La grabación no llena el cuadro, así que la cámara no se mueve.
+              </p>
+            )}
+          </PanelSection>
+          <CameraVersions
+            versions={source.versions}
+            current={saved.version}
+            disabled={saving || dirty}
+            onRestore={restore}
           />
-        </PanelSection>
-        <SoundPanel
-          view={view}
-          plan={plan}
-          playerRef={playerRef}
-          onChange={(change, merge) => changeSound(change, merge)}
-        />
-        <TranscriptEditor
-          view={view}
-          plan={plan}
-          range={range}
-          playerRef={playerRef}
-          onSelect={setSelection}
-          onKeep={keep}
-          onStrong={(id) => change((p) => toggleStrong(p, source.transcript, id))}
-          onSpell={(id, text) =>
-            change((p) => spellWord(p, source.transcript, id, text), `spell-${id}`)
-          }
-          wholePhrase={(id) => phraseRange(source.transcript, id)}
-          onCover={(r, momentId) => {
-            const result = setCover(plan, source.catalog, r, momentId);
-            if (!result.ok) {
-              setMessage({ tone: "error", text: result.message });
-              return;
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <Doubts doubts={view.doubts} />
+          <Orders orders={plan.orders ?? []} />
+          <Texts
+            view={view}
+            plan={plan}
+            hasLogo={
+              source.brand.logo !== null || source.assets.some((a) => a.kind === "logo" && a.ready)
             }
-            setMessage(null);
-            history.apply(() => result.plan);
-          }}
-          onUncover={(r) => change((p) => removeCovers(p, r))}
-          onSplit={(at, split) => change((p) => setCoverSplit(p, at, split))}
-          onSign={(at, text) => change((p) => addSign(p, at, text))}
-          onBig={(at, text) => change((p) => addBig(p, at, text))}
-          onLogo={(at) => change((p) => setLogoAt(p, at))}
-          onCamera={(at) => change((p) => setCameraMove(p, at, {}))}
-          onLabel={(at, text) => change((p) => setCameraLabel(p, at, { text }))}
-          onEffect={(at) =>
-            change((p) => placeEffectOn(p, source.transcript, source.catalog.clips, at))
-          }
-          onStep={(at, text) => change((p) => addStep(p, at, text))}
-          onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
-          onMark={(at, what) => change((p) => setMark(p, at, what))}
-          onVersus={(at) => change((p) => setVersus(p, at))}
-          onBeat={(id) => change((p) => setBeat(p, id))}
-          onSilence={(r) => change((p) => setSilence(p, r))}
-        />
-        <Removed removed={view.removed} />
-        <AskAi
-          editId={editId}
-          dirty={dirty}
-          placeholder="Ej.: más corto, sacá la parte del precio y dejá la segunda vez que explica el logo."
-        />
+            playerRef={playerRef}
+            onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
+            onSign={(at, value) => change((p) => setSignText(p, at, value), `sign-${at}`)}
+            onRemoveSign={(at) => change((p) => removeSign(p, at))}
+            onBig={(at, value) => change((p) => setBigText(p, at, value), `big-${at}`)}
+            onRemoveBig={(at) => change((p) => removeBig(p, at))}
+            onHookBehind={(on) => change((p) => setHookBehind(p, on))}
+            onRemoveLogo={() => change((p) => setLogoAt(p, null))}
+            onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
+            onRemoveStep={(at) => change((p) => removeStep(p, at))}
+            onCardText={(side, value) => change((p) => setCardText(p, side, value), `card-${side}`)}
+            onCardPhoto={(side, moment) =>
+              change((p) => setCardPhoto(p, source.catalog, side, moment))
+            }
+            onVersus={(at) => change((p) => setVersus(p, at))}
+            onRemoveCompare={() => change(removeCompare)}
+            markingCircle={marking === "mark"}
+            onMarkPlace={startMark}
+            onMarkSize={(w) =>
+              change((p) => {
+                const box = p.mark?.box;
+                return box ? setMarkBox(p, { ...box, w, h: box.h * (w / (box.w || w)) }) : p;
+              }, "mark-size")
+            }
+            onRemoveMark={() => {
+              setMarking((m) => (m === "mark" ? null : m));
+              change(removeMark);
+            }}
+          />
+          <PanelSection title="Textos libres">
+            <CameraLabels
+              labels={plan.labels ?? []}
+              words={view.phrases.flatMap((p) => p.words).filter((w) => w.kept)}
+              onGo={goTo}
+              onChange={(at, next) => change((p) => setCameraLabel(p, at, next), `label-${at}`)}
+              onRemove={(at) => change((p) => removeCameraLabel(p, at))}
+            />
+          </PanelSection>
+          <SoundPanel
+            view={view}
+            plan={plan}
+            playerRef={playerRef}
+            onChange={(change, merge) => changeSound(change, merge)}
+          />
+          <TranscriptEditor
+            view={view}
+            plan={plan}
+            range={range}
+            playerRef={playerRef}
+            onSelect={(next) => {
+              setPicked(null);
+              setSelection(next);
+            }}
+            onKeep={keep}
+            onStrong={(id) => change((p) => toggleStrong(p, source.transcript, id))}
+            onSpell={(id, text) =>
+              change((p) => spellWord(p, source.transcript, id, text), `spell-${id}`)
+            }
+            wholePhrase={(id) => phraseRange(source.transcript, id)}
+            onCover={(r, momentId) => {
+              const result = setCover(plan, source.catalog, r, momentId);
+              if (!result.ok) {
+                setMessage({ tone: "error", text: result.message });
+                return;
+              }
+              setMessage(null);
+              history.apply(() => result.plan);
+            }}
+            onUncover={(r) => change((p) => removeCovers(p, r))}
+            onSplit={(at, split) => change((p) => setCoverSplit(p, at, split))}
+            onSign={(at, text) => change((p) => addSign(p, at, text))}
+            onBig={(at, text) => change((p) => addBig(p, at, text))}
+            onLogo={(at) => change((p) => setLogoAt(p, at))}
+            onCamera={(at) => change((p) => setCameraMove(p, at, {}))}
+            onLabel={(at, text) => change((p) => setCameraLabel(p, at, { text }))}
+            onEffect={(at) =>
+              change((p) => placeEffectOn(p, source.transcript, source.catalog.clips, at))
+            }
+            onStep={(at, text) => change((p) => addStep(p, at, text))}
+            onCompare={(cards) => change((p) => setCompare(p, source.catalog, cards))}
+            onMark={(at, what) => change((p) => setMark(p, at, what))}
+            onVersus={(at) => change((p) => setVersus(p, at))}
+            onBeat={(id) => change((p) => setBeat(p, id))}
+            onSilence={(r) => change((p) => setSilence(p, r))}
+          />
+          <Removed removed={view.removed} />
+          <AskAi
+            editId={editId}
+            dirty={dirty}
+            placeholder="Ej.: más corto, sacá la parte del precio y dejá la segunda vez que explica el logo."
+          />
+        </div>
+      </div>
+      <div className="sticky bottom-0 z-20 bg-console pb-2">
+        <button
+          type="button"
+          className="ml-auto block px-2 text-xs text-ink-dim hover:text-ink"
+          aria-expanded={showTimeline}
+          onClick={() => setShowTimeline((shown) => !shown)}
+        >
+          {showTimeline ? "Ocultar la línea de tiempo" : "Mostrar la línea de tiempo"}
+        </button>
+        {showTimeline && (
+          <CameraTimeline
+            view={view}
+            plan={plan}
+            source={source}
+            playerRef={playerRef}
+            range={range}
+            picked={picked}
+            spokenAt={(frame) => spokenWord(view.phrases, frame)}
+            onPick={(next) => {
+              setPicked(next);
+              if (next) setSelection(null);
+            }}
+            onSelect={({ first, last }) => setSelection({ anchor: first, focus: last })}
+            onChange={change}
+            onRemove={removePicked}
+            onKeep={(words, value) => {
+              setSelection(null);
+              keep(words, value);
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -700,6 +761,7 @@ function CameraPlayer({
   view,
   playerRef,
   marking = null,
+  room,
 }: {
   view: CameraCutView;
   playerRef: RefObject<PlayerRef | null>;
@@ -708,6 +770,8 @@ function CameraPlayer({
    * takes) or the circle's place (on its take); without captions.
    */
   marking?: { kind: "face" | "mark"; onPoint: (point: CameraFace) => void } | null;
+  /** How tall it can be: with the timeline below, what is left of the screen. */
+  room?: string;
 }) {
   const { frame } = usePlayerFrame(playerRef);
   const face = personAt(view.player, frame)?.face ?? null;
@@ -744,6 +808,7 @@ function CameraPlayer({
         frames={cameraVideoFrames(view.player)}
         size={cameraVideoSize(view.player.format)}
         playerRef={playerRef}
+        {...(room ? { room } : {})}
         overlay={
           marking && (marking.kind === "mark" || face) ? (
             <button
