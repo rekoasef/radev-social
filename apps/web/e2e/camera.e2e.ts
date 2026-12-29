@@ -490,6 +490,52 @@ test("un texto libre se pone desde una palabra, se ubica y se guarda (ADR 0053)"
   await expect(page.getByLabel(/^Qué dice el texto en/)).toHaveCount(0);
 });
 
+test("un gráfico de la IA se ve en el video, se le cambia un texto y se saca (ADR 0053)", async ({
+  page,
+  db,
+}) => {
+  const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
+  const piece = (data.pieces as { first: number; last: number }[])[0];
+  const still = {
+    enter: { on: null, after: 0, how: "fade" },
+    exit: null,
+    moves: [],
+    loop: "none",
+  };
+  const title = { x: 500, y: 200, size: 120, align: "middle", color: "white", face: "title" };
+  const graphic = {
+    at: piece?.first ?? 0,
+    until: piece?.last ?? 0,
+    x: 0.5,
+    y: 0.12,
+    width: 0.5,
+    ratio: 0.4,
+    shows: "Una palabra.",
+    why: "Se entiende mejor viéndolo.",
+    design: {
+      panel: "dark",
+      elements: [{ kind: "text", text: "Tela", count: false, ...title, ...still }],
+    },
+  };
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'plan', $2, $3, 'office')`,
+    [IDS.cameraEdit, version + 1, JSON.stringify({ ...data, hook: null, graphics: [graphic] })],
+  );
+  await page.goto(EDIT);
+  const timeline = page.getByRole("region", { name: "Línea de tiempo" });
+  await timeline.getByRole("button", { name: /^Gráfico: / }).click();
+  await expect(page.locator("svg text", { hasText: "Tela" })).toBeVisible();
+  await page.getByLabel(/^Texto 1 del gráfico/).fill("Tela nueva");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data).toMatchObject({
+    graphics: [{ design: { elements: [{ text: "Tela nueva" }] } }],
+  });
+  await page.getByRole("button", { name: /^Sacar el gráfico en/ }).click();
+  await expect(timeline.getByRole("button", { name: /^Gráfico: / })).toHaveCount(0);
+});
+
 test("la línea de tiempo: un texto se suma, se arrastra a otra palabra, se estira y se saca", async ({
   page,
   db,

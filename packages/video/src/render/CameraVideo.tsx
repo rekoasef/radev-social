@@ -61,6 +61,7 @@ import {
 } from "../camera/type";
 import { EDIT_FPS, EDIT_SIZE, type EditFraming } from "../edits/framing";
 import { captionGroups } from "../edits/voice";
+import { CameraGraphic } from "./CameraGraphic";
 import { FootageColor, useFootageStyle } from "./color";
 import {
   Captions,
@@ -1509,6 +1510,15 @@ export function CameraVideo(props: CameraVideoProps) {
                 type={props.type}
                 motion={props.motion}
               />
+            </Sequence>
+          ))}
+          {(props.graphics ?? []).map((graphic) => (
+            <Sequence
+              key={`graphic-${graphic.at}`}
+              from={graphic.from}
+              durationInFrames={graphic.frames}
+            >
+              <CameraGraphic graphic={graphic} accent={props.accent} type={props.type} />
             </Sequence>
           ))}
           {(props.labels ?? []).map((label) => (

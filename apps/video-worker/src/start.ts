@@ -147,6 +147,7 @@ import {
   renderCameraStills,
   renderEditCover,
   renderEdit as renderEditVideo,
+  renderGraphicStills,
 } from "./remotion";
 import { runOffice } from "./runner";
 import { dbStore } from "./store";
@@ -614,6 +615,18 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                 currentDocument: (id, kind) => getCurrentEditDocument(db, id, kind),
                 saveDocument: (id, document) => addEditDocument(db, { editId: id, ...document }),
                 recentPlans: (edit) => listRecentCameraPlans(db, edit, LOOK_RECENT),
+                brandStyle,
+                drawGraphic: async (props, frames) => {
+                  // It has no files: an empty folder is its whole world.
+                  const publicDir = await mkdtemp(join(tmpdir(), "edit-graphic-"));
+                  try {
+                    return await renderLock.run(() =>
+                      renderGraphicStills({ props, publicDir, frames }),
+                    );
+                  } finally {
+                    await rm(publicDir, { recursive: true, force: true });
+                  }
+                },
                 frameAt: async (path, second) => {
                   const dir = await mkdtemp(join(tmpdir(), "edit-look-"));
                   try {

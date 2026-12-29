@@ -7,6 +7,7 @@ import { captionsOf, type EditCaptions, type EditVoiceSpoken } from "../edits/vo
 import type { Transcript } from "../transcript";
 import { type CutPiece, phraseOfWord, wordFrame } from "./cut";
 import { CAMERA_EFFECTS_MAX, type CameraEffectKind } from "./effects";
+import { type CameraGraphic, rewordGraphic } from "./graphics";
 import { CAMERA_LABEL_MAX, CAMERA_LABELS_MAX, type CameraLabel } from "./labels";
 import type { MarkBox } from "./mark";
 import { cameraSoundOf } from "./mix";
@@ -110,6 +111,11 @@ export function setWordsKept(
     text.until != null && !kept.has(text.until) ? { ...text, until: null } : text;
   const signs = plan.signs?.filter((s) => kept.has(s.at)).map(ends);
   const labels = plan.labels?.filter((l) => kept.has(l.at)).map(ends);
+  // A graphic stays while the words it starts and ends on do; what came in on another one that went
+  // out, with it.
+  const graphics = plan.graphics
+    ?.filter((g) => kept.has(g.at) && kept.has(g.until))
+    .map((g) => rewordGraphic(g, g.at, g.until, (id) => (kept.has(id) ? id : null)));
   const steps = plan.steps?.filter((s) => kept.has(s.at));
   const big = plan.big?.filter((b) => kept.has(b.at)).map(ends);
   // The comparison goes if a thing it compares went out; the «≠», if its word did.
@@ -139,6 +145,7 @@ export function setWordsKept(
     ...(camera ? { camera } : {}),
     ...(effects ? { effects } : {}),
     ...(labels ? { labels } : {}),
+    ...(graphics ? { graphics } : {}),
     ...(plan.hookUntil != null && !kept.has(plan.hookUntil) ? { hookUntil: null } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
@@ -278,6 +285,35 @@ export const removeCameraLabel = (plan: CameraPlanDoc, at: number): CameraPlanDo
   ...plan,
   labels: (plan.labels ?? []).filter((l) => l.at !== at),
 });
+
+/** Changes where a graphic goes or how big it is, or what one of its texts says (ADR 0053, D5). */
+export function setGraphic(
+  plan: CameraPlanDoc,
+  at: number,
+  change: Partial<Pick<CameraGraphic, "x" | "y" | "width">>,
+): CameraPlanDoc {
+  const graphics = (plan.graphics ?? []).map((g) => (g.at === at ? { ...g, ...change } : g));
+  return { ...plan, graphics };
+}
+
+/** Empty takes the text out, unless it is the only thing there. */
+export function setGraphicText(
+  plan: CameraPlanDoc,
+  at: number,
+  index: number,
+  text: string,
+): CameraPlanDoc {
+  const clean = text.replace(/\s+/g, " ").slice(0, 60);
+  const graphics = (plan.graphics ?? []).map((g) => {
+    if (g.at !== at || !g.design) return g;
+    const elements = g.design.elements.flatMap((e, i) => {
+      if (i !== index || e.kind !== "text") return [e];
+      return clean.trim() ? [{ ...e, text: clean }] : [];
+    });
+    return elements.length > 0 ? { ...g, design: { ...g.design, elements } } : g;
+  });
+  return { ...plan, graphics };
+}
 
 /** Changes the effect on a word, or puts one there (ADR 0053, D3); the reason was of the other one. */
 export function setCameraEffect(

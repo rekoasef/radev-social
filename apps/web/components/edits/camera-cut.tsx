@@ -82,6 +82,8 @@ import {
   setCover,
   setCoverSplit,
   setFace,
+  setGraphic,
+  setGraphicText,
   setHookBehind,
   setLogoAt,
   setMark,
@@ -124,6 +126,7 @@ import {
   cameraCutView,
 } from "@/lib/camera-cut";
 import { CameraEffects } from "./camera-effects";
+import { CameraGraphics } from "./camera-graphics";
 import { CameraLabels } from "./camera-labels";
 import { CameraMoves } from "./camera-moves";
 import { CameraTimeline, type Picked } from "./camera-timeline";
@@ -664,6 +667,19 @@ export function CameraCut({
               onGo={goTo}
               onChange={(at, next) => change((p) => setCameraLabel(p, at, next), `label-${at}`)}
               onRemove={(at) => change((p) => removeCameraLabel(p, at))}
+            />
+          </PanelSection>
+          <PanelSection title="Gráficos">
+            <CameraGraphics
+              graphics={plan.graphics ?? []}
+              seen={new Set(view.player.graphics?.map((g) => g.at))}
+              words={view.phrases.flatMap((p) => p.words)}
+              onGo={goTo}
+              onChange={(at, next) => change((p) => setGraphic(p, at, next), `graphic-${at}`)}
+              onText={(at, i, text) =>
+                change((p) => setGraphicText(p, at, i, text), `graphic-${at}-${i}`)
+              }
+              onRemove={(at) => change((p) => removeItem(p, { kind: "graphic", at }))}
             />
           </PanelSection>
           <SoundPanel

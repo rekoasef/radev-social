@@ -9,7 +9,12 @@ import {
   type FrameProps,
   type VideoProbe,
 } from "@radev/video";
-import type { EditVideoProps, PhotoVideoProps, ThumbProps } from "@radev/video/render";
+import type {
+  EditVideoProps,
+  GraphicStillProps,
+  PhotoVideoProps,
+  ThumbProps,
+} from "@radev/video/render";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 
@@ -193,14 +198,29 @@ export async function renderEdit(
 type CameraJob = { props: CameraVideoProps; publicDir: string };
 
 /** Some frames of an on-camera video, half size, for the check to look at (ADR 0051). */
-export async function renderCameraStills(
+export const renderCameraStills = (
   job: CameraJob & { frames: readonly number[] },
-): Promise<Uint8Array[]> {
+): Promise<Uint8Array[]> => renderStills({ ...job, id: "camera", scale: 0.5 });
+
+/** Some frames of a graphic alone, for its designer to look at it (ADR 0053, D5). */
+export const renderGraphicStills = (job: {
+  props: GraphicStillProps;
+  publicDir: string;
+  frames: readonly number[];
+}): Promise<Uint8Array[]> => renderStills({ ...job, id: "graphic", scale: 0.75 });
+
+async function renderStills(job: {
+  id: "camera" | "graphic";
+  props: unknown;
+  publicDir: string;
+  frames: readonly number[];
+  scale: number;
+}): Promise<Uint8Array[]> {
   return withStudio({ publicDir: job.publicDir, symlink: true }, async (serveUrl, browser) => {
-    const inputProps = job.props as unknown as Record<string, unknown>;
+    const inputProps = job.props as Record<string, unknown>;
     const composition = await selectComposition({
       serveUrl,
-      id: "camera",
+      id: job.id,
       inputProps,
       puppeteerInstance: browser,
     });
@@ -214,7 +234,7 @@ export async function renderCameraStills(
         output: null,
         imageFormat: "jpeg",
         jpegQuality: 80,
-        scale: 0.5,
+        scale: job.scale,
         puppeteerInstance: browser,
       });
       if (!buffer) throw new Error("Remotion no devolvió el cuadro.");

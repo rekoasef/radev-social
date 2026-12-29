@@ -98,6 +98,13 @@ const AIR = 0.012;
 const touch = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** Whether a block with its center there touches nothing. */
+export function isFree(at: { x: number; y: number }, block: Size, busy: readonly Box[]): boolean {
+  const [w, h] = [block.width / 2 + AIR, block.height / 2 + AIR];
+  const box = { left: at.x - w, right: at.x + w, top: at.y - h, bottom: at.y + h };
+  return !busy.some((b) => touch(box, b));
+}
+
 /**
  * The center closest to `wanted` where the block is inside the frame and touches nothing in `busy`;
  * if there is none, the closest inside the frame.
@@ -112,10 +119,7 @@ export function placeLabel(
     x: Math.min(1 - EDGE.x - w, Math.max(EDGE.x + w, x)),
     y: Math.min(EDGE.bottom - h, Math.max(EDGE.top + h, y)),
   });
-  const free = ({ x, y }: { x: number; y: number }) => {
-    const box = { left: x - w - AIR, right: x + w + AIR, top: y - h - AIR, bottom: y + h + AIR };
-    return !busy.some((b) => touch(box, b));
-  };
+  const free = (at: { x: number; y: number }) => isFree(at, block, busy);
   const first = inside(wanted.x, wanted.y);
   if (free(first)) return first;
   let best: { x: number; y: number; far: number } | null = null;

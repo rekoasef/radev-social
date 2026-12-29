@@ -339,6 +339,11 @@ function textBlocks(
     const span = player.labels?.find((l) => l.at === label.at);
     add(`label-${label.at}`, { kind: "label", at: label.at }, label.text, span);
   }
+  for (const graphic of plan.graphics ?? []) {
+    const span = player.graphics?.find((g) => g.at === graphic.at);
+    const name = `Gráfico: ${graphic.why || graphic.shows}`;
+    add(`graphic-${graphic.at}`, { kind: "graphic", at: graphic.at }, name, span);
+  }
   if (player.steps) {
     add("steps", null, `Pasos: ${player.steps.items.map((s) => s.text).join(", ")}`, player.steps);
   }
@@ -534,6 +539,7 @@ const NAMES: Record<TimelineItem["kind"] | "other", string> = {
   big: "Palabra gigante",
   sign: "Cartel",
   label: "Texto",
+  graphic: "Gráfico",
   camera: "Cámara",
   effect: "Efecto",
   other: "Bloque",

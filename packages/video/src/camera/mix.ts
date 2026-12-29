@@ -217,6 +217,8 @@ export function cameraSoundMake(input: {
   signs: readonly Frames[];
   /** The free texts (ADR 0053, D3). */
   labels?: readonly Frames[];
+  /** The graphics (D5). */
+  graphics?: readonly Frames[];
   /** The big words (C7), without the text at the start. */
   big?: readonly Frames[];
   /** The list of steps (C6a): `at`, where each one is named. */
@@ -314,6 +316,7 @@ export function cameraSoundMake(input: {
   for (const label of input.labels ?? []) {
     cues.push({ kind: "pop", at: second(label.from), gain: 0.24, pan: 0 });
   }
+  for (const graphic of input.graphics ?? []) whoosh(second(graphic.from) - 0.1, 0.3, 0, 0.28);
   for (const word of input.big ?? []) {
     if (accented("shake", second(word.from))) continue;
     cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });

@@ -160,3 +160,17 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 - **En los cortes de antes** la cámara y los efectos se ven pero no se arrastran: los pone una regla.
 - **La onda de la voz** se dibuja en grabaciones de hasta 5 minutos: el navegador tiene que leer el archivo entero.
 - **De paso:** al guardar, el editor volvía por un momento a la versión anterior y perdía lo que se hacía enseguida y el «Deshacer». Pasaba en las dos clases de edición.
+
+### D5: gráficos propios diseñados por la IA (2026-12-29, PC de la fábrica)
+
+- **Cambio sobre lo escrito en §5: el gráfico no es HTML, son datos.** La IA devuelve una lista de formas (caja, círculo, trazo, ícono, texto) con cuándo entra cada una, y el código las dibuja en SVG (`camera/graphics.ts`, `render/CameraGraphic.tsx`). Motivos: una animación de CSS corre con el reloj del navegador y no con el cuadro que Remotion está dibujando, así que el video saldría distinto del editor; los datos se validan con Zod (regla 4) y se pueden medir y corregir a mano; y no hay código ajeno que controlar.
+- **Dos decisiones, dos pedidos.** La que corta dice si hace falta un gráfico, en qué palabras, dónde y qué tiene que mostrar (`graphics` en el plan, hasta tres; casi siempre ninguno o uno). Otra (`edits/camera-graphics.ts`) lo diseña con las palabras y sus segundos, así cada cosa entra cuando se la nombra.
+- **Primero el lugar, después el dibujo** (`fitGraphics`): el código mide el aire libre sobre la cabeza y ajusta la forma del recuadro antes de diseñar. Achicarlo después lo dejaba ilegible.
+- **Lo que el código controla** (`checkGraphic`): textos dentro del lienzo, legibles, con contraste, sin pisarse, tacharse ni quedar a medias sobre una caja; que las formas llenen el recuadro y no haya un recuadro vacío; que todo llegue a verse; y **solo palabras que se dijeron o que escribió el cliente, sin números inventados**. Mientras hay un gráfico no va ningún otro texto grande ni una toma (`checkCameraGraphics`).
+- **La IA lo ve dibujado** en tres momentos y lo corrige. Si no pasa el control, ese momento queda sin gráfico, el aviso lo dice, y el video sigue.
+- **Un dibujo que ya está se conserva** mientras no se pida cambiarlo (`keepDesigns`).
+- **Panel:** la lista «Gráficos» cambia sus textos, tamaño y lugar, y lo saca; en la línea de tiempo se mueve y se estira como los demás.
+- **Los cortes de antes** no tienen `graphics` y se abren igual.
+- **Tope de 15 minutos** para todos los gráficos de un corte: el trabajo tiene una hora en la cola y el corte ya usa buena parte. Lo que no llega, no va.
+
+**Prueba con la IA real** (misma grabación; encargos sueltos y dos cortes enteros que pedían un gráfico): sin pedirlo, no puso ninguno. Con un encargo de una sola idea («tres palabras sueltas se juntan y se vuelven video») sale grande, claro y con cada cosa en su palabra. Con uno recargado sale regular aunque se corrija; por eso a la que corta se le pide una idea por gráfico, aunque todavía a veces mete de más. En un corte entero el gráfico quedó afuera por letra chica: ahora recibe el ancho medido de cada palabra y tiene tope de tres textos, y ese mismo encargo pasó en las dos pruebas que terminaron. Cada gráfico suma entre 4 y 10 minutos. Sin probar: verlo en movimiento, con sonido, y con el chequeo de verdad.

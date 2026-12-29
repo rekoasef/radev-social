@@ -12,10 +12,12 @@ import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
 import { effectCues, placeEffects } from "./effects";
 import { type FaceSample, faceOnTrack, smoothTrack } from "./face-track";
+import { type GraphicDesign, graphicSpan, type TimedElement, timeElements } from "./graphics";
 import {
   type Box,
   type CameraLabelSize,
   hideSaid,
+  isFree,
   LABEL_WIDTHS,
   labelBlock,
   labelSpan,
@@ -117,6 +119,45 @@ export function faceAt(
   return faceOnTrack(person.track, (piece.source + since) / EDIT_FPS) ?? person.face;
 }
 
+/**
+ * Gives each graphic that is not drawn yet the shape that fits where it goes, as wide as it was
+ * asked for: above a head there is often less height than the AI thinks, and a drawing made smaller
+ * afterwards is not read. With no room at all, it stays as it was.
+ */
+export function fitGraphics(input: CameraVideoPropsInput & { plan: CameraPlanDoc }): CameraPlanDoc {
+  const { plan } = input;
+  const graphics = (plan.graphics ?? []).map((graphic) => {
+    if (graphic.design) return graphic;
+    const trial: GraphicDesign = { panel: "dark", elements: [] };
+    const placed = (ratio: number, width: number) =>
+      cameraVideoProps({
+        ...input,
+        plan: { ...plan, graphics: [{ ...graphic, ratio, width, design: trial }] },
+      })?.graphics?.[0];
+    for (const width of [graphic.width, 0.75, 0.62]) {
+      for (let ratio = graphic.ratio; ratio >= 0.26; ratio -= 0.03) {
+        const spot = placed(ratio, width);
+        if (spot && spot.width > width - 0.01) return { ...graphic, ratio, width };
+      }
+    }
+    return graphic;
+  });
+  return { ...plan, graphics };
+}
+
+/** A graphic, placed (ADR 0053, D5): `x` and `y`, its center, and `width`, in parts of the frame. */
+export type CameraGraphicSpan = {
+  at: number;
+  from: number;
+  frames: number;
+  x: number;
+  y: number;
+  width: number;
+  ratio: number;
+  panel: GraphicDesign["panel"];
+  elements: TimedElement[];
+};
+
 /** A free text, placed (ADR 0053, D3): `x` and `y`, its center, from 0 to 1 of the frame. */
 export type CameraLabelSpan = {
   text: string;
@@ -151,6 +192,8 @@ export type CameraVideoProps = {
   accents: CameraAccent[];
   /** The free texts (ADR 0053, D3), over everything else. */
   labels?: CameraLabelSpan[];
+  /** The graphics the AI drew (ADR 0053, D5). */
+  graphics?: CameraGraphicSpan[];
   /** What happens to the picture around some cuts (ADR 0052); none: plain cuts. */
   transitions?: CameraTransitionCue[];
   /** How the camera keeps moving on each part of the talk (ADR 0052); none: as always. */
@@ -282,6 +325,7 @@ export type CameraVideoPropsInput = {
     | "camera"
     | "effects"
     | "labels"
+    | "graphics"
     | "hookUntil"
     | "style"
     | "logoAt"
@@ -581,7 +625,12 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     accents,
     transitions,
     decided: chosen !== null,
-    labels: (plan.labels ?? []).flatMap((l) => labelSpan(l, transcript, pieces) ?? []),
+    labels: [
+      ...(plan.labels ?? []).flatMap((l) => labelSpan(l, transcript, pieces) ?? []),
+      ...(plan.graphics ?? []).flatMap((g) =>
+        g.design ? (graphicSpan(g, transcript, pieces) ?? []) : [],
+      ),
+    ],
     texts: soundingTexts(texts),
     motion: plan.motion,
     signs: texts.signs,
@@ -607,39 +656,77 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       type,
     }),
   }));
-  /** The free texts where they were asked for, or as close as there is room. */
-  function placedLabels(): CameraLabelSpan[] {
+  /** What a text or a graphic cannot cover while it is there: the head, the captions, the texts. */
+  function busyWhile(span: { from: number; frames: number }): Box[] {
     const size = EDIT_SIZE[edit.format];
     const unit = Math.min(size.width, size.height) / 1080;
     const scene = { format: edit.format, shots, covers, faceAt: onTime.faceAt };
+    const end = span.from + span.frames;
+    const during = (s: { from: number; frames: number }) =>
+      s.from < end && s.from + s.frames > span.from;
+    const busy: Box[] = [];
+    for (let at = span.from; at < end; at += 6) {
+      const head = headAt(scene, at, unit);
+      if (head)
+        busy.push({
+          left: head.left / size.width,
+          right: head.right / size.width,
+          top: head.top / size.height,
+          bottom: head.bottom / size.height,
+        });
+    }
+    if (captions.show) {
+      busy.push({ left: 0, right: 1, top: captions.y - 0.05, bottom: captions.y + 0.06 });
+    }
+    for (const big of texts.behind.filter(during)) {
+      const tall = behindBlock(big.text, type, size).height / size.height;
+      busy.push({ left: 0, right: 1, top: big.top, bottom: big.top + tall });
+    }
+    for (const sign of signs.filter(during)) {
+      busy.push({ left: 0, right: 0.92, top: sign.top, bottom: sign.top + 0.07 });
+    }
+    return busy;
+  }
+  function graphicBox(graphic: CameraGraphicSpan): Box {
+    const size = EDIT_SIZE[edit.format];
+    const w = graphic.width / 2;
+    const h = (graphic.width * graphic.ratio * size.width) / size.height / 2;
+    return { left: graphic.x - w, right: graphic.x + w, top: graphic.y - h, bottom: graphic.y + h };
+  }
+  /** The graphics where they were asked for, smaller if there is no room; with none, not seen. */
+  function placedGraphics(): CameraGraphicSpan[] {
+    const size = EDIT_SIZE[edit.format];
+    return (plan.graphics ?? []).flatMap((graphic) => {
+      const span = graphicSpan(graphic, transcript, pieces);
+      if (!span || !graphic.design) return [];
+      const busy = busyWhile(span);
+      const { ratio, design } = graphic;
+      for (const smaller of [1, 0.9, 0.8, 0.7]) {
+        const width = graphic.width * smaller;
+        const block = { width, height: (width * ratio * size.width) / size.height };
+        const center = placeLabel(graphic, block, busy);
+        if (!isFree(center, block, busy)) continue;
+        const elements = timeElements(design, span, transcript, pieces);
+        const { at } = graphic;
+        return [{ at, ...span, ...center, width, ratio, panel: design.panel, elements }];
+      }
+      return [];
+    });
+  }
+  /** The free texts where they were asked for, or as close as there is room. */
+  function placedLabels(): CameraLabelSpan[] {
+    const size = EDIT_SIZE[edit.format];
     const placed: (CameraLabelSpan & { box: Box })[] = [];
     for (const label of plan.labels ?? []) {
       const span = labelSpan(label, transcript, pieces);
       if (!span) continue;
-      const end = span.from + span.frames;
-      const during = (s: { from: number; frames: number }) =>
-        s.from < end && s.from + s.frames > span.from;
-      const busy: Box[] = placed.filter(during).map((l) => l.box);
-      for (let at = span.from; at < end; at += 6) {
-        const head = headAt(scene, at, unit);
-        if (head)
-          busy.push({
-            left: head.left / size.width,
-            right: head.right / size.width,
-            top: head.top / size.height,
-            bottom: head.bottom / size.height,
-          });
-      }
-      if (captions.show) {
-        busy.push({ left: 0, right: 1, top: captions.y - 0.05, bottom: captions.y + 0.06 });
-      }
-      for (const big of texts.behind.filter(during)) {
-        const tall = behindBlock(big.text, type, size).height / size.height;
-        busy.push({ left: 0, right: 1, top: big.top, bottom: big.top + tall });
-      }
-      for (const sign of signs.filter(during)) {
-        busy.push({ left: 0, right: 0.92, top: sign.top, bottom: sign.top + 0.07 });
-      }
+      const during = (l: { from: number; frames: number }) =>
+        l.from < span.from + span.frames && l.from + l.frames > span.from;
+      const busy: Box[] = [
+        ...busyWhile(span),
+        ...graphics.filter(during).map(graphicBox),
+        ...placed.filter(during).map((l) => l.box),
+      ];
       const wanted = onScreen(label, span.from + Math.min(18, span.frames >> 1));
       // In more lines, if that leaves it closer to where it was asked for.
       const [first, ...narrower] = LABEL_WIDTHS.map((widest) => {
@@ -704,6 +791,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           ),
     }),
   };
+  const graphics = placedGraphics();
   const labels = placedLabels();
   return {
     format: edit.format,
@@ -720,6 +808,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     accents,
     transitions,
     labels,
+    graphics,
     movements,
     ...texts,
     hook,

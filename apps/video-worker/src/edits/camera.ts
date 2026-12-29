@@ -37,6 +37,7 @@ import {
   cameraTranscriptText,
   cameraTypeSchema,
   checkCameraEffects,
+  checkCameraGraphics,
   checkCameraLabels,
   checkCameraMoves,
   checkCameraOrders,
@@ -52,6 +53,7 @@ import {
   type EditTranscriptDoc,
   editTranscriptDocSchema,
   isNaturalColor,
+  keepDesigns,
   keptWord,
   type LookOffer,
   labelsWherePointed,
@@ -80,6 +82,7 @@ import {
 } from "@radev/video";
 import type { EditAi } from "../ai";
 import type { Logger } from "../logger";
+import { designGraphics, type GraphicDeps } from "./camera-graphics";
 import { aiMessage, MAX_PLAN_FRAMES, type PlanOutcome } from "./plan";
 
 // `edit.plan` of an on-camera video (ADR 0037, C2). Two requests: what each filler take shows, kept
@@ -87,7 +90,7 @@ import { aiMessage, MAX_PLAN_FRAMES, type PlanOutcome } from "./plan";
 // transcript. The code checks the cut and gives it back once. If after that only a take is wrong, it
 // goes out and the talk stays.
 
-export type PlanCameraDeps = {
+export type PlanCameraDeps = GraphicDeps & {
   getEdit(id: string): Promise<Edit | null>;
   listAssets(editId: string): Promise<EditAsset[]>;
   currentDocument(
@@ -286,6 +289,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     ...checkCameraMoves(cut, transcript.data),
     ...checkCameraEffects(cut, transcript.data, catalog.clips),
     ...checkCameraLabels(cut, transcript.data, given),
+    ...checkCameraGraphics(cut, transcript.data),
   ];
   const planOf = (data: CameraPlanAnswer) =>
     cameraPlanDoc(
@@ -390,6 +394,17 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     const phrase = !planDoc && edit.brandId ? await deps.brandClosing(edit.brandId) : null;
     plan = withBrandClosing(plan, phrase, previous.success ? previous.data : undefined);
   }
+
+  // The graphics (ADR 0053, D5): the ones that were already drawn stay, the new ones are designed.
+  plan = { ...plan, graphics: keepDesigns(plan.graphics ?? [], current?.graphics ?? []) };
+  plan = await designGraphics(deps, {
+    edit,
+    plan,
+    transcript: transcript.data,
+    recordings,
+    assets,
+    given,
+  });
 
   const outcome = await deps.complete(edit.id, [
     {

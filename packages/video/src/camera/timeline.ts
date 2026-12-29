@@ -6,11 +6,12 @@ import type { Transcript } from "../transcript";
 import { type CutPiece, cutPieces, wordFrame } from "./cut";
 import { type CameraHandResult, setWordsKept } from "./edit";
 import { isTransition } from "./effects";
+import { rewordGraphic } from "./graphics";
 import { type CameraPlanDoc, checkCameraEffects, keptWord } from "./plan";
 
 /** Something on a word of the timeline; the text at the start is always on the first one. */
 export type TimelineItem =
-  | { kind: "sign" | "big" | "label" | "camera" | "effect"; at: number }
+  | { kind: "sign" | "big" | "label" | "graphic" | "camera" | "effect"; at: number }
   | { kind: "hook" };
 
 type Clips = Parameters<typeof checkCameraEffects>[2];
@@ -23,6 +24,7 @@ const LISTS = {
   sign: "signs",
   big: "big",
   label: "labels",
+  graphic: "graphics",
   camera: "camera",
   effect: "effects",
 } as const;
@@ -95,6 +97,16 @@ export function moveItem(
   if (item.kind === "hook" || item.at === to || !keptWord(plan, to)) return plan;
   if (listOf(plan, item.kind).some((i) => i.at === to)) return plan;
   const words = wordsOf(plan, transcript);
+  if (item.kind === "graphic") {
+    // What comes in on each word goes as many words away as the graphic.
+    const by = words.indexOf(to) - words.indexOf(item.at);
+    const shift = (id: number) =>
+      words[Math.min(words.length - 1, Math.max(0, words.indexOf(id) + by))] ?? to;
+    const graphics = (plan.graphics ?? [])
+      .map((g) => (g.at === item.at ? rewordGraphic(g, to, shift(g.until), shift) : g))
+      .sort((a, b) => a.at - b.at);
+    return { ...plan, graphics };
+  }
   const moved = <T extends { at: number; until?: number | null | undefined }>(
     list: readonly T[] | undefined,
   ): T[] =>
@@ -138,6 +150,13 @@ export function stretchItem(
   if (item.kind === "hook") return plan.hook ? { ...plan, hookUntil: until } : plan;
   if (until !== null && until < item.at) return plan;
   const { at, kind } = item;
+  if (kind === "graphic") {
+    if (until === null) return plan;
+    const graphics = (plan.graphics ?? []).map((g) =>
+      g.at === at ? rewordGraphic(g, at, until, (id) => (id <= until ? id : until)) : g,
+    );
+    return { ...plan, graphics };
+  }
   const ending = <T extends { at: number }>(list: readonly T[] | undefined): T[] =>
     (list ?? []).map((i) => (i.at === at ? { ...i, until } : i));
   if (kind === "sign") return { ...plan, signs: ending(plan.signs) };
@@ -154,6 +173,7 @@ export function removeItem(plan: CameraPlanDoc, item: TimelineItem): CameraPlanD
   if (item.kind === "sign") return { ...plan, signs: rest(plan.signs) };
   if (item.kind === "big") return { ...plan, big: rest(plan.big) };
   if (item.kind === "label") return { ...plan, labels: rest(plan.labels) };
+  if (item.kind === "graphic") return { ...plan, graphics: rest(plan.graphics) };
   if (item.kind === "camera") return { ...plan, camera: rest(plan.camera) };
   return { ...plan, effects: rest(plan.effects) };
 }

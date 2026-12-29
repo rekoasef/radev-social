@@ -3,6 +3,7 @@ import type { CameraVideoProps } from "../camera/props";
 import { EDIT_FPS } from "../edits/framing";
 import type { CoverProps } from "../edits/publish";
 import type { FrameProps } from "../frames";
+import { GraphicStill, type GraphicStillProps } from "./CameraGraphic";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "./CameraVideo";
 import { Cover, coverFrames } from "./Cover";
 import { EditVideo, type EditVideoProps, editVideoFrames, editVideoSize } from "./EditVideo";
@@ -25,7 +26,7 @@ const NO_VIDEO: EditVideoProps = {
   base: "",
 };
 
-/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), la portada de estos (`cover`, ADR 0045), el cuadro fijo de una escena y la miniatura. */
+/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), la portada de estos (`cover`, ADR 0045), un gráfico solo (`graphic`, ADR 0053), el cuadro fijo de una escena y la miniatura. */
 export const Root = () => (
   <>
     <Composition
@@ -95,6 +96,38 @@ export const Root = () => (
       calculateMetadata={({ props }) => ({
         durationInFrames: Math.max(1, cameraVideoFrames(props)),
         ...cameraVideoSize(props.format),
+      })}
+    />
+    <Composition
+      id="graphic"
+      component={GraphicStill}
+      width={1080}
+      height={1080}
+      fps={EDIT_FPS}
+      durationInFrames={1}
+      defaultProps={
+        {
+          format: "9x16",
+          graphic: {
+            at: 0,
+            from: 0,
+            frames: 60,
+            x: 0.5,
+            y: 0.5,
+            width: 0.9,
+            ratio: 0.5,
+            panel: "dark",
+            elements: [],
+          },
+          accent: null,
+          font: null,
+          type: "brand",
+        } satisfies GraphicStillProps
+      }
+      calculateMetadata={({ props }) => ({
+        durationInFrames: props.graphic.frames,
+        width: 1080,
+        height: Math.round(1080 * props.graphic.ratio) + 60,
       })}
     />
     <Composition

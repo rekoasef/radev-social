@@ -93,7 +93,11 @@ export function reviewFrames(
   props: Pick<
     CameraVideoProps,
     "pieces" | "covers" | "hook" | "behind" | "signs" | "steps" | "compare" | "closing" | "sideLogo"
-  > & { shots?: CameraVideoProps["shots"]; labels?: CameraVideoProps["labels"] },
+  > & {
+    shots?: CameraVideoProps["shots"];
+    labels?: CameraVideoProps["labels"];
+    graphics?: CameraVideoProps["graphics"];
+  },
   max = CAMERA_REVIEW_FRAMES,
 ): ReviewFrame[] {
   const last = cameraVideoFrames(props) - 1;
@@ -124,6 +128,12 @@ export function reviewFrames(
   if (props.sideLogo) texts.push({ frame: middle(props.sideLogo), shows: "el logo al costado" });
   for (const label of props.labels ?? []) {
     texts.push({ frame: middle(label), shows: `el texto «${label.text}»` });
+  }
+  for (const graphic of props.graphics ?? []) {
+    texts.push({
+      frame: graphic.from + Math.round(graphic.frames * 0.85),
+      shows: "un gráfico, casi completo",
+    });
   }
   if (props.closing) texts.push({ frame: middle(props.closing), shows: "la placa final" });
 

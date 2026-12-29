@@ -1,6 +1,11 @@
 import type { EditFailure } from "@radev/core";
 import type { Edit, EditAsset, EditDocumentOut } from "@radev/db";
-import type { CameraCatalogAnswer, CameraPlanAnswer, EditTranscriptDoc } from "@radev/video";
+import type {
+  CameraCatalogAnswer,
+  CameraPlanAnswer,
+  CameraPlanDoc,
+  EditTranscriptDoc,
+} from "@radev/video";
 import { joinTranscripts } from "@radev/video";
 import { describe, expect, it } from "vitest";
 import type { AiRequest, EditAi } from "../ai";
@@ -102,6 +107,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   camera: null,
   effects: null,
   labels: [],
+  graphics: [],
   orders: [],
   color: null,
   removed: [],
@@ -119,6 +125,7 @@ function setup(
     brandClosing?: unknown;
     brandType?: unknown;
     recentPlans?: unknown[];
+    now?: () => Date;
   } = {},
 ) {
   const requests: AiRequest<unknown>[] = [];
@@ -127,6 +134,7 @@ function setup(
     completed: [] as EditDocumentOut[][],
     failed: [] as EditFailure[],
     rejected: [] as string[][],
+    drawn: [] as number[],
   };
   const ai: EditAi = {
     run: async <T>(_edit: unknown, request: AiRequest<T>) => {
@@ -162,11 +170,16 @@ function setup(
     absolute: (path) => `/media/${path}`,
     readFile: async () => new Uint8Array([1]),
     frameAt: async () => new Uint8Array([2]),
+    brandStyle: async () => null,
+    drawGraphic: async (props, frames) => {
+      calls.drawn.push(props.graphic.elements.length);
+      return frames.map(() => new Uint8Array([3]));
+    },
     brandColor: async () => over.brandColor ?? null,
     brandClosing: async () => over.brandClosing ?? null,
     brandType: async () => over.brandType ?? null,
     recentPlans: async () => over.recentPlans ?? [],
-    now: () => at,
+    now: over.now ?? (() => at),
     log: createLogger({ service: "test" }, "error"),
   };
   return { requests, calls, run: () => planCameraEdit(deps, { editId: "e1" }) };
@@ -174,6 +187,117 @@ function setup(
 
 const planOf = (calls: { completed: EditDocumentOut[][] }) =>
   calls.completed[0]?.find((d) => d.kind === "plan");
+
+/** One text that comes in with the graphic. */
+const drawing = (text: string) => ({
+  panel: "dark",
+  elements: [
+    {
+      kind: "box",
+      x: 40,
+      y: 40,
+      width: 920,
+      height: 420,
+      round: 20,
+      fill: "card",
+      stroke: null,
+      strokeWidth: 0,
+      enter: { on: null, after: 0, how: "fade" },
+      exit: null,
+      moves: [],
+      loop: "none",
+    },
+    {
+      kind: "text",
+      text,
+      x: 500,
+      y: 250,
+      size: 100,
+      align: "middle",
+      color: "white",
+      face: "title",
+      count: false,
+      enter: { on: null, after: 0, how: "pop" },
+      exit: null,
+      moves: [],
+      loop: "none",
+    },
+  ],
+});
+const brief = {
+  at: 14,
+  until: 20,
+  x: 0.5,
+  y: 0.2,
+  width: 0.86,
+  ratio: 0.5,
+  shows: "Una palabra grande.",
+  why: "Se entiende mejor.",
+};
+
+describe("the graphics the AI draws (ADR 0053, D5)", () => {
+  const graphicsOf = (t: ReturnType<typeof setup>) =>
+    (planOf(t.calls)?.data as CameraPlanDoc | undefined)?.graphics;
+
+  it("draws the moment, looks at it drawn, and keeps it if it is good", async () => {
+    const look = { good: true, problems: [], design: null };
+    const t = setup([seen, cut({ graphics: [brief] }), drawing("palabra15"), look]);
+    expect(await t.run()).toBe("planned");
+    expect(t.requests[2]?.files?.["momento.json"]).toContain("palabra20");
+    expect(t.requests[3]?.images).toHaveLength(3);
+    expect(t.calls.drawn).toEqual([2]);
+    expect(graphicsOf(t)).toMatchObject([{ at: 14, design: drawing("palabra15") }]);
+  });
+
+  it("gives back what nobody said, and leaves it out if it insists", async () => {
+    const look = { good: true, problems: [], design: null };
+    const t = setup([
+      seen,
+      cut({ graphics: [brief] }),
+      drawing("Ahorrás 40%"),
+      drawing("Ahorrás 30%"),
+      look,
+    ]);
+    expect(await t.run()).toBe("planned");
+    expect(t.calls.rejected[0]?.join(" ")).toContain("40");
+    expect(graphicsOf(t)).toEqual([]);
+    const plan = planOf(t.calls)?.data as CameraPlanDoc | undefined;
+    expect(plan?.doubts.at(-1)).toContain("No salió un gráfico");
+  });
+
+  it("a graphic that fails does not stop the video", async () => {
+    const t = setup([seen, cut({ graphics: [brief] }), "limit"]);
+    expect(await t.run()).toBe("planned");
+    expect(graphicsOf(t)).toEqual([]);
+  });
+
+  it("without time left, what is not drawn is left out and the cut goes on", async () => {
+    let minutes = 0;
+    const now = () => new Date(at.getTime() + 60_000 * 10 * minutes++);
+    const t = setup([seen, cut({ graphics: [brief] }), drawing("Ahorrás")], { now });
+    expect(await t.run()).toBe("planned");
+    expect(graphicsOf(t)).toEqual([]);
+  });
+
+  it("keeps the drawing when the same thing is asked for again", async () => {
+    const first = setup([
+      seen,
+      cut({ graphics: [brief] }),
+      drawing("palabra15"),
+      { good: true, problems: [], design: null },
+    ]);
+    await first.run();
+    const catalog = first.calls.saved[0]?.data;
+    const plan = planOf(first.calls)?.data;
+    const again = setup([cut({ graphics: [{ ...brief, y: 0.3 }] })], {
+      edit: edit({ note: "Bajá el gráfico." }),
+      documents: { catalog, plan },
+    });
+    expect(await again.run()).toBe("planned");
+    expect(again.requests).toHaveLength(1);
+    expect(graphicsOf(again)).toMatchObject([{ y: 0.3, design: drawing("palabra15") }]);
+  });
+});
 
 describe("planCameraEdit", () => {
   it("gives the cut the script the person recorded from, as what they meant to say", async () => {

@@ -414,7 +414,7 @@ importers:
         version: link:../core
       drizzle-orm:
         specifier: 0.45.3
-        version: 0.45.3(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.0)
+        version: 0.45.3(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.0)
       image-size:
         specifier: 2.0.2
         version: 2.0.2
@@ -594,6 +594,9 @@ importers:
       '@radev/core':
         specifier: workspace:*
         version: link:../core
+      lucide-react:
+        specifier: ^1.47.0
+        version: 1.47.0(react@19.2.8)
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -7241,12 +7244,6 @@ snapshots:
   drizzle-orm@0.45.3(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.0):
     optionalDependencies:
       '@electric-sql/pglite': 0.6.3
-      '@types/pg': 8.23.1
-      kysely: 0.29.6
-      pg: 8.23.0
-
-  drizzle-orm@0.45.3(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.0):
-    optionalDependencies:
       '@types/pg': 8.23.1
       kysely: 0.29.6
       pg: 8.23.0

@@ -21,6 +21,12 @@ import {
   cameraEffectSchema,
   placeEffects,
 } from "./effects";
+import {
+  CAMERA_GRAPHICS_MAX,
+  cameraGraphicSchema,
+  graphicBriefSchema,
+  graphicSpan,
+} from "./graphics";
 import { CAMERA_LABELS_MAX, cameraLabelSchema, labelSpan } from "./labels";
 import { letters } from "./letters";
 import { cameraLookAnswerSchema, cameraLookSchema } from "./look";
@@ -29,6 +35,7 @@ import { cameraMotionSchema } from "./motion";
 import { cameraMovementChoiceSchema } from "./movements";
 import { CAMERA_MOVES_MAX, cameraMoveSchema, ROOMY_ZOOM } from "./moves";
 import { musicTrackSchema } from "./music";
+import { numbersIn } from "./numbers";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
 import { cameraTransitionChoiceSchema } from "./transitions";
@@ -298,6 +305,8 @@ export const cameraPlanAnswerSchema = z.object({
   hookUntil: untilSchema,
   /** The free texts (ADR 0053, D3): what the person asks for or points at; empty: none. */
   labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX),
+  /** The moments that need a graphic (ADR 0053, D5); another request draws them. Empty: none. */
+  graphics: z.array(graphicBriefSchema).max(CAMERA_GRAPHICS_MAX),
   /** One sign for each thing counted, if the talk counts things. */
   signs: z.array(signSchema).max(10),
   /** The big words behind the person (C7); empty: none. */
@@ -368,6 +377,8 @@ export const cameraPlanDocSchema = z.object({
   hookUntil: untilSchema,
   /** The free texts (ADR 0053, D3); cuts made before have none. */
   labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX).optional(),
+  /** The graphics (ADR 0053, D5); cuts made before have none. */
+  graphics: z.array(cameraGraphicSchema).max(CAMERA_GRAPHICS_MAX).optional(),
   /** The big words behind the person (C7); cuts made before have none. */
   big: z.array(bigSchema).max(CAMERA_BIGS_MAX).optional(),
   /** The text at the start goes like the big words, behind; cuts made before: in front. */
@@ -554,6 +565,9 @@ export function cameraPlanDoc(
     hookBehind: true,
     ...(answer.hookUntil != null ? { hookUntil: answer.hookUntil } : {}),
     labels: [...answer.labels].sort((a, b) => a.at - b.at),
+    graphics: answer.graphics
+      .map((graphic) => ({ ...graphic, design: null }))
+      .sort((a, b) => a.at - b.at),
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     big: [...answer.big].sort((a, b) => a.at - b.at),
     steps: [...answer.steps].sort((a, b) => a.at - b.at),
@@ -683,6 +697,80 @@ function bigSpans(
   return hook
     ? [{ from: 0, frames: hookFrames(plan, transcript, pieces), text: hook }, ...spans]
     : spans;
+}
+
+/**
+ * The graphics' problems (ADR 0053, D5; empty = good): on words that stayed, with time to be
+ * understood, and alone: nothing else big is on screen, and the person is seen.
+ */
+export function checkCameraGraphics(
+  plan: Pick<
+    CameraPlanDoc,
+    | "pieces"
+    | "graphics"
+    | "covers"
+    | "hook"
+    | "hookUntil"
+    | "hookBehind"
+    | "big"
+    | "signs"
+    | "steps"
+    | "compare"
+  >,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const graphics = plan.graphics ?? [];
+  if (graphics.length === 0 || checkCameraPieces(plan, transcript).length > 0) return [];
+  const pieces = cutPieces(transcript, plan.pieces);
+  type Span = { from: number; frames: number };
+  const wordSpan = (first: number, last: number, extra = 0): Span | null => {
+    const from = wordFrame(transcript, pieces, first, "start");
+    const to = wordFrame(transcript, pieces, last, "end");
+    return from === null || to === null ? null : { from, frames: to - from + extra };
+  };
+  const steps = plan.steps ?? [];
+  const compare = plan.compare ? compareSpan(plan.compare) : null;
+  const others: { what: string; span: Span | null }[] = [
+    {
+      what: "el texto del comienzo",
+      span: plan.hook ? { from: 0, frames: hookFrames(plan, transcript, pieces) } : null,
+    },
+    ...bigSpans(plan, transcript, pieces).map((span) => ({ what: `«${span.text}»`, span })),
+    ...(plan.signs ?? []).map((sign) => {
+      const from = wordFrame(transcript, pieces, sign.at, "start");
+      const span =
+        from === null ? null : { from, frames: signFrames(sign, from, transcript, pieces) };
+      return { what: `el cartel «${sign.text}»`, span };
+    }),
+    {
+      what: "los pasos",
+      span: steps[0] ? wordSpan(steps[0].at, steps.at(-1)?.at ?? 0, 2 * EDIT_FPS) : null,
+    },
+    { what: "la comparación", span: compare && wordSpan(compare.first, compare.last, EDIT_FPS) },
+    ...plan.covers.map((c) => ({ what: "una toma", span: wordSpan(c.first, c.last) })),
+  ];
+  return graphics.flatMap((graphic, i) => {
+    const { at, until } = graphic;
+    const span = graphicSpan(graphic, transcript, pieces);
+    const meets = (s: Span | null) =>
+      s && span && s.from < span.from + span.frames && s.from + s.frames > span.from;
+    const seconds = (wordSpan(at, until)?.frames ?? 0) / EDIT_FPS;
+    const before = graphics.slice(0, i).some((g) => meets(graphicSpan(g, transcript, pieces)));
+    const over = others.find((o) => meets(o.span));
+    const why =
+      !keptWord(plan, at) || !keptWord(plan, until) || until < at
+        ? "`at` y `until` tienen que ser palabras que quedan, `until` después de `at`."
+        : seconds < 2 || seconds > 13
+          ? `dura ${seconds.toFixed(1)} s: tiene que durar entre 2 y 13 para entenderse.`
+          : before
+            ? "se pisa con el gráfico anterior."
+            : over
+              ? `se pisa con ${over.what}: mientras hay un gráfico no va nada más. Sacá eso o mové el gráfico.`
+              : null;
+    return why
+      ? [{ message: `Gráfico ${i + 1} (palabra ${at}): ${why}`, cover: null, graphic: i }]
+      : [];
+  });
 }
 
 /**
@@ -849,6 +937,8 @@ export type CameraPlanProblem = {
   mark?: true;
   /** A decision of the camera (D3). */
   camera?: number;
+  /** A graphic (D5). */
+  graphic?: number;
   /** A free text (D3). */
   label?: number;
   /** An effect (D3). */
@@ -961,6 +1051,7 @@ export function withoutBadParts(
     p.camera !== undefined ||
     p.effect !== undefined ||
     p.label !== undefined ||
+    p.graphic !== undefined ||
     p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
@@ -970,6 +1061,7 @@ export function withoutBadParts(
   const camera = new Set(problems.map((p) => p.camera));
   const effects = new Set(problems.map((p) => p.effect));
   const labels = new Set(problems.map((p) => p.label));
+  const graphics = new Set(problems.map((p) => p.graphic));
   const texts = new Set(problems.map((p) => p.text));
   // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
   const gone = [
@@ -995,6 +1087,7 @@ export function withoutBadParts(
     ...(plan.camera ? { camera: plan.camera.filter((_, i) => !camera.has(i)) } : {}),
     ...(plan.effects ? { effects: plan.effects.filter((_, i) => !effects.has(i)) } : {}),
     ...(plan.labels ? { labels: plan.labels.filter((_, i) => !labels.has(i)) } : {}),
+    ...(plan.graphics ? { graphics: plan.graphics.filter((_, i) => !graphics.has(i)) } : {}),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,
@@ -1036,57 +1129,6 @@ export function signParts(text: string): { number: string | null; label: string 
   return match?.[1] && match[2]
     ? { number: match[1], label: match[2] }
     : { number: null, label: text.trim() };
-}
-
-/** Number words a person says, to find in what was said a number the AI wrote with digits. */
-const NUMBER_WORDS: Record<string, number> = {
-  cero: 0,
-  uno: 1,
-  una: 1,
-  un: 1,
-  dos: 2,
-  tres: 3,
-  cuatro: 4,
-  cinco: 5,
-  seis: 6,
-  siete: 7,
-  ocho: 8,
-  nueve: 9,
-  diez: 10,
-  once: 11,
-  doce: 12,
-  trece: 13,
-  catorce: 14,
-  quince: 15,
-  dieciseis: 16,
-  diecisiete: 17,
-  dieciocho: 18,
-  diecinueve: 19,
-  veinte: 20,
-  treinta: 30,
-  cuarenta: 40,
-  cincuenta: 50,
-  cien: 100,
-  ciento: 100,
-  mil: 1000,
-};
-
-/** «un», «una», «uno»: in a text they are almost always an article, not a number. */
-const ARTICLES = new Set(["un", "una", "uno"]);
-
-/**
- * The numbers in a text, written with digits or in words («tres», «3»). `articles`: «una» counts
- * as 1 (in what was said, so a «1» the AI wrote can be found).
- */
-function numbersIn(text: string, articles: boolean): Set<string> {
-  const found = new Set<string>();
-  for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) found.add(match[0].replace(/[.,]/g, ""));
-  for (const word of text.split(/\s+/)) {
-    const clean = letters(word);
-    const n = NUMBER_WORDS[clean];
-    if (n !== undefined && (articles || !ARTICLES.has(clean))) found.add(String(n));
-  }
-  return found;
 }
 
 /** Words that leave a phrase hanging at its end: they announce something that does not come. */
