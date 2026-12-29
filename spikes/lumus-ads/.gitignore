@@ -4,4 +4,6 @@ public/*.wav
 public/*.woff2
 public/lumus-orb.png
 out/
+# Salen del repo de Lumus y de su base local (`pnpm reference`, `pnpm real`).
+src/real/*.generated.*
 publicar/*.png

@@ -33,6 +33,7 @@ import {
   cameraReviewDocSchema,
   cameraTranscriptText,
   cameraTypeSchema,
+  checkCameraOrders,
   checkCameraPlan,
   checkCameraTexts,
   chooseLook,
@@ -236,6 +237,7 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   const check = (cut: CameraPlanDoc) => [
     ...checkCameraPlan(cut, transcript.data, catalog),
     ...checkCameraTexts(cut, transcript.data),
+    ...checkCameraOrders(cut, transcript.data),
   ];
   let plan = cameraPlanDoc(answer.data, transcript.data, catalog, meta);
   let problems = check(plan);
@@ -269,14 +271,16 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     transcript: transcript.data,
     filler,
   });
-  // The color is the operator's (ADR 0043): a new cut keeps it, even of another recording; the
-  // first one starts with the brand's.
-  const color = planDoc
-    ? previous.success
-      ? previous.data.color
-      : undefined
-    : await firstColor(deps, edit.brandId);
-  if (color) plan = { ...plan, color };
+  // The color (ADR 0043): what the AI chose because the recording or a guide asked for it (ADR
+  // 0053, D1) wins; else a new cut keeps the operator's, even of another recording, and the first
+  // one starts with the brand's. The AI sees the current color within ±60: answering it back
+  // unchanged keeps the operator's exact one.
+  const operatorColor = previous.success ? previous.data.color : undefined;
+  const asked =
+    plan.color && !(operatorColor && sameBasicColor(plan.color, operatorColor)) ? plan.color : null;
+  const color = asked ?? (planDoc ? operatorColor : await firstColor(deps, edit.brandId));
+  const { color: _ai, ...rest } = plan;
+  plan = color ? { ...rest, color } : rest;
   // So is the style (C9).
   if (previous.success && previous.data.style) plan = { ...plan, style: previous.data.style };
   // And the types (ADR 0047) and how they come in (ADR 0048): one from before keeps the brand's.
@@ -461,6 +465,14 @@ async function firstLook(
     return plan.success ? [cameraLookOf(plan.data)] : [];
   });
   return lookOffer(recent, type.success ? type.data : null);
+}
+
+/** The AI's four controls (within ±60) say the same as the operator's color. */
+function sameBasicColor(ai: ColorSettings, operator: ColorSettings): boolean {
+  const near = (n: number) => Math.max(-60, Math.min(60, n));
+  return (["temperature", "saturation", "contrast", "brightness"] as const).every(
+    (key) => ai[key] === near(operator[key]),
+  );
 }
 
 /** The color a first cut starts with: the brand's (ADR 0043, K3), if it has a valid one. */

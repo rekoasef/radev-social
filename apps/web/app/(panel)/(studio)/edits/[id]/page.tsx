@@ -10,6 +10,7 @@ import {
   getCurrentEditDocument,
   getEdit,
   listBrandAssets,
+  listBrands,
   listEditAssets,
   listEditDocumentVersions,
   mediaFreeBytes,
@@ -17,6 +18,7 @@ import {
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
 import {
+  brandsNamedIn,
   CAMERA_MAX_RETURNS,
   cameraReviewDocSchema,
   colorSchema,
@@ -165,6 +167,14 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const brandColor = brand
     ? { name: brand.name, color: colorSchema.safeParse(brand.footageColor).data ?? null }
     : null;
+  // Without a brand, the AI knows nothing of one the recording names (ADR 0053, D1).
+  const unbranded =
+    watching && !edit.brandId && transcript.success
+      ? brandsNamedIn(
+          transcript.data,
+          (await listBrands(db)).map((b) => b.name),
+        )
+      : [];
   const view = describeEdit(edit);
   const zones: EditUploadZone[] = [
     ...(onCamera ? (["recording"] as const) : []),
@@ -195,6 +205,14 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           </span>
         </div>
         <DiskWarning freeBytes={free} />
+        {unbranded.length > 0 && (
+          <p className="border-l border-tally-amber pl-4 text-sm text-ink">
+            En la grabación nombrás {unbranded.join(" y ")}, pero esta edición no tiene marca: la IA
+            no conoce sus datos (voz, precios, casos) para escribir sobre{" "}
+            {unbranded.length > 1 ? "ellas" : "ella"}. Para que los use, creá la edición eligiendo
+            esa marca.
+          </p>
+        )}
 
         <details className="rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
           <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>

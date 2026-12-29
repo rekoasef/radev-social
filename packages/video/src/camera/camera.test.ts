@@ -38,6 +38,7 @@ import {
   type CameraPlanAnswer,
   cameraPlanDoc,
   cameraPlanDocSchema,
+  checkCameraOrders,
   checkCameraPlan,
   checkCameraTexts,
   mergeCatalog,
@@ -143,6 +144,8 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   logoAt: null,
   look: null,
   music: { beatAt: 14, silence: null },
+  orders: [],
+  color: null,
   removed: [],
   doubts: [],
   ...over,
@@ -1366,5 +1369,72 @@ describe("a circle by hand over something seen in a take (C6c)", () => {
     // The marker sounds when it starts to draw.
     const scratch = found?.sound.make.effects?.find((c) => c.kind === "scratch");
     expect(scratch?.at).toBeCloseTo(((cover?.from ?? 0) + (cover?.mark?.at ?? 0)) / 30);
+  });
+});
+
+describe("orders said in the recording (ADR 0053, D1)", () => {
+  const order = (over: Partial<NonNullable<CameraPlanAnswer["orders"]>[number]> = {}) => ({
+    first: 0,
+    last: 3,
+    asked: "Que se corte lo de antes de empezar",
+    keep: false,
+    done: true,
+    how: "Lo saqué.",
+    ...over,
+  });
+  const ordered = (orders: CameraPlanAnswer["orders"], over: Partial<CameraPlanAnswer> = {}) =>
+    checkCameraOrders(doc({ orders, ...over }), said);
+
+  it("takes an order whose words went out of the video", () => {
+    expect(ordered([order()])).toEqual([]);
+    expect(doc({ orders: [order()] }).orders).toEqual([order()]);
+  });
+
+  it("refuses an order whose words stayed, unless it is also for the audience", () => {
+    const stayed = ordered([order({ first: 4, last: 6, asked: "Una frase acá" })]);
+    expect(stayed).toHaveLength(1);
+    expect(stayed[0]?.order).toBe(0);
+    expect(stayed[0]?.message).toContain("4, 5, 6");
+    expect(ordered([order({ first: 4, last: 6, keep: true })])).toEqual([]);
+  });
+
+  it("refuses orders over words that do not exist, backwards or stepping on each other", () => {
+    expect(ordered([order({ first: 90, last: 92 })])[0]?.message).toContain("no existen");
+    expect(ordered([order({ first: 3, last: 1 })])[0]?.message).toContain("al revés");
+    expect(ordered([order(), order({ first: 2, last: 3 })])[0]?.message).toContain("se pisa");
+  });
+
+  it("drops only the bad order when it still has a problem", () => {
+    const plan = doc({ orders: [order(), order({ first: 4, last: 5, asked: "Otra" })] });
+    const kept = withoutBadParts(plan, checkCameraOrders(plan, said));
+    expect(kept?.orders?.map((o) => o.asked)).toEqual([order().asked]);
+    expect(kept?.pieces).toEqual(plan.pieces);
+  });
+
+  it("keeps the color the AI chose, with the other controls as filmed", () => {
+    const lit = doc({ color: { temperature: 5, saturation: 0, contrast: 0, brightness: 20 } });
+    expect(lit.color).toMatchObject({ temperature: 5, brightness: 20, greens: 0, whites: 0 });
+    expect(cameraPlanDocSchema.safeParse(lit).success).toBe(true);
+    expect(doc().color).toBeUndefined();
+  });
+
+  it("shows the AI its orders and the current color within its range", () => {
+    const plan = {
+      ...doc({ orders: [order()] }),
+      color: {
+        ...doc().color,
+        temperature: 90,
+        saturation: 0,
+        contrast: -80,
+        brightness: 10,
+        greens: 0,
+        blues: 0,
+        reds: 0,
+        whites: 0,
+      },
+    };
+    const json = JSON.parse(cameraPlanJson(plan, catalog));
+    expect(json.orders).toEqual([order()]);
+    expect(json.color).toEqual({ temperature: 60, saturation: 0, contrast: -60, brightness: 10 });
   });
 });

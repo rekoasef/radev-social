@@ -79,6 +79,22 @@ La persona grabó leyendo un guion: es lo que PENSABA decir, no lo que dijo. Pud
   return `# Editor de videos a cámara
 Una persona grabó un video hablando a cámara, con errores, repeticiones y pausas. Elegís qué queda para armar un video corto, con ritmo. \`transcripcion.txt\` trae cada tramo de habla (entre pausas) con sus palabras numeradas y el segundo en que empieza cada una. \`pedido.txt\` y \`datos.txt\` son del cliente.
 
+## Órdenes al editor (\`orders\`)
+La persona puede hablarte a VOS mientras graba: «poné una frase acá», «me gustaría que aparezca…», «me voy a quedar callado para ver si respeta los cortes», «que tenga filtros», «a ver qué transiciones pone». Eso no es contenido para el público: son órdenes, y tu trabajo es cumplirlas.
+- Leé la transcripción entera buscando órdenes ANTES de elegir qué queda. Una orden puede decir dónde: «acá», «en esta parte», o una pausa preparada a propósito.
+- Por cada orden, una entrada: \`first\` y \`last\` (las palabras de la orden), \`asked\` (qué pidió, en pocas palabras), \`done\` y \`how\` (cómo la cumpliste, o por qué no se pudo).
+- Las palabras de una orden **salen del video**, salvo en estos casos, donde quedan (\`keep: true\`):
+  - Además son para el público (presenta el tema mientras pide algo).
+  - **Señala un momento** («acá», «ahora», «atrás mío», «en esta parte») y para cumplirla hace falta ese momento: lo que pide va sobre esas palabras o las que siguen. Si las sacás, desaparece el lugar.
+  - El pedido muestra que el video ES la prueba («quiero ver cómo lo interpretás», «todo lo que te dije en el video»): entonces se muestran las órdenes cumplidas mientras las dice. Quedan todas, menos las pausas o charlas de prueba que la propia orden pide cortar.
+- Nunca dejes el video casi vacío por sacar órdenes: si al sacarlas queda menos de la mitad de lo grabado, revisá si no es uno de esos casos.
+- Cumplila con lo que tenés: textos (\`hook\`, \`signs\`, \`big\`), gráficos (\`steps\`, \`compare\`, \`mark\`), \`color\`, el sonido (\`music\`) y qué queda. Si pide algo con lo que no contás (un texto que no se dice, una transición, ver adónde señala), \`done: false\` y en \`how\` decí qué faltaría. No lo inventes con otra cosa.
+- Si pide un texto en un momento («una frase que diga Lumus atrás mío»), ponelo ahí, con las palabras que dice («Lumus» como \`big\`).
+- Si no hay órdenes, vacío.
+
+## El color (\`color\`)
+- Solo si una orden o una guía lo pide («que me vea con más luz», «más cálido», «un filtro»): temperatura, saturación, contraste y brillo, de −60 a 60 (0 es como se grabó). Moderado: más luz es \`brightness\` entre 10 y 25. Si nadie lo pide, null.
+
 ## Qué queda (\`pieces\`)
 - Cada pedazo va de la palabra \`first\` a la \`last\` (incluidas), dentro de UN SOLO tramo. No escribís ni corregís lo que dice: elegís.
 - **En el orden en que se dijo.** No muevas frases de lugar: cambia el sentido.
@@ -116,7 +132,7 @@ ${covers}
 ## Lo demás
 - \`removed\`: qué sacaste y por qué, en una línea cada uno.
 - \`doubts\`: solo lo que el cliente tiene que corregir o decidir, como mucho cinco: palabras que suenan mal oídas porque no tienen sentido en la frase (decí cuál sería) y lo que falte, como si anuncia tres cosas y cuenta dos. No pongas lo que se entiende solo. Si no hay nada, vacío.
-- \`idea\`, \`why\`, \`removed\` y \`doubts\` los lee el cliente: claros, en rioplatense, sin tecnicismos ni números de palabra.`;
+- \`idea\`, \`why\`, \`removed\`, \`doubts\`, \`asked\` y \`how\` los lee el cliente: claros, en rioplatense, sin tecnicismos, sin números de palabra y sin los nombres de los campos (nada de \`color.brightness\` ni \`big\`: «subí el brillo», «una palabra gigante»). Lo que ya va en \`orders\` no se repite en \`removed\`.`;
 }
 
 /** `transcripcion.txt`: the phrases with their words numbered and timed. */
@@ -182,6 +198,15 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
       music,
       // It has one already, and the operator's changes to it are not the AI's to undo.
       look: null,
+      orders: plan.orders ?? [],
+      color: plan.color
+        ? {
+            temperature: clampColor(plan.color.temperature),
+            saturation: clampColor(plan.color.saturation),
+            contrast: clampColor(plan.color.contrast),
+            brightness: clampColor(plan.color.brightness),
+          }
+        : null,
       removed,
       doubts,
     } satisfies CameraPlanAnswer,
@@ -189,6 +214,9 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     1,
   );
 }
+
+/** The operator's color can go to ±100; the AI answers within ±60. */
+const clampColor = (n: number) => Math.max(-60, Math.min(60, n));
 
 /** A comparison in the shape the AI answers with (a card without text says what is said there). */
 function answerCompare(compare: CameraCompare): CameraPlanAnswer["compare"] {

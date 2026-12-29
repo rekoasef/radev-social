@@ -17,6 +17,14 @@ import { openBrowser, renderMedia, renderStill, selectComposition } from "@remot
 // is tested with fakes. Lessons of V0: Chrome without `font-render-hinting` (the text measures like
 // the carousels), 2 browser tabs at once (the notebook's RAM), crf 23, ~4 min for 2 min of video.
 
+/**
+ * The cache of video frames that Remotion's compositor keeps while rendering. Unset, it takes half
+ * of the machine's memory: on the server (11.6 GB, the worker capped at 6 GB) the compositor grew
+ * to 4.4 GB next to Chrome and was killed every time (2026-12-28, ADR 0053 D0). With 1 GB, the
+ * worker capped at 6 GB peaked at 5.4; 512 MB is ~64 frames of a 1080×1920 recording read forward.
+ */
+export const VIDEO_CACHE_BYTES = 512 * 1024 * 1024;
+
 export type RenderJob = {
   props: PhotoVideoProps;
   /** The video's media folder: the images and audio are read from it (`staticFile`). */
@@ -125,6 +133,7 @@ export const remotionRenderer: VideoRenderer = {
           outputLocation: job.outFile,
           inputProps,
           concurrency: 2,
+          offthreadVideoCacheSizeInBytes: VIDEO_CACHE_BYTES,
           onProgress: ({ progress }) => onProgress?.(index, progress),
           puppeteerInstance: browser,
         });
@@ -173,6 +182,7 @@ export async function renderEdit(
       outputLocation: job.outFile,
       inputProps,
       concurrency: 2,
+      offthreadVideoCacheSizeInBytes: VIDEO_CACHE_BYTES,
       onProgress: ({ progress }) => onProgress?.(progress),
       puppeteerInstance: browser,
     });

@@ -56,3 +56,4 @@ Registro corto de decisiones importantes y su porqué. Formato: contexto, decisi
 | 0050 | Más efectos de sonido, en tres juegos | aceptada |
 | 0051 | Oficinas en la edición: la IA revisa su corte y lo corrige | aceptada |
 | 0052 | Biblioteca de edición: la IA elige el look de cada video a cámara | aceptada |
+| 0053 | Claude como editor de los videos a cámara | aceptada |
