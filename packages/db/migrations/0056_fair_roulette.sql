@@ -1,0 +1,1 @@
+ALTER TABLE "edit_assets" ADD COLUMN "faces" jsonb;

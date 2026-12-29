@@ -119,6 +119,7 @@ import { renderEdit } from "./edits/render";
 import { writeEditScript } from "./edits/script";
 import { transcribeEdit } from "./edits/transcribe";
 import { voiceEdit } from "./edits/voice";
+import { findFaces } from "./faces";
 import { drawFrames } from "./frames";
 import { draftGuide } from "./guide-draft";
 import { proposeIdeas } from "./ideas";
@@ -438,6 +439,8 @@ export async function startVideoWorker(): Promise<VideoWorker> {
               await mkdir(mediaPath(path), { recursive: true });
             },
             ffmpeg: (args) => runTool("ffmpeg", args),
+            findFaces: (path, video) =>
+              findFaces(path, video, (args) => runTool("ffmpeg", args), jobLog),
             ffprobe: async (path) => JSON.parse(await runTool("ffprobe", probeArgs(path))),
             now: () => new Date(),
             log: jobLog,

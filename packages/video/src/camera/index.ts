@@ -4,6 +4,7 @@ export * from "./brands";
 export * from "./cut";
 export * from "./edit";
 export * from "./export";
+export * from "./face-track";
 export * from "./look";
 export * from "./mark";
 export * from "./mix";

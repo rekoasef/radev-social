@@ -480,10 +480,12 @@ export function CameraCut({
               <p className="text-sm text-ink-dim">
                 {view.player.style === "sober"
                   ? "La cámara casi no se mueve: se acerca apenas en un corte sí y otro no."
-                  : "En cada corte la cámara se acerca o se aleja, y se acerca un poco más en la palabra fuerte, apuntando a la cara."}
-                {view.recordings.length === 1 && !view.recordings[0]?.faceMarked
-                  ? " Todavía no marcaste dónde está: se toma arriba y al centro."
-                  : ""}
+                  : "La cámara se acerca o se aleja en algunos cortes, y un poco más en la palabra fuerte, apuntando a la cara."}
+                {view.recordings.length !== 1 || view.recordings[0]?.faceMarked
+                  ? ""
+                  : view.recordings[0]?.faceFollowed
+                    ? " Sigue tu cara sola: marcala solo si querés que se quede en un punto."
+                    : " Todavía no marcaste dónde está: se toma arriba y al centro."}
               </p>
               {view.recordings.length > 1 && (
                 <ul className="flex flex-col gap-1 text-xs text-ink-dim">
@@ -492,7 +494,9 @@ export function CameraCut({
                       Grabación {i + 1} ({recording.ref}):{" "}
                       {recording.faceMarked
                         ? "cara marcada"
-                        : "sin marcar, se toma arriba al centro"}
+                        : recording.faceFollowed
+                          ? "sigue tu cara sola"
+                          : "sin marcar, se toma arriba al centro"}
                     </li>
                   ))}
                 </ul>

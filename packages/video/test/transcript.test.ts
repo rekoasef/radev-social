@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTranscript,
-  parseSilences,
+  findSilences,
+  LEVEL_SECONDS,
   silenceThreshold,
+  soundLevels,
   soundStretches,
   transcriptWords,
   whisperWords,
@@ -20,21 +22,37 @@ const output = (...tokens: [string, number][]) => ({
 const at = (word: string, end: number) => ({ word, end });
 
 describe("silences", () => {
-  it("measures silence against the recording's own loudness, with a floor", () => {
-    expect(silenceThreshold("[x] mean_volume: -21.9 dB\n[x] max_volume: -3 dB")).toBeCloseTo(-35.9);
-    expect(silenceThreshold("mean_volume: -60.0 dB")).toBe(-50);
+  /** Windows at a level, for some seconds; the noise goes up and down a bit, as a room's does. */
+  const during = (seconds: number, level: number) =>
+    Array.from({ length: Math.round(seconds / LEVEL_SECONDS) }, (_, i) => level + (i % 3) - 1);
+
+  it("measures how loud each window is", () => {
+    const loud = Int16Array.from({ length: 480 }, () => 16_384);
+    const levels = soundLevels(Int16Array.from([...loud, ...new Array(480).fill(0)]), 16_000);
+    expect(levels[0]).toBeCloseTo(-6, 0);
+    expect(levels[1]).toBe(-70);
   });
 
-  it("reads them from ffmpeg, also one that starts before 0 or never ends", () => {
-    const log = [
-      "[silencedetect] silence_start: -0.01",
-      "[silencedetect] silence_end: 1.5 | silence_duration: 1.51",
-      "[silencedetect] silence_start: 8.2",
-    ].join("\n");
-    expect(parseSilences(log, 10)).toEqual([
-      { start: 0, end: 1.5 },
-      { start: 8.2, end: 10 },
-    ]);
+  it("finds the pauses of a noisy room, a quiet one and one with its noise removed (ADR 0053)", () => {
+    for (const noise of [-44, -60, -90]) {
+      const levels = [...during(3, -25), ...during(1.2, noise), ...during(3, -25)];
+      const [silence, ...others] = findSilences(levels, 7.2);
+      expect(others).toEqual([]);
+      expect(silence?.start).toBeCloseTo(3, 1);
+      expect(silence?.end).toBeCloseTo(4.2, 1);
+    }
+  });
+
+  it("leaves out the breaths, and lasts until the end if nobody speaks again", () => {
+    const levels = [...during(2, -25), ...during(0.15, -45), ...during(2, -25), ...during(2, -45)];
+    const silences = findSilences(levels, 6.15);
+    expect(silences).toHaveLength(1);
+    expect(silences[0]?.end).toBeCloseTo(6.15, 1);
+  });
+
+  it("finds none when the sound never goes down", () => {
+    expect(silenceThreshold(during(5, -20))).toBeNull();
+    expect(findSilences(during(5, -20), 5)).toEqual([]);
   });
 });
 
@@ -66,6 +84,11 @@ describe("whisperWords", () => {
     expect(words).toEqual([at("¿cómo?", 1.2), at("se", 3.2)]);
   });
 
+  it("does not let the end of a word fall in the pause after it", () => {
+    const words = whisperWords(output([" atrás", 1838], [" mí", 1862], ["o", 1962]));
+    expect(words).toEqual([at("atrás", 18.38), at("mío", 18.62)]);
+  });
+
   it("refuses an output without aligned times or of another shape", () => {
     expect(() => whisperWords(output([" hola", -1]))).toThrow("alineados");
     expect(() => whisperWords({ text: "hola" })).toThrow();
@@ -81,7 +104,7 @@ describe("buildTranscript", () => {
   ];
 
   it("puts each word on its stretch, starting where the one before ends", () => {
-    const heard = [at("la", 1.4), at("tela", 3.1), at("se", 7.3), at("estira", 8.8)];
+    const heard = [at("la", 2.1), at("tela", 3.1), at("se", 7.6), at("estira", 8.8)];
     const { transcript, dropped } = buildTranscript(heard, stretches, 10);
     expect(dropped).toEqual([]);
     expect(transcript.phrases.map((p) => p.words.map((w) => w.word))).toEqual([
@@ -90,12 +113,21 @@ describe("buildTranscript", () => {
       ["se", "estira"],
     ]);
     expect(transcriptWords(transcript)).toEqual([
-      { word: "la", start: 1, end: 1.4 },
-      { word: "tela", start: 1.4, end: 3 },
-      { word: "se", start: 7, end: 7.3 },
-      { word: "estira", start: 7.3, end: 8.8 },
+      { word: "la", start: expect.closeTo(1.34, 5), end: 2.1 },
+      { word: "tela", start: 2.1, end: 3 },
+      { word: "se", start: 7, end: 7.6 },
+      { word: "estira", start: 7.6, end: 8.8 },
     ]);
     expect(transcript.phrases.flatMap((p) => p.words.map((w) => w.id))).toEqual([0, 1, 2, 3]);
+  });
+
+  it("leaves a pause before a word out of it, instead of stretching it (ADR 0053)", () => {
+    const heard = [at("bien", 0.5), at("para", 6.4)];
+    const { transcript } = buildTranscript(heard, [{ start: 0, end: 7 }], 7);
+    const [bien, para] = transcriptWords(transcript);
+    expect(bien?.end).toBe(0.5);
+    expect(para?.end).toBe(6.4);
+    expect(para?.start).toBeGreaterThan(5);
   });
 
   it("drops the words heard where nobody speaks", () => {

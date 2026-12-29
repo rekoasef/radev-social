@@ -48,6 +48,7 @@ const asset = (ref: string, over: Partial<EditAsset> = {}): EditAsset => ({
   height: 1920,
   preparedFile: `edits/e1/prepared/${ref}.mp4`,
   frames: [],
+  faces: null,
   preparedAt: at,
   problem: null,
   createdAt: at,

@@ -199,8 +199,8 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
         }
       : {}),
   };
-  // To know when not to cover the person (they are showing something).
-  const images = hasCatalog ? await frames(deps, recordings) : [];
+  // What they do while they talk: what they show or point at, where they are (ADR 0053, D2).
+  const images = await frames(deps, recordings);
   const ask = (prompt: string) =>
     deps.ai.run(edit, {
       task: "edit.plan",

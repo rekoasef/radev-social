@@ -49,6 +49,7 @@ const asset = (id: string, ref: string, over: Partial<EditAsset> = {}): EditAsse
   height: 1920,
   preparedFile: `edits/e1/prepared/${ref}.mp4`,
   frames: [0.2, 0.7].map((t) => ({ at: t, file: `edits/e1/frames/${ref}/${t}.jpg` })),
+  faces: null,
   preparedAt: at,
   problem: null,
   createdAt: at,
@@ -217,7 +218,8 @@ describe("planCameraEdit", () => {
     const t = setup([cut({ covers: [] })], { assets: [recording] });
     expect(await t.run()).toBe("planned");
     expect(t.requests).toHaveLength(1);
-    expect(t.requests[0]?.images).toEqual([]);
+    // It still sees the person: what they point at, where they are (ADR 0053, D2).
+    expect(t.requests[0]?.images?.map((i) => i.id)).toEqual(["grabacion@0.2", "grabacion@0.7"]);
     expect(t.calls.saved).toEqual([]);
   });
 

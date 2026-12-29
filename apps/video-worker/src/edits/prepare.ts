@@ -44,6 +44,11 @@ export type PrepareEditDeps = {
   absolute(relativePath: string): string;
   ensureDir(relativePath: string): Promise<void>;
   ffmpeg(args: readonly string[]): Promise<unknown>;
+  /** Where the face is all along a recording; null if it cannot be followed. */
+  findFaces(
+    absolutePath: string,
+    video: { seconds: number; width: number; height: number },
+  ): Promise<PreparedAsset["faces"]>;
   /** The JSON of ffprobe for an absolute path. */
   ffprobe(absolutePath: string): Promise<unknown>;
   now(): Date;
@@ -135,7 +140,7 @@ async function prepareAsset(
 
   const frames: EditAssetFrame[] = [];
   if (asset.kind === "video" || asset.kind === "photo") {
-    const times = asset.kind === "video" ? framePlan(measured.seconds ?? 0) : [0];
+    const times = asset.kind === "video" ? framePlan(measured.seconds ?? 0, asset.recording) : [0];
     await deps.ensureDir(`${folder}/frames/${asset.ref}`);
     for (const at of times) {
       const file = `${folder}/${editFramePath(asset.ref, at)}`;
@@ -143,6 +148,17 @@ async function prepareAsset(
       frames.push({ at, file });
     }
   }
+  // Without it the camera looks at one point, as before: no reason to lose the recording.
+  const { seconds, width, height } = measured;
+  const faces =
+    asset.recording && asset.kind === "video" && seconds && width && height
+      ? await deps
+          .findFaces(deps.absolute(proxy ?? prepared), { seconds, width, height })
+          .catch((error) => {
+            deps.log.warn("face not followed", { ref: asset.ref, error });
+            return null;
+          })
+      : null;
   const timed = asset.kind === "video" || asset.kind === "music" || asset.kind === "voice";
   return {
     seconds: timed ? measured.seconds : null,
@@ -150,5 +166,6 @@ async function prepareAsset(
     height: measured.height,
     preparedFile: prepared,
     frames,
+    faces,
   };
 }

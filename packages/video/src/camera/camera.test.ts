@@ -32,6 +32,7 @@ import {
   tidyCameraTexts,
   toggleStrong,
 } from "./edit";
+import { faceOnTrack, smoothTrack, usableTrack } from "./face-track";
 import { coverDrift, markBoxOf, markInFrame, pointInTake, undrift } from "./mark";
 import {
   type CameraCatalog,
@@ -49,13 +50,16 @@ import {
 } from "./plan";
 import { cameraPlanJson, cameraTranscriptText } from "./prompts";
 import {
+  type CameraPerson,
   type CameraVideoPropsInput,
   cameraVideoFrames,
   cameraVideoProps,
+  faceAt,
   withCameraSound,
 } from "./props";
 import {
   CAMERA_FAR,
+  CAMERA_HOLD,
   CAMERA_NEAR,
   cameraShots,
   coverEntrances,
@@ -589,17 +593,71 @@ describe("the camera on the person", () => {
   const plan = doc({ strong: [9, 30] });
   const pieces = cutPieces(said, plan.pieces);
 
-  it("goes closer and farther on every cut, and in on a strong word", () => {
-    const shots = cameraShots(plan, said, pieces, []);
-    expect(shots.filter((s) => !s.soft).map((s) => [s.at, s.zoom])).toEqual(
+  it("goes closer and farther on the cuts, and in on a strong word", () => {
+    const bare = cameraShots(doc({ strong: [] }), said, pieces, []);
+    expect(bare.map((s) => [s.at, s.zoom])).toEqual(
       pieces.map((p, i) => [p.from, i % 2 ? CAMERA_NEAR : CAMERA_FAR]),
     );
+    const shots = cameraShots(plan, said, pieces, []);
     const moves = shots.filter((s) => s.soft);
-    expect(moves.map((s) => s.at)).toEqual([
-      wordFrame(said, pieces, 9, "start"),
-      wordFrame(said, pieces, 30, "start"),
-    ]);
+    // The other strong word comes right after a cut that already moved.
+    expect(moves.map((s) => s.at)).toEqual([wordFrame(said, pieces, 9, "start")]);
     expect(moves[0]?.zoom).toBeCloseTo(CAMERA_FAR + 0.22);
+  });
+
+  it("leaves time between one move and the next: a cut right after only hides its jump (ADR 0053)", () => {
+    // A cut every second, as in a talk with many pauses taken out.
+    const quick = Array.from({ length: 12 }, (_, i) => ({
+      first: i,
+      last: i,
+      from: i * 30,
+      frames: 30,
+      source: i * 60,
+    }));
+    const shots = cameraShots(doc({ strong: [] }), said, quick, []);
+    const noticed = shots.filter((s, i) => Math.abs(s.zoom - (shots[i - 1]?.zoom ?? 0)) > 0.25);
+    for (const [i, shot] of noticed.slice(2).entries()) {
+      expect(shot.at - (noticed[i + 1]?.at ?? 0)).toBeGreaterThanOrEqual(CAMERA_HOLD);
+    }
+    expect(shots.every((s, i) => i === 0 || s.zoom !== shots[i - 1]?.zoom)).toBe(true);
+  });
+
+  it("does not bring closer a face that already is, and never shows an edge for it", () => {
+    const zoom = (h: number) =>
+      Math.max(...cameraShots(plan, said, pieces, [], "lively", () => h).map((s) => s.zoom));
+    expect(zoom(0.12)).toBeGreaterThan(CAMERA_FAR);
+    expect(zoom(0.3)).toBeCloseTo(0.38 / 0.3);
+    expect(zoom(0.6)).toBe(1);
+  });
+
+  it("follows the face where it is on each second, softly, unless the operator marked it", () => {
+    const track = Array.from({ length: 81 }, (_, i) => ({
+      at: i / 4,
+      x: i < 40 ? 0.5 : 0.8,
+      y: 0.4,
+      h: 0.2,
+    }));
+    expect(faceOnTrack(track, 5)?.x).toBe(0.5);
+    expect(faceOnTrack(track, 9.875)?.x).toBeCloseTo(0.65);
+    expect(faceOnTrack(track, 99)?.x).toBe(0.8);
+    expect(faceOnTrack([], 1)).toBeNull();
+    const soft = smoothTrack(track);
+    const steps = soft.slice(1).map((s, i) => Math.abs(s.x - (soft[i]?.x ?? 0)));
+    expect(Math.max(...steps)).toBeLessThan(0.08);
+    expect(usableTrack(track, 100)).toHaveLength(81);
+    expect(usableTrack(track.slice(0, 20), 100)).toBeNull();
+
+    const props = {
+      people: [{ face: { x: 0.5, y: 0.38 }, track } as CameraPerson],
+      pieces: [
+        { from: 0, frames: 60, source: 60, person: 0 },
+        { from: 60, frames: 60, source: 450, person: 0 },
+      ],
+    };
+    expect(faceAt(props, 30)?.x).toBe(0.5);
+    expect(faceAt(props, 60)?.x).toBe(0.8);
+    const marked = [{ face: { x: 0.3, y: 0.3 } } as CameraPerson];
+    expect(faceAt({ ...props, people: marked }, 60)).toEqual({ x: 0.3, y: 0.3 });
   });
 
   it("does not move in on a strong word under a take, or right at the start of a piece", () => {
@@ -698,6 +756,16 @@ describe("putting a take by hand", () => {
 });
 
 describe("the texts over the video", () => {
+  it("refuses a piece of a sentence as the text at the start or the end card (ADR 0053)", () => {
+    const wrong = (closing: string) =>
+      checkCameraTexts(doc({ closing }), said).filter((p) => p.text === "closing").length;
+    expect(wrong("Que sea un poco creativo")).toBe(1);
+    expect(wrong("Un editor con")).toBe(1);
+    expect(wrong("Un editor con inteligencia artificial")).toBe(0);
+    expect(wrong("¿Qué estás esperando?")).toBe(0);
+    expect(wrong("Porqué elegirnos")).toBe(0);
+  });
+
   const counted = () =>
     doc({
       hook: "Así se hace una bolsa",

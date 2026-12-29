@@ -26,6 +26,7 @@ const asset = (id: string, ref: string, over: Partial<EditAsset> = {}): EditAsse
   height: 1920,
   preparedFile: `edits/e1/prepared/${ref}.mp4`,
   frames: [],
+  faces: null,
   preparedAt: at,
   problem: null,
   createdAt: at,
@@ -238,7 +239,7 @@ describe("cameraCutView", () => {
       },
     ]);
     expect(cut?.recordings).toEqual([
-      { id: "rec", ref: "v1", width: 1080, height: 1920, faceMarked: false },
+      { id: "rec", ref: "v1", width: 1080, height: 1920, faceMarked: false, faceFollowed: false },
     ]);
     // A vertical recording fills a vertical video: the camera moves, aiming at the default face.
     expect(cut?.player.people[0]?.face).toMatchObject({ x: 0.5 });

@@ -816,6 +816,26 @@ function numbersIn(text: string, articles: boolean): Set<string> {
   return found;
 }
 
+/** Words that leave a phrase hanging at its end: they announce something that does not come. */
+const HANGING_END = new Set(
+  "a al ante con de del desde el en entre es hacia hasta la las lo los mi me o para pero por porque que se si sin sobre su sus te tu un una unas unos y".split(
+    " ",
+  ),
+);
+/** And at its start: they go on from something that is not there («QUE SEA un poco creativo»). */
+const HANGING_START = new Set("al del e o ni pero porque pues que sea y".split(" "));
+
+/** What makes a text a piece of a sentence and not an idea, or null (ADR 0053). */
+function hanging(text: string, end = true): string | null {
+  const words = text.split(/\s+/).filter((w) => letters(w) !== "");
+  // «¿Qué…?», with its accent, does start an idea.
+  const [first, last] = [words[0] ?? "", words.at(-1) ?? ""];
+  if (HANGING_START.has(letters(first)) && !/[áéíóú]/i.test(first)) return `empieza con «${first}»`;
+  if (end && HANGING_END.has(letters(last)) && !/[áéíóú]/i.test(last))
+    return `termina en «${last}»`;
+  return null;
+}
+
 /**
  * What is wrong with the texts the AI wrote over the video (empty = good): a sign over a word that
  * did not stay or out of order, and a number that was not said (the AI never invents numbers). A
@@ -848,6 +868,15 @@ export function checkCameraTexts(
         text,
       });
     }
+    const loose = value ? hanging(value) : null;
+    if (number === undefined && loose) {
+      const name = text === "hook" ? "El texto del comienzo" : "La frase de la placa final";
+      problems.push({
+        message: `${name} («${value}») ${loose}: es un pedazo de frase. Tiene que entenderse solo, sin haber visto el video; si no hay una así, dejalo vacío.`,
+        cover: null,
+        text,
+      });
+    }
   }
   let before = -1;
   for (const [i, sign] of (plan.signs ?? []).entries()) {
@@ -876,6 +905,9 @@ export function checkCameraTexts(
   return problems;
 }
 
+/** The least time between two big words, in seconds: the camera opens for each one (ADR 0053). */
+const CAMERA_BIG_GAP = 5;
+
 /**
  * The big words (C7): said as they are written, from their word on, with the person in sight (no
  * take over them), and not while the text at the start, a sign, the steps or the comparison are there.
@@ -896,6 +928,7 @@ function checkCameraBig(
   ];
   const problems: CameraPlanProblem[] = [];
   let before = -1;
+  let last = Number.NEGATIVE_INFINITY;
   for (const [i, { at, text }] of big.entries()) {
     const words = text.split(/\s+/).filter((w) => letters(w) !== "");
     const ids = words.map((_, n) => at + n);
@@ -911,6 +944,9 @@ function checkCameraBig(
     else if (words.some((w, n) => letters(w) !== letters(heard.get(at + n) ?? "")))
       why = "no es lo que se dice desde esa palabra: copialo tal cual.";
     else if (at <= before) why = "no va en orden o se pisa con la anterior.";
+    else if (hanging(text)) why = `${hanging(text)}: sola en pantalla no dice nada.`;
+    else if (second(at) - last < CAMERA_BIG_GAP)
+      why = `viene a menos de ${CAMERA_BIG_GAP} segundos de la anterior: dejá la que más pesa.`;
     else if (ids.some((id) => coverOfWord(plan, id)))
       why = "hay una toma encima: ahí no se ve a la persona.";
     else if (plan.hook && second(at) < CAMERA_HOOK_SECONDS)
@@ -918,7 +954,10 @@ function checkCameraBig(
     else if (signNear) why = "se pisa con un cartel.";
     else if (spans.some((s) => s && at <= s.last && at + words.length > s.first))
       why = "se pisa con los pasos o la comparación.";
-    else before = at + words.length - 1;
+    else {
+      before = at + words.length - 1;
+      last = second(at);
+    }
     if (why) {
       problems.push({
         message: `La palabra gigante «${text}» (palabra ${at}): ${why}`,

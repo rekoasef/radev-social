@@ -1,6 +1,6 @@
 // What is said in a recording and when (ADR 0037, C1): Whisper's words placed on the stretches of
-// sound that ffmpeg finds. It serves the on-camera videos, the client's own audio (E6) and the
-// operator's voice (ADR 0033). No I/O: the worker runs ffmpeg and Whisper.
+// sound between its pauses. It serves the on-camera videos, the client's own audio (E6) and the
+// operator's voice (ADR 0033). No I/O: the worker reads the audio and runs Whisper.
 //
 // What the first real recording taught (spikes/video-camera, 2026-12-14):
 // - Whisper's plain word times are off by 0.6 s; aligned (DTW), a word's END is right to ~0.06 s.
@@ -48,8 +48,8 @@ export type Transcript = z.infer<typeof transcriptSchema>;
 const PAUSE_SECONDS = 0.45;
 /** Shorter sounds are clicks. */
 const MIN_SOUND_SECONDS = 0.12;
-/** The shortest silence ffmpeg reports. */
-export const MIN_SILENCE_SECONDS = 0.25;
+/** The shortest silence that counts. */
+const MIN_SILENCE_SECONDS = 0.25;
 /** How far from its stretch a word's end may fall (the aligned times are not exact). */
 const EARLY_SECONDS = 0.1;
 const LATE_SECONDS = 0.25;
@@ -60,29 +60,63 @@ const SAME_INSTANT_SECONDS = 0.03;
  * the «gracias» that Whisper added after a phrase, 0.011.
  */
 const MIN_LETTER_SECONDS = 0.02;
+/** Nor slower than this: what is over is a pause, left before the word. */
+const longestWord = (word: string) => 0.5 + 0.13 * lettersOf(word);
 
-/**
- * The level (dB) under which there is silence, from what ffmpeg's `volumedetect` prints: relative to
- * the recording's own loudness, so a quiet room and a street both work.
- */
-export function silenceThreshold(volumedetect: string): number {
-  const mean = Number(/mean_volume: (-?[\d.]+)/.exec(volumedetect)?.[1] ?? -20);
-  return Math.max(-50, mean - 14);
+const lettersOf = (word: string) => word.replace(/[^\p{L}\p{N}]/gu, "").length;
+
+/** The windows the recording's loudness is measured in. */
+export const LEVEL_SECONDS = 0.03;
+/** Digital silence counts as this (dB): a recording with its noise removed has no floor of its own. */
+const QUIETEST = -70;
+/** With less than this (dB) between the noise and the voice (loud music under it), nothing is a pause. */
+const LEAST_RANGE = 9;
+/** How far up from the noise to the voice the limit is, and how much above the noise at least (dB). */
+const ABOVE_NOISE = { part: 0.3, least: 4 } as const;
+
+/** How loud each window of a recording is, in dB (RMS), from its 16-bit samples. */
+export function soundLevels(samples: Int16Array, rate: number): number[] {
+  const size = Math.max(1, Math.round(LEVEL_SECONDS * rate));
+  const levels: number[] = [];
+  for (let at = 0; at < samples.length; at += size) {
+    const end = Math.min(samples.length, at + size);
+    let sum = 0;
+    for (let i = at; i < end; i++) sum += (samples[i] ?? 0) ** 2;
+    const level = 20 * Math.log10(Math.sqrt(sum / (end - at)) / 32_768);
+    levels.push(Math.max(QUIETEST, level));
+  }
+  return levels;
 }
 
-/** The silences that ffmpeg's `silencedetect` prints. One still open at the end lasts until the end. */
-export function parseSilences(silencedetect: string, seconds: number): Span[] {
+/**
+ * The level (dB) under which there is silence, or null if the recording has no pauses to tell apart.
+ * It goes up from the room's own noise and not down from the voice: with a noisy room the limit was
+ * under the noise and no pause was found (2026-12-28, ADR 0053). Measured by windows because the
+ * noise's loose peaks go over any limit that sits below the voice.
+ */
+export function silenceThreshold(levels: readonly number[]): number | null {
+  const sorted = [...levels].sort((a, b) => a - b);
+  const at = (part: number) => sorted[Math.floor((sorted.length - 1) * part)] ?? QUIETEST;
+  const [noise, voice] = [at(0.05), at(0.9)];
+  if (voice - noise < LEAST_RANGE) return null;
+  return noise + Math.max(ABOVE_NOISE.least, (voice - noise) * ABOVE_NOISE.part);
+}
+
+/** The pauses of a recording, from how loud each of its windows is. */
+export function findSilences(levels: readonly number[], seconds: number): Span[] {
+  const limit = silenceThreshold(levels);
+  if (limit === null) return [];
   const silences: Span[] = [];
-  let start: number | null = null;
-  for (const match of silencedetect.matchAll(/silence_(start|end): (-?[\d.]+)/g)) {
-    const at = Math.min(seconds, Math.max(0, Number(match[2])));
-    if (match[1] === "start") start = at;
-    else if (start !== null) {
-      silences.push({ start, end: at });
-      start = null;
+  let from: number | null = null;
+  for (let i = 0; i <= levels.length; i++) {
+    const quiet = i < levels.length && (levels[i] ?? 0) < limit;
+    if (quiet) from ??= i;
+    else if (from !== null) {
+      const span = { start: from * LEVEL_SECONDS, end: Math.min(seconds, i * LEVEL_SECONDS) };
+      if (span.end - span.start >= MIN_SILENCE_SECONDS) silences.push(span);
+      from = null;
     }
   }
-  if (start !== null) silences.push({ start, end: seconds });
   return silences;
 }
 
@@ -110,6 +144,9 @@ const whisperOutputSchema = z.object({
   ),
 });
 
+/** The most between two pieces of the same word (seconds). */
+const MOST_INSIDE_WORD = 0.6;
+
 type WordEnd = { word: string; end: number };
 
 /**
@@ -129,7 +166,8 @@ export function whisperWords(output: unknown): WordEnd[] {
       if (token.text.startsWith(" ") || !last) words.push({ word: text, end });
       else {
         last.word += text;
-        if (/[\p{L}\p{N}]/u.test(text)) last.end = end;
+        // A piece of a word far after the rest fell in the pause that follows («mí» + «o», 1 s later).
+        if (/[\p{L}\p{N}]/u.test(text) && end - last.end < MOST_INSIDE_WORD) last.end = end;
       }
     }
   }
@@ -167,7 +205,7 @@ export function buildTranscript(
     for (let last = words.length - 1; last > 0; last--) {
       const [before, word] = [words[last - 1], words[last]];
       if (!before || !word) break;
-      const letters = word.word.replace(/[^\p{L}\p{N}]/gu, "").length;
+      const letters = lettersOf(word.word);
       if (Math.min(span.end, word.end) - before.end >= letters * MIN_LETTER_SECONDS) break;
       dropped.push(word);
       words.pop();
@@ -176,13 +214,15 @@ export function buildTranscript(
 
   let id = 0;
   const phrases = placed.map(({ span, words }) => {
-    // Each word starts where the one before ends: Whisper only aligns the ends.
+    // Each word starts where the one before ends (Whisper only aligns the ends), unless it would last
+    // longer than anyone takes to say it.
     let from = span.start;
     return {
       ...span,
       words: words.map(({ word, end }) => {
-        const start = from;
-        from = Math.min(span.end, Math.max(start, end, span.start + 0.05));
+        const before = from;
+        from = Math.min(span.end, Math.max(before, end, span.start + 0.05));
+        const start = Math.max(before, from - longestWord(word));
         return { id: id++, word, start, end: from };
       }),
     };

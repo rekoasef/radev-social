@@ -5,10 +5,12 @@ import {
   type CameraVideoProps,
   EDIT_FPS,
   EDIT_SIZE,
+  faceAt,
   type Matte,
   matteSize,
   personAt,
   placeBehind,
+  underFace,
 } from "@radev/video";
 import type { Logger } from "../logger";
 import type { CutOut } from "../matte";
@@ -85,9 +87,19 @@ export async function placeTextsBehind(
             await deps.write(`${folder}/${masks}/${f}.png`, maskPng(matte));
           }
         }
+        // In front, it goes under the chin if there is room before the captions.
+        const { captions, format, type } = props;
+        const frame = EDIT_SIZE[format];
+        const under = place?.behind
+          ? null
+          : underFace(
+              faceAt(props, text.from + Math.floor(text.frames / 2)),
+              behindBlock(text.text, type, frame).height / frame.height,
+              captions.settings.show ? captions.settings.y - 0.05 : 0.85,
+            );
         behind.push({
           ...text,
-          top: place?.top ?? text.top,
+          top: under ?? place?.top ?? text.top,
           masks: place?.behind ? masks : null,
         });
       }

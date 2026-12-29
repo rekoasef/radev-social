@@ -25,6 +25,7 @@ import { and, asc, count, desc, eq, exists, inArray, isNull, lt, ne, sql } from 
 import {
   type Edit,
   type EditAsset,
+  type EditAssetFace,
   type EditAssetFrame,
   type EditDocument,
   type EditFailureRecord,
@@ -355,6 +356,8 @@ export type PreparedAsset = {
   /** Relative to MEDIA_DIR. */
   preparedFile: string;
   frames: EditAssetFrame[];
+  /** Only a recording's. */
+  faces: EditAssetFace[] | null;
 };
 
 /** The worker measured a file and made its copy. */

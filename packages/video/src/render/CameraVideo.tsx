@@ -34,6 +34,7 @@ import {
   type CameraCompareProps,
   type CameraVideoProps,
   cameraVideoFrames,
+  faceAt,
   personAt,
 } from "../camera/props";
 import { type CoverEnter, personMove, zoomAt } from "../camera/shots";
@@ -142,7 +143,7 @@ const CAMERA_SPRING: Record<CameraStyle, { damping: number; stiffness: number }>
 function useCamera(props: CameraProps) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
-  const face = personAt(props, frame)?.face;
+  const face = faceAt(props, frame);
   if (!face || props.shots.length === 0) return null;
   let shot = props.shots[0];
   for (const s of props.shots) if (s.at <= frame) shot = s;

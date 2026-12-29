@@ -14,6 +14,7 @@ export const PREPARED_PHOTO_SIDE = 2160;
 /** The frames the AI and the plan's thumbnails see. */
 export const FRAME_SIDE = 384;
 const MAX_FRAMES = 40;
+const MAX_RECORDING_FRAMES = 90;
 
 const streamSchema = z.object({
   codec_type: z.string(),
@@ -179,12 +180,16 @@ export function prepareArgs(
 
 /**
  * The seconds of a video the AI looks at: twice a second in a short take (where things happen,
- * as in the spike), spread out in a long one, never more than 40.
+ * as in the spike), spread out in a long one, never more than 40. A recording of somebody talking, once
+ * a second: with one every four, the AI did not see what they pointed at (ADR 0053, D2).
  */
-export function framePlan(seconds: number): number[] {
-  const step = Math.max(seconds <= 20 ? 0.5 : Math.ceil(seconds / 24), seconds / MAX_FRAMES);
+export function framePlan(seconds: number, recording = false): number[] {
+  const most = recording ? MAX_RECORDING_FRAMES : MAX_FRAMES;
+  const step = recording
+    ? Math.max(1, seconds / most)
+    : Math.max(seconds <= 20 ? 0.5 : Math.ceil(seconds / 24), seconds / most);
   const times: number[] = [];
-  for (let at = 0.2; at < seconds - 0.05 && times.length < MAX_FRAMES; at += step) {
+  for (let at = 0.2; at < seconds - 0.05 && times.length < most; at += step) {
     times.push(Math.round(at * 10) / 10);
   }
   return times.length > 0 ? times : [0];

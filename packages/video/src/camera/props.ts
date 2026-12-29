@@ -10,6 +10,7 @@ import { type CameraAccent, cameraAccents } from "./accents";
 import { bigTop, fillOf, headFromFace, openShots } from "./big";
 import { cutCovers, cutFrames, cutPieces, wordFrame } from "./cut";
 import { type CameraCaptionWord, cameraCaptionsOf, cameraCaptionWords } from "./edit";
+import { type FaceSample, faceOnTrack, smoothTrack } from "./face-track";
 import { markInFrame } from "./mark";
 import {
   CAMERA_TAKES_VOLUME,
@@ -66,6 +67,11 @@ export type CameraPerson = {
    */
   face: CameraFace | null;
   /**
+   * The face all along the recording, in the frame, by the second of the recording (ADR 0053, D2):
+   * the camera follows it. None: it was not found, or the operator marked a point.
+   */
+  track?: FaceSample[];
+  /**
    * The voice cleaned for the export (`cameraVoiceFile`), on the recording's timeline, instead of
    * the recording's own sound; null in the panel.
    */
@@ -81,6 +87,20 @@ export function personAt(
 ): CameraPerson | null {
   const piece = props.pieces.filter((p) => p.from <= frame).at(-1) ?? props.pieces[0];
   return props.people[piece?.person ?? 0] ?? null;
+}
+
+/** Where the face is on a frame of the video; null: there the camera does not move. */
+export function faceAt(
+  props: Pick<CameraVideoProps, "people" | "pieces">,
+  frame: number,
+): CameraFace | null {
+  const person = personAt(props, frame);
+  if (!person?.face || !person.track) return person?.face ?? null;
+  const piece = props.pieces.filter((p) => p.from <= frame).at(-1) ?? props.pieces[0];
+  if (!piece) return person.face;
+  // After the talk (the end card) it stays where it ended.
+  const since = Math.min(piece.frames - 1, Math.max(0, frame - piece.from));
+  return faceOnTrack(person.track, (piece.source + since) / EDIT_FPS) ?? person.face;
 }
 
 /** A sign on its word; `top`, from 0 to 1 down the frame, is set with the camera (`signTop`). */
@@ -279,12 +299,21 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     const asset = recordings[i];
     const size = { width: asset?.width ?? 0, height: asset?.height ?? 0 };
     const framing = editFraming(edit.format, size.width, size.height);
-    const face = markedFace(plan, part.assetId) ?? DEFAULT_FACE;
+    const marked = markedFace(plan, part.assetId);
+    const face = marked ?? DEFAULT_FACE;
+    const track =
+      !marked && framing === "cover" && asset?.faces?.length
+        ? smoothTrack(asset.faces).flatMap((sample): FaceSample[] => {
+            const at = faceInFrame(sample, size, EDIT_SIZE[edit.format]);
+            return at ? [{ at: sample.at, x: at.x, y: at.y, h: at.h ?? sample.h }] : [];
+          })
+        : null;
     return {
       asset: part.assetId,
       src: asset ? src(asset) : "",
       framing,
       face: framing === "cover" ? faceInFrame(face, size, EDIT_SIZE[edit.format]) : null,
+      ...(track?.length ? { track } : {}),
       voice: null,
       fill: fillOf(size, EDIT_SIZE[edit.format]),
     };
@@ -299,7 +328,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       : null;
   };
   const onTime: FaceOnTime = {
-    faceAt: (frame) => personOf(frame)?.face ?? null,
+    faceAt: (frame) => faceAt({ people, pieces: placedPieces }, frame),
     changeAfter: (frame) =>
       placedPieces.find((p) => p.from > frame && people[p.person] !== personOf(frame))?.from ??
       cutFrames(pieces),
@@ -423,6 +452,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         pieces,
         covers.filter((c) => !c.split),
         style,
+        (frame) => onTime.faceAt(frame)?.h ?? null,
       )
     : [];
   const shots = openShots(moves, texts.behind);
@@ -479,7 +509,8 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       shots,
       covers,
       faceAt: onTime.faceAt,
-      markedAt: (frame) => Boolean(markedFace(plan, personOf(frame)?.asset ?? "")),
+      markedAt: (frame) =>
+        Boolean(personOf(frame)?.track ?? markedFace(plan, personOf(frame)?.asset ?? "")),
       captions,
       type,
     }),

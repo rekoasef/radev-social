@@ -1146,6 +1146,9 @@ export const edits = pgTable(
   ],
 );
 
+/** Where the face is on a second of a recording: center and height, from 0 to 1 (ADR 0053, D2). */
+export type EditAssetFace = { at: number; x: number; y: number; h: number };
+
 /** A frame of a prepared video, for the AI and for the plan's thumbnails. */
 export type EditAssetFrame = { at: number; file: string };
 
@@ -1177,6 +1180,8 @@ export const editAssets = pgTable(
     /** The copy the render uses (SDR, the right size). Relative to MEDIA_DIR. */
     preparedFile: text("prepared_file"),
     frames: jsonb("frames").$type<EditAssetFrame[]>(),
+    /** The face all along a recording, for the camera to follow it; null: not looked for, or nobody. */
+    faces: jsonb("faces").$type<EditAssetFace[]>(),
     preparedAt: timestamp("prepared_at", { withTimezone: true }),
     /** Why the worker could not use it (unreadable, no image…); the others go on without it. */
     problem: text("problem"),

@@ -125,8 +125,8 @@ RUN mkdir -p /opt/whisper-models \
        | sha256sum -c -
 
 # --- matte: el modelo que recorta a la persona (ADR 0037, C7) --------------------------------
-# MODNet (Apache 2.0, 26 MB), para las palabras gigantes detrás. El nombre del archivo va también en
-# apps/video-worker/src/matte.ts.
+# MODNet (Apache 2.0, 26 MB), para las palabras gigantes detrás, y YuNet (MIT, 230 KB), que dice dónde
+# está la cara (ADR 0053, D2). Los nombres van también en apps/video-worker/src/matte.ts y faces.ts.
 FROM node:${NODE_VERSION}-bookworm-slim AS matte
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -134,7 +134,10 @@ RUN apt-get update \
 RUN mkdir -p /opt/matte-models \
     && curl -fL --retry 3 -o /opt/matte-models/modnet.onnx \
        https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx \
-    && echo "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9  /opt/matte-models/modnet.onnx" | sha256sum -c -
+    && echo "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9  /opt/matte-models/modnet.onnx" | sha256sum -c - \
+    && curl -fL --retry 3 -o /opt/matte-models/yunet.onnx \
+       https://media.githubusercontent.com/media/opencv/opencv_zoo/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
+    && echo "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  /opt/matte-models/yunet.onnx" | sha256sum -c -
 
 # --- video-worker (T13) --------------------------------------------------------------------
 # RAdev Studio (ADR 0029): Claude Code (viene con las dependencias, como en el worker), ffmpeg (la

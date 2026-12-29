@@ -1,13 +1,12 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildTranscript,
+  findSilences,
   type HeardWord,
-  MIN_SILENCE_SECONDS,
-  parseSilences,
-  silenceThreshold,
+  soundLevels,
   soundStretches,
   type Transcript,
   transcriptWords,
@@ -39,6 +38,21 @@ function run(command: string, args: string[], problem: string): Promise<string> 
   });
 }
 
+/** The samples of a 16-bit mono WAV: ffmpeg writes other chunks before its `data`. */
+export function wavSamples(file: Buffer): Int16Array {
+  for (let at = 12; at + 8 <= file.length; ) {
+    const size = file.readUInt32LE(at + 4);
+    if (file.toString("latin1", at, at + 4) === "data") {
+      const bytes = file.subarray(at + 8, at + 8 + size);
+      const samples = new Int16Array(Math.floor(bytes.length / 2));
+      for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt16LE(i * 2);
+      return samples;
+    }
+    at += 8 + size + (size % 2);
+  }
+  throw new Error("No pude leer ese archivo de audio.");
+}
+
 /** What is said in a video or audio file, by phrases and with the time of each word. */
 export async function transcribe(path: string): Promise<Transcript> {
   const whisperDir = process.env.WHISPER_DIR;
@@ -54,15 +68,9 @@ export async function transcribe(path: string): Promise<Transcript> {
     const unreadable = "No pude leer ese archivo de audio.";
     const toWav = ["-v", "error", "-y", "-i", path, "-vn", "-ar", String(WAV_RATE), "-ac", "1"];
     await run("ffmpeg", [...toWav, "-c:a", "pcm_s16le", wav], unreadable);
-    const seconds = (await stat(wav)).size / (WAV_RATE * 2);
-
-    const measure = (filter: string) =>
-      run("ffmpeg", ["-nostats", "-i", wav, "-af", filter, "-f", "null", "-"], unreadable);
-    const threshold = silenceThreshold(await measure("volumedetect"));
-    const silences = parseSilences(
-      await measure(`silencedetect=noise=${threshold}dB:d=${MIN_SILENCE_SECONDS}`),
-      seconds,
-    );
+    const samples = wavSamples(await readFile(wav));
+    const seconds = samples.length / WAV_RATE;
+    const silences = findSilences(soundLevels(samples, WAV_RATE), seconds);
 
     const heard = join(dir, "heard");
     await run(

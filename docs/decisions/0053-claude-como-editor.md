@@ -98,7 +98,7 @@ El plan repitió los errores del servidor. Mirado cuadro por cuadro (`Prueba-Rad
 
 **Memoria del render:** el compositor de Remotion usa por defecto la mitad de la memoria de la máquina como caché de cuadros. En el servidor (11,6 GB) eso pasaba el tope de 6 GB del `video-worker`. Con `offthreadVideoCacheSizeInBytes` en 1 GB y el mismo tope en local, el render terminó (pico 5,4 GB); queda en 512 MB para tener margen.
 
-### D1 (2026-12-28, sin commitear)
+### D1 (2026-12-28)
 - `orders` en la respuesta y en el plan: qué pidió, si se hizo y cómo. Sus palabras salen del video salvo `keep`; el código lo controla (`checkCameraOrders`) y, si después de la segunda vuelta una orden sigue mal, sale solo esa nota.
 - `color`: Claude elige brillo, contraste, temperatura y saturación (±60) solo si una orden o una guía lo pide. Gana sobre el de la marca y el del operador; si lo devuelve igual, se queda el del operador (que puede ir hasta ±100). Claude ahora ve el color actual en `plan-actual.json`. **Cambia el ADR 0041:** el color ya no queda fuera de la IA.
 - En el panel: «Lo que pediste en la grabación», con lo hecho y lo que no.
@@ -109,3 +109,10 @@ El plan repitió los errores del servidor. Mirado cuadro por cuadro (`Prueba-Rad
 - Se sumó la regla de que una orden que señala un momento, o un video que ES la prueba, conserva sus palabras. Segunda vuelta: 4 de 6 hechas, entre ellas «LUMUS» gigante detrás en el momento señalado y el brillo +15. Las dos que no se hicieron dan la razón correcta: no dijo qué tenían que decir las frases, y no hay transiciones con una sola toma.
 
 **Hallazgo: la transcripción no encuentra ningún silencio en esta grabación.** El umbral es el volumen medio − 14 dB (−42 dB), y el ruido de la pieza está entre −39 y −43 dB. Todo queda como una sola frase, y cada palabra empieza donde terminó la anterior: «Para» dura 6 s (52,3 a 58,2), y dentro de esos 6 s está el silencio de prueba. Por eso los cortes no respetan las pausas. Propuesta, sin hacer: medir el piso de ruido (percentil bajo del volumen por ventanas) y poner el umbral unos dB por encima de ese piso, no por debajo del volumen medio. Además, limitar cuánto puede durar una palabra según sus letras, para que una pausa no quede pegada a una palabra.
+
+### Silencios y primera parte de D2 (2026-12-29, PC de la fábrica)
+- **Silencios.** `silencedetect` compara picos sueltos, y los del ruido pasaban cualquier límite puesto debajo de la voz. Ahora el volumen se mide por ventanas de 30 ms y el límite sube desde el ruido de la propia grabación (percentil 5) hacia la voz (percentil 90). En esta grabación da −39,7 dB y 30 tramos con palabras o ruidos. Una palabra dura como mucho 0,5 s + 0,13 s por letra; lo que sobra es pausa.
+- **Cara: YuNet** (OpenCV, MIT, 230 KB), con la librería que ya usa el recorte. Encontró la cara en 318 de 320 cuadros en 13 s. Se descartó sacarla del recorte de la persona (MODNet): tarda unas 40 veces más y confunde un brazo levantado con la cabeza.
+- **Cámara:** sigue la cara suavizada (0,45 s), deja 3,5 s entre movimientos que se notan y la cara no pasa del 38% del alto. Si el operador marca la cara a mano, manda su punto.
+- **Límite conocido:** con la cara pegada al borde de la grabación no se puede centrar sin mostrar el borde. Una palabra larga («LUMINOSIDAD») con la cabeza alta queda con algunas letras tapadas en parte.
+- **Falta de D2:** las manos, y cuadros más seguidos donde señala. La etapa D4 la cubren las oficinas (ADR 0051).

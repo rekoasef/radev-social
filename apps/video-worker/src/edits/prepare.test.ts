@@ -45,6 +45,7 @@ const asset = (over: Partial<EditAsset>): EditAsset => ({
   height: null,
   preparedFile: null,
   frames: null,
+  faces: null,
   preparedAt: null,
   problem: null,
   createdAt: at,
@@ -85,6 +86,7 @@ function setup(assets: EditAsset[], over: Partial<PrepareEditDeps> = {}, current
     ffmpeg: async (args) => {
       calls.ffmpeg.push([...args]);
     },
+    findFaces: async () => [{ at: 0, x: 0.8, y: 0.4, h: 0.2 }],
     ffprobe: async () => videoProbe(4),
     now: () => at,
     log: createLogger({ service: "test" }, "error"),
@@ -110,6 +112,30 @@ describe("edit.prepare", () => {
     expect(photo?.frames).toEqual([{ at: 0, file: "edits/e1/frames/f1/0.0.jpg" }]);
     expect(calls.completed).toBe(1);
     expect(calls.cleared).toBe(1);
+  });
+
+  it("follows the face of a recording, looks at it once a second, and does without it (ADR 0053)", async () => {
+    const recording = asset({ recording: true });
+    const { deps, rows } = setup([recording], {}, edit({ kind: "camera" }));
+    expect(await prepareEdit(deps, { editId: "e1" })).toBe("prepared");
+    expect(rows.get("a1")?.faces).toEqual([{ at: 0, x: 0.8, y: 0.4, h: 0.2 }]);
+    expect(rows.get("a1")?.frames?.map((f) => f.at)).toEqual([0.2, 1.2, 2.2, 3.2]);
+
+    const failing = setup(
+      [recording],
+      {
+        findFaces: async () => {
+          throw new Error("no model");
+        },
+      },
+      edit({ kind: "camera" }),
+    );
+    expect(await prepareEdit(failing.deps, { editId: "e1" })).toBe("prepared");
+    expect(failing.rows.get("a1")?.faces).toBeNull();
+    // A take is not somebody talking to the camera.
+    const take = setup([asset({})]);
+    await prepareEdit(take.deps, { editId: "e1" });
+    expect(take.rows.get("a1")?.faces).toBeNull();
   });
 
   it("does not prepare twice what is already done (rule 8)", async () => {

@@ -45,6 +45,8 @@ export type CameraCutAsset = {
   ready: boolean;
   /** The frames kept when preparing, as URLs (the takes' thumbnails). */
   frames: { at: number; url: string }[];
+  /** The face all along a recording, for the camera (ADR 0053); none: it was not found. */
+  faces?: EditAsset["faces"];
 };
 
 export type CameraCutSource = {
@@ -99,6 +101,7 @@ export function buildCameraCut(input: BuildCameraCutInput): CameraCutSource | nu
       seconds: a.seconds,
       ready: a.preparedAt !== null && !a.problem,
       frames: (a.frames ?? []).map((f) => ({ at: f.at, url: `/media/${f.file}` })),
+      ...(a.faces ? { faces: a.faces } : {}),
     })),
     brand: input.brand,
   };
@@ -169,9 +172,17 @@ export type CameraCutView = {
   moments: CameraMoment[];
   /**
    * The recordings, in the order of `player.people`, with their size: to turn a point marked on the
-   * player into the face (C4a). `faceMarked`: the operator already did.
+   * player into the face (C4a). `faceMarked`: the operator already did;
+   * `faceFollowed`: it was found, and the camera follows it.
    */
-  recordings: { id: string; ref: string; width: number; height: number; faceMarked: boolean }[];
+  recordings: {
+    id: string;
+    ref: string;
+    width: number;
+    height: number;
+    faceMarked: boolean;
+    faceFollowed: boolean;
+  }[];
 };
 
 /** What a cut looks like, or null if its recording is gone. */
@@ -278,6 +289,7 @@ export function cameraCutView(source: CameraCutSource, plan: CameraPlanDoc): Cam
         width: asset?.width ?? 0,
         height: asset?.height ?? 0,
         faceMarked: markedFace(plan, part.assetId) !== undefined,
+        faceFollowed: Boolean(player.people.find((p) => p.asset === part.assetId)?.track),
       };
     }),
   };

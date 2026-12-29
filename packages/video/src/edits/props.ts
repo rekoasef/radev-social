@@ -1,4 +1,5 @@
 import type { EditAssetKind, EditFormat, EditVoiceSource } from "@radev/core";
+import type { FaceSample } from "../camera/face-track";
 import { type ColorSettings, isNaturalColor } from "../color";
 import type { EditVideoAsset, EditVideoProps } from "../render/EditVideo";
 import type { EditPlan } from "./plan";
@@ -22,6 +23,8 @@ export type EditPropsAsset = {
   width: number | null;
   height: number | null;
   seconds: number | null;
+  /** Dónde está la cara a lo largo de una grabación a cámara (ADR 0053, D2). */
+  faces?: readonly FaceSample[] | null;
   preparedAt: Date | null;
   problem: string | null;
 };

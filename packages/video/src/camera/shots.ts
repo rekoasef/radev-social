@@ -7,8 +7,8 @@ import { type CutCover, type CutPiece, wordFrame } from "./cut";
 import { strongWords } from "./plan";
 import { CAMERA_MOVES, type CameraStyle } from "./style";
 
-/** Where the face is in the recording, from 0 to 1 across and down. */
-export type CameraFace = { x: number; y: number };
+/** Where the face is in the recording, from 0 to 1 across and down; `h`: its height, if known. */
+export type CameraFace = { x: number; y: number; h?: number };
 
 /** Until the operator marks it: centered, in the upper part, where a face usually is. */
 export const DEFAULT_FACE: CameraFace = { x: 0.5, y: 0.38 };
@@ -19,12 +19,23 @@ export const CAMERA_NEAR = CAMERA_MOVES.lively.near;
 /** A strong word too close to the start of its piece is already a cut: no move. */
 const STRONG_AFTER = 0.7 * EDIT_FPS;
 
+/**
+ * The least time between two moves that are noticed. Alternating on every cut and moving in on every
+ * strong word went in and out every 1 to 3 s in a real recording (2026-12-28, ADR 0053).
+ */
+export const CAMERA_HOLD = 3.5 * EDIT_FPS;
+/** On a cut before that, only this part of the difference between far and near: it hides the jump. */
+const NUDGE = 0.25;
+/** The tallest a face gets, in parts of the frame: somebody already close is not brought closer. */
+const TALLEST_FACE = 0.38;
+
 /** From a frame on, how close the camera is; `soft`: it moves there instead of cutting. */
 export type CameraShot = { at: number; zoom: number; soft: boolean };
 
 /**
- * The camera on the person: alternating on every piece and moving in on each strong word that is
- * not under a filler take.
+ * The camera on the person: closer or farther on a cut, and in on a strong word that is not under a
+ * filler take, with time between one move and the next. `faceHeight`: how tall the face is on a
+ * frame, in parts of the frame's height, if it is known.
  */
 export function cameraShots(
   plan: Parameters<typeof strongWords>[0],
@@ -32,14 +43,30 @@ export function cameraShots(
   pieces: readonly CutPiece[],
   covers: readonly Pick<CutCover, "from" | "frames">[],
   style: CameraStyle = "lively",
+  faceHeight: (frame: number) => number | null = () => null,
 ): CameraShot[] {
   const { far, near, strong: step, most } = CAMERA_MOVES[style];
   const hidden = (frame: number) =>
     covers.some((c) => frame >= c.from && frame < c.from + c.frames);
   const strong = [...strongWords(plan, transcript)];
   const shots: CameraShot[] = [];
+  let zoom = far;
+  let close = false;
+  let nudged = false;
+  /** The last move that was noticed. */
+  let moved = -CAMERA_HOLD;
   for (const [i, piece] of pieces.entries()) {
-    let zoom = i % 2 ? near : far;
+    if (i > 0) {
+      if (piece.from - moved >= CAMERA_HOLD) {
+        close = !close;
+        nudged = false;
+        moved = piece.from;
+        zoom = close ? near : far;
+      } else {
+        zoom += (nudged ? -1 : 1) * (near - far) * NUDGE;
+        nudged = !nudged;
+      }
+    }
     shots.push({ at: piece.from, zoom, soft: false });
     const moves = strong
       .filter((id) => id >= piece.first && id <= piece.last)
@@ -47,11 +74,22 @@ export function cameraShots(
       .filter((f): f is number => f !== null && f - piece.from > STRONG_AFTER && !hidden(f))
       .sort((a, b) => a - b);
     for (const at of moves) {
+      if (at - moved < CAMERA_HOLD) continue;
+      moved = at;
       zoom = Math.min(most, zoom + step);
       shots.push({ at, zoom, soft: true });
     }
   }
-  return shots;
+  const end = pieces.reduce((last, p) => Math.max(last, p.from + p.frames), 0);
+  return shots.map((shot, i) => {
+    let tallest = 0;
+    for (let f = shot.at; f < (shots[i + 1]?.at ?? end); f += 3) {
+      tallest = Math.max(tallest, faceHeight(f) ?? 0);
+    }
+    return tallest > 0
+      ? { ...shot, zoom: Math.max(1, Math.min(shot.zoom, TALLEST_FACE / tallest)) }
+      : shot;
+  });
 }
 
 /** How close the camera is at a frame (with the move of a strong word and a slow drift). */
@@ -103,7 +141,11 @@ export function faceInFrame(
   const scale = Math.max(frame.width / video.width, frame.height / video.height);
   const x = (frame.width - video.width * scale) / 2 + face.x * video.width * scale;
   const y = (frame.height - video.height * scale) / 2 + face.y * video.height * scale;
-  return { x: x / frame.width, y: y / frame.height };
+  return {
+    x: x / frame.width,
+    y: y / frame.height,
+    ...(face.h === undefined ? {} : { h: (face.h * video.height * scale) / frame.height }),
+  };
 }
 
 /** The other way: a point of the frame, marked by the operator, in the recording. */

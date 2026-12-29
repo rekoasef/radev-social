@@ -68,7 +68,17 @@ export function bigTop(
 
 /** The top of the head as guessed from the face, until the recording is cut out. */
 export const headFromFace = (face: CameraFace | null): number =>
-  Math.max(0, (face?.y ?? 0.38) - 0.12);
+  Math.max(0, (face?.y ?? 0.38) - (face?.h ? face.h * 0.85 : 0.12));
+
+/**
+ * Under the chin, for a text that goes in front (0 to 1 down): over the face it would cover it. Null
+ * without a known face, or if it would fall on the captions (`floor`).
+ */
+export function underFace(face: CameraFace | null, height: number, floor: number): number | null {
+  if (!face?.h) return null;
+  const top = face.y + face.h * 0.65;
+  return top + height <= floor ? top : null;
+}
 
 /**
  * What to show of the recording on each frame from `from` on: runs that follow each other in it
@@ -141,8 +151,8 @@ export function hiddenPart(
   return all === 0 ? 0 : covered / all;
 }
 
-/** More covered than this, it cannot be read: it goes in front. */
-export const MOST_HIDDEN = 0.45;
+/** More covered than this, it cannot be read («INTELI…ARTI», ADR 0053): it goes in front. */
+export const MOST_HIDDEN = 0.25;
 
 /**
  * Where a text goes, from the cut out of its frames: over the head (the middle one of the frames: a
