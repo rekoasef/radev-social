@@ -174,3 +174,9 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 - **Tope de 15 minutos** para todos los gráficos de un corte: el trabajo tiene una hora en la cola y el corte ya usa buena parte. Lo que no llega, no va.
 
 **Prueba con la IA real** (misma grabación; encargos sueltos y dos cortes enteros que pedían un gráfico): sin pedirlo, no puso ninguno. Con un encargo de una sola idea («tres palabras sueltas se juntan y se vuelven video») sale grande, claro y con cada cosa en su palabra. Con uno recargado sale regular aunque se corrija; por eso a la que corta se le pide una idea por gráfico, aunque todavía a veces mete de más. En un corte entero el gráfico quedó afuera por letra chica: ahora recibe el ancho medido de cada palabra y tiene tope de tres textos, y ese mismo encargo pasó en las dos pruebas que terminaron. Cada gráfico suma entre 4 y 10 minutos. Sin probar: verlo en movimiento, con sonido, y con el chequeo de verdad.
+
+### Primer corte entero con todo lo del ADR (2026-12-29, PC de la fábrica)
+
+La edición «eje radev», rehecha desde cero por la IA y con el chequeo de verdad: 31 minutos, dos vueltas. Cumplió los pedidos de la grabación y avisó que faltan las tres frases. No puso ningún gráfico.
+
+**El chequeo confundía una transición a medio pasar con un error**, porque ve cuadros sueltos: hizo sacar transiciones buenas y acortar el texto del comienzo. Ahora `reviewFrames` toma los cuadros de un corte fuera de su transición, y las instrucciones dicen que un efecto a medias no es una falla. Sin probar todavía con la IA real.

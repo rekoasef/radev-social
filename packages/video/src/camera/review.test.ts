@@ -11,6 +11,7 @@ import {
   reviewVerdict,
   soundProblems,
 } from "./review";
+import { CAMERA_TRANSITION_FRAMES } from "./transitions";
 
 const problem = (over: Partial<ReviewProblem> = {}): ReviewProblem => ({
   office: "image",
@@ -77,6 +78,20 @@ describe("the frames the image office looks at", () => {
     expect(reviewFrameName(frames[0] ?? { frame: 0, shows: "" })).toBe(
       "segundo 1.2 · el texto del comienzo «Mirá esto»",
     );
+  });
+
+  it("never looks at a transition halfway: it looks broken and it is not", () => {
+    const cut = video.pieces[1]?.from ?? 0;
+    const frames = reviewFrames(
+      { ...video, transitions: [{ at: cut, kind: "band" }] } as never,
+      99,
+    );
+    const { before, after } = CAMERA_TRANSITION_FRAMES.band;
+    const cuts = frames.filter((f) => f.shows.includes("corte"));
+    expect(cuts.length).toBeGreaterThan(0);
+    for (const { frame } of cuts) {
+      expect(frame < cut - before || frame > cut + after).toBe(true);
+    }
   });
 
   it("keeps the texts when there are too many", () => {

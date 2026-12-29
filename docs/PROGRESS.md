@@ -10,6 +10,16 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 > ### ▶ Retomar acá (última sesión: 2026-12-29, PC de la fábrica)
 >
+> **▶ PARA SEGUIR EN LA PC DE CASA (2026-12-29).** Todo está en la rama `feat/video-library`, sin pasar a `main` y sin desplegar.
+> 1. `git fetch && git switch feat/video-library && git pull`, `nvm use`, `pnpm install` (el video usa ahora `lucide-react`), `docker compose up -d postgres`, `pnpm db:migrate`.
+> 2. Worker del video: `docker compose --profile video up -d --build video-worker` (la imagen vieja no tiene lo nuevo). Panel: `pnpm --filter @radev/web dev`.
+> 3. **La edición «eje radev» no viaja:** está en la base y en `media/` de la PC de la fábrica. En casa hay que crear una nueva con `IMG_9931.MOV` (Descargas de casa) y pegar el pedido. La IA tarda unos 30 minutos en cortar y revisarse.
+>
+> **▶ «eje radev» rehecho por la IA (2026-12-29, PC de la fábrica): versión 8 del corte, 38,5 s más la placa, en el editor y sin exportar.** 31 minutos, dos vueltas de corrección. Visto en cuadros sueltos, no en movimiento ni con sonido: LUMUS gigante detrás, «Subtítulos», «Luminosidad» y «Transiciones» gigantes, más brillo, silencios afuera, final y placa completos. No puso ningún gráfico.
+> - **Falla encontrada y corregida en el código:** el chequeo de imagen mira cuadros sueltos, y si uno caía en plena transición la tomaba por rota. Por eso la IA sacó la transición del segundo 10,4 y acortó «Hoy vamos a probar» a 0,8 s. Ahora los cuadros se toman fuera de la transición y las instrucciones lo aclaran (`camera/review.ts`). Con tests; **sin probar con la IA real, y el worker de la fábrica sigue con la imagen anterior a este arreglo**.
+> - **Pendiente en la versión 8 (no se guardó nada):** que el texto del comienzo dure hasta «probar» y volver a poner una transición en «La idea es que, por ejemplo, ahora me aparezca…» (palabra 30; era `band`). El chequeo también dijo que «Luminosidad» tapa la boca en el segundo 28,4: en los cuadros vistos cae a la altura del cuello; mirarlo en movimiento.
+> - **Faltan las tres frases de Lumus** («acá, acá y acá»): las tiene que dar el operador. No se inventan.
+>
 > **▶ Las dos líneas de trabajo están unidas en `feat/video-library` (2026-12-29).** `main` (Claude como editor, D0 y D1, hecho en casa el 2026-12-28) entró en la rama de la fábrica (oficinas de edición, ADR 0051, y biblioteca, ADR 0052). Los dos ADR se llamaban 0051: «Claude como editor» pasó a ser el **0053**. La etapa D4 del 0053 (que revise su trabajo) ya la cubren las oficinas del 0051. `IMG_9931.MOV` ya está también en Descargas de la PC de la fábrica.
 >
 > **▶ Arreglos de los videos a cámara (ADR 0053, 2026-12-29), en `feat/video-library`. Sin desplegar.** Probados con la grabación real (`IMG_9931.MOV`), con un corte armado a mano:
@@ -24,7 +34,7 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 > - **D3, paso 3 hecho (2026-12-29): los textos los decide la IA**: textos libres con lugar, tamaño y duración, también donde la persona señala («acá, acá y acá», con un paso corto que busca el dedo); los subtítulos no repiten la palabra gigante y el chequeo no reescribe textos. Probado con la grabación real y tres frases de ejemplo (faltan las frases del operador). Detalle en el ADR 0053.
 > - **Paso 4 hecho (2026-12-29): línea de tiempo para los videos a cámara**, estilo CapCut: textos, cámara, tomas, cortes, efectos, voz y música; todo lo que se arrastra cae en una palabra. Detalle en el ADR 0053. Falta que el operador la use con su edición.
 > - **D5 hecho (2026-12-29): gráficos propios diseñados por la IA.** La que corta decide si hace falta uno y qué explica; otra lo dibuja como lista de formas (no HTML: se valida, se mide y se corrige a mano), lo mira dibujado y lo corrige. Sin lugar o sin pasar el control, no va. Detalle en el ADR 0053. Falta verlo en movimiento, con sonido y en un video entero.
-> - **Sigue:** que el operador use el editor con su grabación (y pase las tres frases de Lumus); arrastrar tomas en la línea de tiempo; los sonidos, que siguen por regla.
+> - **Sigue:** cerrar los pendientes de «eje radev» de arriba, exportarlo y verlo entero con sonido; probar el chequeo corregido con un corte real; arrastrar tomas en la línea de tiempo; los sonidos, que siguen por regla.
 >
 > **▶ EN CURSO: Claude como editor de los videos a cámara (ADR 0053, aprobado con las etapas D0 a D5).** La primera prueba real en producción («Prueba editor video») salió mal: solo los subtítulos andaban. Se reprodujo en local con la misma grabación (`IMG_9931.MOV`, en Descargas del operador) y quedó medido y diagnosticado en el ADR (§ Avance).
 > - **D0 hecha en local:** la caché de cuadros de Remotion (`VIDEO_CACHE_BYTES`, 512 MB) evita que el render del servidor muera por memoria. Probado en local con el mismo tope de 6 GB (`docker update`). **Falta desplegarlo** en el servidor.

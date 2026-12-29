@@ -3,6 +3,7 @@ import { EDIT_FPS } from "../edits/framing";
 import { clock, normWord } from "../text";
 import type { CameraVideoProps } from "./props";
 import { cameraVideoFrames } from "./props";
+import { CAMERA_TRANSITION_FRAMES } from "./transitions";
 
 // The review of a cut on camera (ADR 0051), between the AI that cuts and the operator's editor. Two
 // offices: image (another request looks at frames of the composed video) and sound (measured by the
@@ -97,6 +98,7 @@ export function reviewFrames(
     shots?: CameraVideoProps["shots"];
     labels?: CameraVideoProps["labels"];
     graphics?: CameraVideoProps["graphics"];
+    transitions?: CameraVideoProps["transitions"];
   },
   max = CAMERA_REVIEW_FRAMES,
 ): ReviewFrame[] {
@@ -145,9 +147,20 @@ export function reviewFrames(
       frame: s.at + (s.over ?? 0),
       shows: `la cámara cerca (zoom ${s.zoom.toFixed(2)})`,
     }));
+  // Caught halfway, a transition looks like something broken, and the AI takes good ones out.
+  const clear = (frame: number, side: "before" | "after") => {
+    const span = (props.transitions ?? [])
+      .map(({ at, kind }) => ({
+        from: at - CAMERA_TRANSITION_FRAMES[kind].before,
+        to: at + CAMERA_TRANSITION_FRAMES[kind].after,
+      }))
+      .find((t) => frame >= t.from && frame <= t.to);
+    if (!span) return frame;
+    return side === "before" ? span.from - 1 : span.to + 1;
+  };
   const cuts = props.pieces.slice(1).flatMap((piece) => [
-    { frame: piece.from - 1, shows: "justo antes de un corte" },
-    { frame: piece.from, shows: "justo después de ese corte" },
+    { frame: clear(piece.from - 1, "before"), shows: "justo antes de un corte" },
+    { frame: clear(piece.from, "after"), shows: "justo después de ese corte" },
   ]);
 
   const chosen = new Map<number, string>();
@@ -179,6 +192,7 @@ Otra persona armó el video. Vos lo mirás antes de que lo vea quien lo pidió: 
 - Los subtítulos, los colores, las letras y el estilo: los eligió la persona.
 - Textos que ya venían pegados en la grabación (no están en \`plan-actual.json\`): no se pueden sacar. Solo importa si uno nuestro queda encima.
 - Un gesto a medias o una cara movida en un cuadro suelto: en movimiento no se nota.
+- Una transición o un texto a medio entrar o salir (una franja, un borrón, un color que cruza el cuadro, letras transparentes o enormes): en un cuadro suelto parece roto, en movimiento es el efecto. No pidas sacarlos.
 - Los números y los hechos: los controla otro.
 
 ## Cómo contestar
