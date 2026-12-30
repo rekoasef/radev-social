@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  brandLookSchema,
   type CameraLook,
   type CameraLookAnswer,
   cameraLookOf,
   chooseLook,
+  describeLook,
   lookJson,
   lookOffer,
 } from "./look";
@@ -188,5 +190,36 @@ describe("what the AI reads", () => {
       style: "sober",
       kit: "film",
     });
+  });
+});
+
+describe("the look a brand fixed (ADR 0054)", () => {
+  const fixed = look({ type: "brand", transition: "none", motion: "decode" });
+  const offer = { ...lookOffer([look()]), fixed };
+
+  it("wins over what the AI says and over what was used lately", () => {
+    expect(chooseLook(answer({ type: "poster", asked: true }), offer)).toEqual({
+      ...fixed,
+      why: "Es el estilo fijo de la marca.",
+    });
+    expect(chooseLook(null, offer).type).toBe("brand");
+  });
+
+  it("is all the AI is shown", () => {
+    const shown = JSON.parse(lookJson(offer)) as Record<string, { id: string }[]>;
+    expect(Object.values(shown).map((options) => options.map((o) => o.id))).toEqual([
+      ["lively"],
+      ["brand"],
+      ["decode"],
+      ["classic"],
+      ["none"],
+      ["groove"],
+    ]);
+  });
+
+  it("is kept as it is and said in words", () => {
+    expect(brandLookSchema.parse(fixed)).toEqual(fixed);
+    expect(describeLook(fixed)).toContain("corte seco");
+    expect(describeLook(look())).toContain("transición");
   });
 });

@@ -15,9 +15,11 @@ import {
   retryEdit,
   saveEditPlanByHand,
   setBrandFootageColor,
+  setBrandVideoLook,
   transitionEdit,
 } from "@radev/db";
 import {
+  brandLookSchema,
   type CameraPlanDoc,
   cameraCatalogSchema,
   cameraExportProblems,
@@ -495,6 +497,28 @@ export async function saveBrandColorAction(input: {
   if (!brand || brand.archivedAt)
     return { ok: false, message: "Esa marca no existe o está archivada." };
   await setBrandFootageColor(db, brand.id, parsed.data.color);
+  revalidatePath(`/edits/${edit.id}`);
+  revalidatePath(`/brands/${brand.slug}/identity`);
+  return { ok: true };
+}
+
+/**
+ * «Guardar como el estilo de la marca» (ADR 0054): how this video looks and sounds becomes how every
+ * new on-camera video of its brand starts. null: the AI chooses again for each one.
+ */
+export async function saveBrandLookAction(input: {
+  editId: string;
+  look: unknown;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  await requireOperator();
+  const parsed = z.object({ editId: z.uuid(), look: brandLookSchema.nullable() }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Ese estilo no es válido." };
+  const edit = await getEdit(db, parsed.data.editId);
+  if (!edit?.brandId) return { ok: false, message: "Esta edición no tiene marca." };
+  const brand = await getBrandById(db, edit.brandId);
+  if (!brand || brand.archivedAt)
+    return { ok: false, message: "Esa marca no existe o está archivada." };
+  await setBrandVideoLook(db, brand.id, parsed.data.look);
   revalidatePath(`/edits/${edit.id}`);
   revalidatePath(`/brands/${brand.slug}/identity`);
   return { ok: true };

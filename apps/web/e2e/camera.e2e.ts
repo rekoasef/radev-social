@@ -867,3 +867,34 @@ test("el comienzo se elige entre los que propuso la IA (ADR 0054)", async ({ pag
   const saved = (await latestDocument(db, IDS.cameraEdit, "plan")).data;
   expect(saved).toMatchObject({ hook: "Nadie te muestra esto", openings });
 });
+
+test("el estilo de un video queda fijo para la marca, y se saca (ADR 0054)", async ({
+  page,
+  db,
+}) => {
+  await page.goto(EDIT);
+  await tab(page, "Estilo");
+  await page.getByRole("button", { name: `Usar este estilo siempre en ${BRAND_NAME}` }).click();
+  await expect(page.getByText("Guardado: los próximos videos de")).toBeVisible();
+  const look = async () =>
+    (await db.query("select video_look from brands where id = $1", [IDS.brand])).rows[0].video_look;
+  // The one the video has now: other tests may have changed it.
+  const plan = (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+    style?: string;
+    sound?: { track?: string };
+  };
+  expect(await look()).toMatchObject({
+    style: plan.style ?? "lively",
+    track: plan.sound?.track ?? "groove",
+  });
+
+  await page.goto(`/brands/${BRAND_SLUG}/identity`);
+  const section = page.locator("section", { has: page.locator("#video-look-heading") });
+  await expect(section).toContainText("música");
+
+  await page.goto(EDIT);
+  await tab(page, "Estilo");
+  await page.getByRole("button", { name: "Que elija la IA" }).click();
+  await expect(page.getByText("Listo: la IA vuelve a elegir en cada video.")).toBeVisible();
+  expect(await look()).toBeNull();
+});

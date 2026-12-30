@@ -9,6 +9,7 @@ import {
 } from "@radev/db";
 import {
   asksLength,
+  brandLookSchema,
   CAMERA_CATALOG_RULES,
   CAMERA_MARK_RULES,
   type CameraCatalog,
@@ -118,6 +119,8 @@ export type PlanCameraDeps = GraphicDeps & {
   brandClosing(brandId: string): Promise<unknown>;
   /** The types the brand's new videos start with (ADR 0047), unvalidated, or null. */
   brandType(brandId: string): Promise<unknown>;
+  /** The whole look the brand fixed for its new videos (ADR 0054), if any. */
+  brandLook(brandId: string): Promise<unknown>;
   /** The cuts of the brand's last on-camera videos, the newest first (ADR 0052), unvalidated. */
   recentPlans(edit: Edit): Promise<unknown[]>;
   now(): Date;
@@ -631,7 +634,7 @@ async function whereTheyPoint(
 
 /** What a first cut can look like: not as the brand's last videos, and with its types if it has. */
 async function firstLook(
-  deps: Pick<PlanCameraDeps, "brandType" | "recentPlans">,
+  deps: Pick<PlanCameraDeps, "brandType" | "brandLook" | "recentPlans">,
   edit: Edit,
 ): Promise<LookOffer> {
   const type = cameraTypeSchema.safeParse(edit.brandId ? await deps.brandType(edit.brandId) : null);
@@ -639,7 +642,11 @@ async function firstLook(
     const plan = cameraPlanDocSchema.safeParse(data);
     return plan.success ? [cameraLookOf(plan.data)] : [];
   });
-  return lookOffer(recent, type.success ? type.data : null);
+  const fixed = brandLookSchema.safeParse(edit.brandId ? await deps.brandLook(edit.brandId) : null);
+  return {
+    ...lookOffer(recent, type.success ? type.data : null),
+    fixed: fixed.success ? fixed.data : null,
+  };
 }
 
 /** The AI's four controls (within ±60) say the same as the operator's color. */

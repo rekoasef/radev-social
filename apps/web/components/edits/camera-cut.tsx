@@ -126,6 +126,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
+import { type BrandLook, BrandLookRow } from "./brand-look";
 import { AddPicture, PictureAsks, PicturesRefresh, usePictures } from "./camera-asks";
 import { PickedPanel, PlaceHandle, pickedIn } from "./camera-inspector";
 import {
@@ -164,6 +165,7 @@ export function CameraCut({
   name,
   source,
   brandColor = null,
+  brandLook = null,
   review = null,
   about = null,
 }: {
@@ -171,6 +173,7 @@ export function CameraCut({
   name: string;
   source: CameraCutSource;
   brandColor?: BrandColor | null;
+  brandLook?: BrandLook | null;
   /** What the check found in this cut (ADR 0051). */
   review?: CameraReviewDoc | null;
   /** What was asked for, with its notices: the editor covers the page that has it. */
@@ -787,6 +790,11 @@ export function CameraCut({
             brand={brandColor}
           />
         </PanelSection>
+        {brandLook && (
+          <PanelSection title={`Estilo de ${brandLook.name}`}>
+            <BrandLookRow editId={editId} brand={brandLook} current={cameraLookOf(plan)} />
+          </PanelSection>
+        )}
         {view.player.people.some((p) => p.face) && (
           <Fold title="Encuadre de la cara">
             <ul className="flex flex-col gap-1 text-xs text-ink-dim">

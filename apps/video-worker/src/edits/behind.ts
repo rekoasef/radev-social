@@ -1,4 +1,4 @@
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import {
   behindBlock,
   behindRuns,
@@ -32,6 +32,7 @@ export type BehindDeps = {
   makeDir(path: string): Promise<void>;
   write(path: string, bytes: Uint8Array): Promise<void>;
   read(path: string): Promise<Uint8Array>;
+  exists(path: string): Promise<boolean>;
   absolute(path: string): string;
   ffmpeg(args: readonly string[]): Promise<unknown>;
   /** Loads the model for `work`; it gets null if there is none. */
@@ -51,7 +52,6 @@ export async function placeTextsBehind(
   },
 ): Promise<CameraVideoProps> {
   const { props, folder, recordings, masks: root = MASKS_FOLDER } = input;
-  const raw = `${root}/frames.raw`;
   if (props.behind.length === 0) return props;
   const started = Date.now();
   try {
@@ -71,16 +71,8 @@ export async function placeTextsBehind(
         await deps.makeDir(`${folder}/${masks}`);
         const mattes: Matte[] = [];
         for (const run of behindRuns(props.pieces, text)) {
-          await deps.ffmpeg(
-            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(`${folder}/${raw}`)),
-          );
-          const found = await cutOut({ data: await deps.read(`${folder}/${raw}`), ...size });
-          // The recording can end a frame early: its last one stays.
-          for (let f = 0; f < run.frames; f++) {
-            const matte = found[f] ?? found.at(-1);
-            if (!matte) throw new Error("No frames of the recording.");
-            mattes.push(matte);
-          }
+          const kept = `${folder}/${CUTOUT_FOLDER}/${person.asset}`;
+          mattes.push(...(await mattesOf(deps, cutOut, { file: recording.file, size, run, kept })));
         }
         const place = placeBehind(
           behindBlock(text.text, props.type, EDIT_SIZE[props.format]),
@@ -132,7 +124,7 @@ export async function placeTextsBehind(
   }
 }
 
-/** The person cut out for the panel (ADR 0054), kept from one export to the next. */
+/** The person cut out, for the panel and the big texts, kept from one export to the next. */
 export const CUTOUT_FOLDER = "cutout";
 /** Frames cut out at once: raw, a lot of them do not fit in memory. */
 const CUTOUT_BATCH = 60;
@@ -143,7 +135,7 @@ const CUTOUT_BATCH = 60;
  * the frames of the video that are going to be drawn (the check looks at a few).
  */
 export async function cutOutForPanel(
-  deps: BehindDeps & { exists(path: string): Promise<boolean> },
+  deps: BehindDeps,
   input: {
     props: CameraVideoProps;
     folder: string;
@@ -182,24 +174,20 @@ export async function cutOutForPanel(
         if (!recording || !asset) return props;
         const size = matteSize(recording);
         const dir = `${folder}/${CUTOUT_FOLDER}/${asset}`;
-        const raw = `${dir}/frames.raw`;
-        await deps.makeDir(dir);
         for (const run of runsOf(frames)) {
-          await deps.ffmpeg(
-            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(raw)),
-          );
-          const found = await cutOut({ data: await deps.read(raw), ...size });
-          for (let f = 0; f < run.frames; f++) {
-            // The recording can end a frame early: its last one stays.
-            const matte = found[f] ?? found.at(-1);
-            if (!matte) throw new Error("No frames of the recording.");
+          const mattes = await mattesOf(deps, cutOut, {
+            file: recording.file,
+            size,
+            run,
+            kept: dir,
+          });
+          for (const [f, matte] of mattes.entries()) {
             await deps.write(
               `${folder}/${CUTOUT_FOLDER}/${panelMask(asset, run.source + f)}`,
               maskPng(cleanHead(matte, faceIn(person, run.source + f))),
             );
           }
         }
-        await deps.write(raw, new Uint8Array());
       }
       deps.log.info("person cut out for the panel", { frames: count, ms: Date.now() - started });
       return ready;
@@ -209,6 +197,62 @@ export async function cutOutForPanel(
       error: error instanceof Error ? error.message : error,
     });
     return props;
+  }
+}
+
+/**
+ * The person cut out of some frames that follow each other. It is what takes longest (over half a
+ * second a frame), so each one is kept in `kept` as the model gave it, and only what is not there is
+ * made: neither a second export nor the panel over the same words cuts it out again.
+ */
+async function mattesOf(
+  deps: Pick<BehindDeps, "exists" | "read" | "write" | "makeDir" | "ffmpeg" | "absolute">,
+  cutOut: CutOut,
+  {
+    file,
+    size,
+    run,
+    kept,
+  }: {
+    file: string;
+    size: { width: number; height: number };
+    run: { source: number; frames: number };
+    kept: string;
+  },
+): Promise<Matte[]> {
+  const path = (source: number) => `${kept}/${source}.matte`;
+  const sources = Array.from({ length: run.frames }, (_, f) => run.source + f);
+  const mattes = new Map<number, Matte>();
+  for (const source of sources) {
+    if (!(await deps.exists(path(source)))) continue;
+    const matte = unpackMatte(await deps.read(path(source)), size);
+    if (matte) mattes.set(source, matte);
+  }
+  const missing = runsOf(sources.filter((source) => !mattes.has(source)));
+  if (missing.length > 0) await deps.makeDir(kept);
+  const raw = `${kept}/frames.raw`;
+  for (const part of missing) {
+    await deps.ffmpeg(framesArgs(deps.absolute(file), part, size, deps.absolute(raw)));
+    const found = await cutOut({ data: await deps.read(raw), ...size });
+    for (let f = 0; f < part.frames; f++) {
+      // The recording can end a frame early: its last one stays.
+      const matte = found[f] ?? found.at(-1);
+      if (!matte) throw new Error("No frames of the recording.");
+      mattes.set(part.source + f, matte);
+      await deps.write(path(part.source + f), deflateSync(matte.alpha, { level: 3 }));
+    }
+  }
+  if (missing.length > 0) await deps.write(raw, new Uint8Array());
+  return sources.flatMap((source) => mattes.get(source) ?? []);
+}
+
+/** A kept matte; null if it is not whole (a worker stopped while writing it). */
+function unpackMatte(bytes: Uint8Array, size: { width: number; height: number }): Matte | null {
+  try {
+    const alpha = new Uint8Array(inflateSync(bytes));
+    return alpha.length === size.width * size.height ? { ...size, alpha } : null;
+  } catch {
+    return null;
   }
 }
 

@@ -18,6 +18,7 @@ import {
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
 import {
+  brandLookSchema,
   brandsNamedIn,
   CAMERA_MAX_RETURNS,
   cameraReviewDocSchema,
@@ -165,6 +166,10 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   // The color the brand's new edits start with (ADR 0043, K3).
   const brandColor = brand
     ? { name: brand.name, color: colorSchema.safeParse(brand.footageColor).data ?? null }
+    : null;
+  // How the brand's new on-camera videos look (ADR 0054).
+  const brandLook = brand
+    ? { name: brand.name, look: brandLookSchema.safeParse(brand.videoLook).data ?? null }
     : null;
   // Without a brand, the AI knows nothing of one the recording names (ADR 0053, D1).
   const unbranded =
@@ -439,6 +444,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
                 name={edit.name}
                 source={cameraCut}
                 brandColor={brandColor}
+                brandLook={brandLook}
                 review={cutReview}
                 about={about}
               />

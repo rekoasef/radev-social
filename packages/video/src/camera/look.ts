@@ -106,6 +106,28 @@ export const cameraLookSchema = z.object({
 });
 export type CameraLookDoc = z.infer<typeof cameraLookSchema>;
 
+/** The look a brand fixed for its new videos (ADR 0054), as it is kept. */
+export const brandLookSchema = cameraLookSchema.omit({ why: true });
+
+/** Said when the look is the brand's: nobody chose it for this video. */
+export const BRAND_LOOK_WHY = "Es el estilo fijo de la marca.";
+
+/** A look in a few words, for the operator. */
+export const describeLook = (look: CameraLook): string =>
+  [
+    CAMERA_STYLE_LABELS[look.style].name,
+    `letras ${CAMERA_TYPE_LABELS[look.type].name}`,
+    `textos ${CAMERA_MOTION_LABELS[look.motion].name}`,
+    `sonidos ${SOUND_KIT_LABELS[look.kit].name}`,
+    look.transition === "none"
+      ? "corte seco"
+      : `transición ${CAMERA_TRANSITION_LABELS[look.transition].name}`,
+    `música ${MUSIC_TRACK_LABELS[look.track].name}`,
+  ].join(" · ");
+
+export const sameLook = (a: CameraLook, b: CameraLook): boolean =>
+  a.movement === b.movement && PARTS.every((part) => a[part] === b[part]);
+
 /** The look a cut has now; what an old one does not say is what it looks like without it. */
 export const cameraLookOf = (plan: {
   style?: CameraStyle | undefined;
@@ -129,6 +151,8 @@ export type LookOffer = {
   fresh: { [P in Part]: readonly CameraLook[P][] };
   /** The types the brand fixed (ADR 0047); null: the AI chooses them. */
   fixedType: CameraType | null;
+  /** The whole look the brand fixed (ADR 0054); null or missing: there is something to choose. */
+  fixed?: CameraLook | null;
 };
 
 /** What there is to choose for a new video. `recent`: the brand's last ones, the newest first. */
@@ -163,6 +187,8 @@ const clashes = (look: Partial<CameraLook>) =>
 
 /** The look of the video: the AI's where it can be, and the first that goes with the rest where not. */
 export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): CameraLookDoc {
+  // The brand's look is the operator's word, and it is what makes its videos look like its own.
+  if (offer.fixed) return { ...offer.fixed, why: BRAND_LOOK_WHY };
   let replaced = answer === null;
   const pick = <P extends Part>(part: P, before: Partial<CameraLook>): CameraLook[P] => {
     const goes = (option: CameraLook[P]) => !clashes({ ...before, [part]: option });
@@ -196,6 +222,27 @@ export function chooseLook(answer: CameraLookAnswer | null, offer: LookOffer): C
 
 /** `look.json`: every option with what it is like, and the ones used lately marked. */
 export function lookJson(offer: LookOffer): string {
+  const { fixed } = offer;
+  if (fixed) {
+    const one = (id: string, label?: { name: string; hint: string }) => [
+      { id, ...label, fijoDeLaMarca: true },
+    ];
+    return JSON.stringify(
+      {
+        style: one(fixed.style, CAMERA_STYLE_LABELS[fixed.style]),
+        type: one(fixed.type, CAMERA_TYPE_LABELS[fixed.type]),
+        motion: one(fixed.motion, CAMERA_MOTION_LABELS[fixed.motion]),
+        kit: one(fixed.kit, SOUND_KIT_LABELS[fixed.kit]),
+        transition: one(
+          fixed.transition,
+          fixed.transition === "none" ? undefined : CAMERA_TRANSITION_LABELS[fixed.transition],
+        ),
+        track: one(fixed.track, MUSIC_TRACK_LABELS[fixed.track]),
+      },
+      null,
+      1,
+    );
+  }
   const list = <P extends Part>(
     part: P,
     labels: Record<CameraLook[P], { name: string; hint: string }>,
@@ -229,5 +276,6 @@ export const CAMERA_LOOK_RULES = `
 \`look.json\` trae lo que hay para elegir: el estilo de la cámara (\`style\`), las letras (\`type\`), cómo entran los textos (\`motion\`), los efectos de sonido (\`kit\`), la transición principal del video (\`transition\`: la que más se repite en \`effects\`) y la música (\`track\`). Elegí un \`id\` de cada uno.
 - Que salga del tema y de cómo habla la persona: algo serio o delicado no va con golpes de cámara; una promo o un consejo rápido, sí. Que los seis vayan en el mismo tono.
 - No elijas lo que dice \`usadoHacePoco\`: los últimos videos de la marca ya se ven así. Única excepción: que el pedido o una guía pidan ese look; ahí va \`asked\` en true. Si nadie pidió un look, \`asked\` va en false.
+- Si dice \`fijoDeLaMarca\`, ya está elegido: contestá ese \`id\` y hacé que la cámara y los efectos vayan en ese tono.
 - No juntes lo que está en \`noVanJuntos\`.
 - \`why\`: una frase para el cliente, con lo que tiene este video que pide ese look. Nada de «es moderno» ni «llama la atención»: eso vale para cualquiera.`;

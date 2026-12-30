@@ -100,6 +100,17 @@ Cuarta mejora elegida.
 - **La IA propone hasta tres textos para el comienzo** (`hook` y `openings`), cada uno por otro lado. Los repetidos y los que dicen un número que no se dijo no se ofrecen.
 - **Se eligen en «Textos»**, sin otro pedido a la IA. Cambia el texto grande, no lo primero que dice la persona.
 
+### Estilo fijo por marca (2026-12-30)
+Quinta mejora elegida. Amplía el ADR 0052, que hace que cada video salga distinto.
+- **Se fija desde un video que gusta**, en «Estilo»: cámara, letras, animación de los textos, sonidos, transición y música (`brands.video_look`). Los videos a cámara nuevos de esa marca arrancan así.
+- **Manda sobre todo lo demás**: lo que elija la IA, lo usado hace poco y las tipografías de la marca. En cada video se puede cambiar.
+- **Sin estilo fijo, todo sigue como en el ADR 0052.** Se saca con «Que elija la IA».
+
+### Menos espera (2026-12-30)
+Sexta mejora elegida.
+- **Se descartó recortar un cuadro de cada dos.** Medido con el video de prueba: promediar los vecinos solo sirve en uno de cada diez cuadros intermedios (la persona se mueve mucho); en el resto deja bordes fantasma. Más hilos de procesador tampoco aceleran el modelo (unos 0,65 s por cuadro en la PC de la fábrica).
+- **El recorte de cada cuadro se guarda** (`cutout/<asset>/<cuadro>.matte`) y lo comparten los textos gigantes y el panel. Antes el de los textos se rehacía en cada exportación: en el video de prueba, 88 s que ahora son menos de 2. La primera exportación tarda lo mismo.
+
 ## Lo que decidió el operador
 1. **Panel claro** (crema), con el acento de la marca.
 2. **La IA elige el formato** y se puede cambiar.

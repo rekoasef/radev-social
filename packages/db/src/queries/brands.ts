@@ -139,6 +139,18 @@ export async function setBrandVideoClosing(
     .where(eq(brands.id, brandId));
 }
 
+/** The whole look of the brand's new on-camera videos (ADR 0054); null: the AI chooses. */
+export async function setBrandVideoLook(
+  db: Database,
+  brandId: string,
+  look: Record<string, string> | null,
+): Promise<void> {
+  await db
+    .update(brands)
+    .set({ videoLook: look, updatedAt: new Date() })
+    .where(eq(brands.id, brandId));
+}
+
 /** The types the brand's new on-camera videos start with (ADR 0047); null: the AI chooses (ADR 0052). */
 export async function setBrandVideoType(
   db: Database,

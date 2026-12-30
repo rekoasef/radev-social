@@ -55,6 +55,7 @@ export {
   setBrandContact,
   setBrandFootageColor,
   setBrandVideoClosing,
+  setBrandVideoLook,
   setBrandVideoType,
   updateBrand,
   updateBrandTheme,

@@ -128,6 +128,7 @@ function setup(
     brandColor?: unknown;
     brandClosing?: unknown;
     brandType?: unknown;
+    brandLook?: unknown;
     recentPlans?: unknown[];
     now?: () => Date;
   } = {},
@@ -182,6 +183,7 @@ function setup(
     brandColor: async () => over.brandColor ?? null,
     brandClosing: async () => over.brandClosing ?? null,
     brandType: async () => over.brandType ?? null,
+    brandLook: async () => over.brandLook ?? null,
     recentPlans: async () => over.recentPlans ?? [],
     now: over.now ?? (() => at),
     log: createLogger({ service: "test" }, "error"),
@@ -601,6 +603,21 @@ describe("planCameraEdit", () => {
     expect(other.type).not.toBe("editorial");
     expect(other).toMatchObject({ look: { why: null } });
     expect((other as { style?: string }).style).not.toBe("sober");
+
+    // With a look fixed for the brand (ADR 0054), that one: whatever the AI says or was used.
+    const { why: _why, ...kept } = (plan as { look: { why: string } }).look;
+    const fixed = setup([seen, cut({ look: { ...look, style: "energetic" } })], {
+      edit: edit({ brandId: "b1" }),
+      brandLook: kept,
+      recentPlans: [plan],
+    });
+    await fixed.run();
+    expect(planOf(fixed.calls)?.data).toMatchObject({
+      style: "sober",
+      type: "editorial",
+      sound: { kit: "film", track: "calm" },
+      look: { why: "Es el estilo fijo de la marca." },
+    });
 
     // Made again, by a note or by the check, it keeps the look, with what the operator changed.
     const again = setup(

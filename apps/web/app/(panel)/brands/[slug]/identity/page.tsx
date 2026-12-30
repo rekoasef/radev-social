@@ -9,11 +9,13 @@ import {
   tokenFormSpec,
 } from "@radev/slides";
 import {
+  brandLookSchema,
   COLOR_LOOKS,
   type ColorSettings,
   cameraTypeSchema,
   colorLookOf,
   colorSchema,
+  describeLook,
   isNaturalColor,
 } from "@radev/video";
 import type { Metadata } from "next";
@@ -41,6 +43,7 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
   const assets = await listBrandAssets(db, brand.id);
   const stored = colorSchema.safeParse(brand.footageColor);
   const videoType = cameraTypeSchema.safeParse(brand.videoType);
+  const videoLook = brandLookSchema.safeParse(brand.videoLook);
   const footage = stored.success && !isNaturalColor(stored.data) ? stored.data : null;
 
   return (
@@ -110,6 +113,17 @@ export default async function IdentityPage({ params }: PageProps<"/brands/[slug]
           closing={brand.videoClosing}
           readOnly={brand.archivedAt !== null}
         />
+      </section>
+      <section aria-labelledby="video-look-heading" className="flex flex-col gap-3">
+        <Plate id="video-look-heading">Estilo de los videos</Plate>
+        <p className="max-w-[70ch] text-sm text-ink-dim">
+          Cómo se ven y suenan los videos a cámara nuevos de {brand.name}:{" "}
+          <span className="text-ink">
+            {videoLook.success ? describeLook(videoLook.data) : "la IA elige uno distinto cada vez"}
+          </span>
+          . Se fija o se cambia desde un video que te guste, en «Estilo».
+          {videoLook.success && " Mientras esté fijo, manda sobre las tipografías de abajo."}
+        </p>
       </section>
       <section aria-labelledby="video-type-heading" className="flex flex-col gap-3">
         <Plate id="video-type-heading">Tipografías de los videos</Plate>

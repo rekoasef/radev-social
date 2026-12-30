@@ -127,6 +127,11 @@ export const brands = pgTable(
      * (packages/video) where it is used; null: the ones of every new video.
      */
     videoType: text("video_type"),
+    /**
+     * The whole look every new on-camera video has (ADR 0054), validated with `brandLookSchema`
+     * (packages/video) where it is used; null: the AI chooses one for each (ADR 0052).
+     */
+    videoLook: jsonb("video_look").$type<Record<string, string>>(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
