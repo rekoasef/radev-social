@@ -6,6 +6,7 @@ import {
   silenceThreshold,
   soundLevels,
   soundStretches,
+  startAfterPauses,
   transcriptWords,
   whisperWords,
 } from "../src";
@@ -160,5 +161,27 @@ describe("buildTranscript", () => {
     const words = transcriptWords(buildTranscript(heard, stretches, 10).transcript);
     const times = words.flatMap((w) => [w.start, w.end]);
     expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+});
+
+describe("startAfterPauses", () => {
+  const said = (start: number, end: number, word: string) => ({ id: 0, word, start, end });
+  const phrase = (...words: ReturnType<typeof said>[]) => ({
+    seconds: 30,
+    phrases: [{ start: 15, end: 20, words }],
+  });
+  const starts = (t: ReturnType<typeof phrase>) => t.phrases[0]?.words.map((w) => w.start);
+
+  it("starts a word when it is heard, not in the short pause before it (2026-12-30)", () => {
+    const t = phrase(said(15.84, 16.36, "diga"), said(16.36, 17.31, "Lumus"));
+    const fixed = startAfterPauses(t, [{ start: 16.5, end: 16.8 }]);
+    expect(starts(fixed)).toEqual([15.84, 16.8]);
+    expect(fixed.phrases[0]?.words[1]?.end).toBe(17.31);
+  });
+
+  it("leaves a word with a pause inside, or with no sound after it, as it was", () => {
+    const t = phrase(said(16, 17.5, "transiciones"));
+    expect(starts(startAfterPauses(t, [{ start: 16.7, end: 17 }]))).toEqual([16]);
+    expect(starts(startAfterPauses(t, [{ start: 16.1, end: 17.48 }]))).toEqual([16]);
   });
 });

@@ -240,6 +240,28 @@ describe("subtítulos", () => {
     ]);
   });
 
+  it("no junta lo que queda a los lados de una palabra que dice un texto grande, y le deja lugar", () => {
+    const said = (word: string, start: number, hidden = false) => ({
+      part: 0,
+      word,
+      start,
+      end: start + 0.3,
+      hidden,
+    });
+    const groups = captionGroups([
+      said("las", 0),
+      said("mejores", 0.3),
+      said("transiciones", 0.7, true),
+      said("este", 1.4),
+      said("editor.", 1.7),
+    ]);
+    expect(groups.map((g) => g.words.map((w) => w.word).join(" "))).toEqual([
+      "las mejores",
+      "este editor.",
+    ]);
+    expect(groups[0]?.end).toBe(0.7);
+  });
+
   it("muestra el grupo de cada momento, y nada en las pausas largas", () => {
     const groups = captionGroups(words);
     expect(captionAt(groups, 1.5)?.words[0]?.word).toBe("con");

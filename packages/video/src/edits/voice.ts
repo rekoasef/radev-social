@@ -260,23 +260,28 @@ export function captionGroups<W extends EditVoiceSpoken & { strong?: boolean; hi
   all: readonly W[],
 ): EditCaptionGroup<W>[] {
   // Las que ya dice un texto grande (ADR 0053).
-  const words = all.filter((w) => !w.hidden);
   const groups: W[][] = [];
   let current: W[] = [];
   const close = () => {
     if (current.length > 0) groups.push(current);
     current = [];
   };
-  for (const word of words) {
+  for (const word of all) {
+    // Lo que queda a cada lado no se junta: se leería una frase que nadie dijo.
+    if (word.hidden) {
+      close();
+      continue;
+    }
     if (current[0]?.part !== word.part || word.strong) close();
     current.push(word);
     if (word.strong || current.length >= GROUP_WORDS || /[.,:;?!…]$/.test(word.word)) close();
   }
   close();
-  return groups.map((group, i) => {
+  return groups.map((group) => {
     const first = group[0] as W;
     const last = group.at(-1) as W;
-    const next = groups[i + 1]?.[0];
+    // También se va cuando empieza una palabra que dice el texto grande.
+    const next = all[all.indexOf(last) + 1];
     const linger = last.end + GROUP_LINGER;
     return { words: group, start: first.start, end: Math.min(linger, next?.start ?? linger) };
   });

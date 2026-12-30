@@ -58,6 +58,16 @@ function Primitive({ step }: { step: ColorStep }) {
       />
     );
   }
+  if (step.kind === "gamma") {
+    const curve = { type: "gamma", amplitude: 1, exponent: step.exponent, offset: 0 } as const;
+    return (
+      <feComponentTransfer in={step.in} result={step.result}>
+        <feFuncR {...curve} />
+        <feFuncG {...curve} />
+        <feFuncB {...curve} />
+      </feComponentTransfer>
+    );
+  }
   if (step.kind === "within") {
     return <feComposite in={step.in} in2={step.in2} operator="in" result={step.result} />;
   }

@@ -262,6 +262,7 @@ describe("the AI's cut", () => {
       blues: 0,
       reds: 0,
       whites: 0,
+      light: 0,
     };
     const current = { ...plan(), request: null, color: warm };
     const { deps, calls, requests } = setup(

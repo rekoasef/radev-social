@@ -24,6 +24,8 @@ export const colorSchema = z.object({
   reds: later,
   /** Only the brightest, near white: whiter and cleaner (+) or warmer, cream (−). */
   whites: later,
+  /** More light (+) or less (−) on what is neither black nor white, which stay where they are. */
+  light: later,
 });
 export type ColorSettings = z.infer<typeof colorSchema>;
 
@@ -36,6 +38,7 @@ export const NATURAL_COLOR: ColorSettings = {
   blues: 0,
   reds: 0,
   whites: 0,
+  light: 0,
 };
 
 const look = (over: Partial<ColorSettings>): ColorSettings => ({ ...NATURAL_COLOR, ...over });
@@ -205,9 +208,18 @@ function whitesMatrix(amount: number): number[] {
 export type ColorStep =
   | { kind: "matrix"; in: string; values: number[]; result: string }
   /** `in`, kept only where `in2` has alpha (`feComposite operator="in"`). */
+  /** Each channel to the power of `exponent` (`feComponentTransfer`). */
+  | { kind: "gamma"; in: string; exponent: number; result: string }
   | { kind: "within"; in: string; in2: string; result: string }
   /** `top` over `under` (`feMerge`). */
   | { kind: "over"; under: string; top: string; result: string };
+
+/**
+ * How much light: the middle tones go up without washing out the blacks or burning the whites, as
+ * `brightness` does (it adds the same to all, and 15 of it is 2%: nobody saw it, 2026-12-30).
+ */
+export const lightExponent = (light: number) =>
+  Math.round((light >= 0 ? 1 / (1 + light / 100) : 1 - light / 100) * 10_000) / 10_000;
 
 /**
  * The footage's filter as a list of steps, in the browser's order: K1's matrix, then each color
@@ -218,6 +230,10 @@ export function colorFilterSteps(color: ColorSettings): ColorStep[] {
   const c = { ...NATURAL_COLOR, ...color };
   const steps: ColorStep[] = [];
   let last = "SourceGraphic";
+  if (c.light !== 0) {
+    steps.push({ kind: "gamma", in: last, exponent: lightExponent(c.light), result: "lit" });
+    last = "lit";
+  }
   if (c.temperature !== 0 || c.saturation !== 0 || c.contrast !== 0 || c.brightness !== 0) {
     steps.push({ kind: "matrix", in: last, values: colorMatrix(c), result: "graded" });
     last = "graded";
@@ -255,6 +271,9 @@ export function applyColorSteps(
   for (const step of steps) {
     if (step.kind === "matrix") {
       results.set(step.result, applyMatrix4(step.values, get(step.in)));
+    } else if (step.kind === "gamma") {
+      const [r, g, b, a] = get(step.in);
+      results.set(step.result, [r ** step.exponent, g ** step.exponent, b ** step.exponent, a]);
     } else if (step.kind === "within") {
       const [r, g, b, a] = get(step.in);
       results.set(step.result, [r, g, b, a * get(step.in2)[3]]);

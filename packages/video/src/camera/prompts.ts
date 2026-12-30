@@ -94,7 +94,7 @@ La persona puede hablarte a VOS mientras graba: «poné una frase acá», «me g
 - Si no hay órdenes, vacío.
 
 ## El color (\`color\`)
-- Solo si una orden o una guía lo pide («que me vea con más luz», «más cálido», «un filtro»): temperatura, saturación, contraste y brillo, de −60 a 60 (0 es como se grabó). Moderado: más luz es \`brightness\` entre 10 y 25. Si nadie lo pide, null.
+- Solo si una orden o una guía lo pide («que me vea con más luz», «más cálido», «un filtro»): temperatura, saturación, contraste, brillo y luz, de −60 a 60 (0 es como se grabó). Más luz es \`light\` entre 30 y 55, según lo oscura que se vea la grabación, siempre con \`contrast\` entre 20 y 30 y \`saturation\` entre 10 y 18, porque la luz sola deja la imagen lavada y gris: se tiene que notar al lado del original. \`brightness\` queda en 0. Si nadie lo pide, null.
 
 ## Qué queda (\`pieces\`)
 - Cada pedazo va de la palabra \`first\` a la \`last\` (incluidas), dentro de UN SOLO tramo. No escribís ni corregís lo que dice: elegís.
@@ -248,6 +248,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
             saturation: clampColor(plan.color.saturation),
             contrast: clampColor(plan.color.contrast),
             brightness: clampColor(plan.color.brightness),
+            light: clampColor(plan.color.light),
           }
         : null,
       removed,

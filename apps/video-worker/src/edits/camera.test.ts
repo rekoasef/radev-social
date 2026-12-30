@@ -786,7 +786,7 @@ describe("planCameraEdit", () => {
   });
 
   it("puts the color the recording asked for, over the brand's and the operator's (ADR 0053, D1)", async () => {
-    const lit = { temperature: 0, saturation: 0, contrast: 5, brightness: 20 };
+    const lit = { temperature: 0, saturation: 0, contrast: 5, brightness: 20, light: 0 };
     const branded = edit({ brandId: "b1" });
     const warm = { temperature: 40, saturation: 10, contrast: 5, brightness: 0 };
     const t = setup([seen, cut({ color: lit })], { edit: branded, brandColor: warm });
@@ -801,7 +801,7 @@ describe("planCameraEdit", () => {
     const same = setup([cut({ color: echoed })], { edit: edit({ note: "Más corto" }), documents });
     await same.run();
     expect(planOf(same.calls)?.data).toMatchObject({ color: strong });
-    const brighter = { ...echoed, brightness: 35 };
+    const brighter = { ...echoed, light: 45 };
     const changed = setup([cut({ color: brighter })], {
       edit: edit({ note: "Más luz" }),
       documents,

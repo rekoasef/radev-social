@@ -10,6 +10,7 @@ import {
   soundStretches,
   type Transcript,
   transcriptWords,
+  WORD_PAUSE_SECONDS,
   whisperWords,
 } from "@radev/video";
 
@@ -70,7 +71,9 @@ export async function transcribe(path: string): Promise<Transcript> {
     await run("ffmpeg", [...toWav, "-c:a", "pcm_s16le", wav], unreadable);
     const samples = wavSamples(await readFile(wav));
     const seconds = samples.length / WAV_RATE;
-    const silences = findSilences(soundLevels(samples, WAV_RATE), seconds);
+    const levels = soundLevels(samples, WAV_RATE);
+    const silences = findSilences(levels, seconds);
+    const pauses = findSilences(levels, seconds, WORD_PAUSE_SECONDS);
 
     const heard = join(dir, "heard");
     await run(
@@ -83,7 +86,7 @@ export async function transcribe(path: string): Promise<Transcript> {
       "Whisper no pudo escuchar el audio.",
     );
     const words = whisperWords(JSON.parse(await readFile(`${heard}.json`, "utf8")));
-    return buildTranscript(words, soundStretches(silences, seconds), seconds).transcript;
+    return buildTranscript(words, soundStretches(silences, seconds), seconds, pauses).transcript;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

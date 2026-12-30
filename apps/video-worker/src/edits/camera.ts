@@ -613,7 +613,7 @@ async function firstLook(
 /** The AI's four controls (within ±60) say the same as the operator's color. */
 function sameBasicColor(ai: ColorSettings, operator: ColorSettings): boolean {
   const near = (n: number) => Math.max(-60, Math.min(60, n));
-  return (["temperature", "saturation", "contrast", "brightness"] as const).every(
+  return (["temperature", "saturation", "contrast", "brightness", "light"] as const).every(
     (key) => ai[key] === near(operator[key]),
   );
 }

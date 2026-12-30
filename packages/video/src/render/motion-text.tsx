@@ -28,8 +28,10 @@ function Cursor({ frame }: { frame: number }) {
 const CURTAIN_FRAMES = 10;
 /** What the letters of `decode` go through. */
 const CODE = "ABCDEFGHKLMNPRSTUVXYZ0123456789#%&";
+/** How big a letter of a word alone starts: any bigger and it lands on the ones beside it. */
+const LETTER_FROM = 1.5;
 /** How a word comes in, for the motions that move it whole; `since`: frames since its turn. */
-function wholeWord(motion: CameraMotion, since: number): CSSProperties | null {
+function wholeWord(motion: CameraMotion, since: number, from = 2.6): CSSProperties | null {
   const p = (frames: number, easing: (n: number) => number) =>
     interpolate(since, [0, frames], [0, 1], { ...clamp, easing });
   switch (motion) {
@@ -47,7 +49,7 @@ function wholeWord(motion: CameraMotion, since: number): CSSProperties | null {
       const give = since > SLAM_FRAMES ? 0.06 * Math.max(0, 2 - since / SLAM_FRAMES) : 0;
       return {
         opacity: since < 0 ? 0 : Math.min(1, 0.3 + down),
-        transform: `scale(${2.6 - 1.6 * down - give})`,
+        transform: `scale(${from - (from - 1) * down - give})`,
       };
     }
     default:
@@ -81,6 +83,9 @@ export function MovingLine({
   return text.split(" ").map((part, i) => {
     const first = next;
     next += [...part].length;
+    // A word alone, moved whole, would be a single hit: its letters come in one by one.
+    const whole = wholeWord(motion, 0) !== null;
+    const alone = whole && letters === [...part].length;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: the words never change place
       <Fragment key={i}>
@@ -89,7 +94,7 @@ export function MovingLine({
           style={{
             display: "inline-block",
             whiteSpace: "nowrap",
-            ...(byLetter(motion) ? wholeWord(motion, frame - first * pace) : word(i)),
+            ...(!byLetter(motion) ? word(i) : alone ? {} : wholeWord(motion, frame - first * pace)),
             // Behind the line it rises from. Once up, whole: its tails and accents go past it.
             ...(motion === "curtain" && frame - first * pace < CURTAIN_FRAMES
               ? { clipPath: "inset(-0.12em -0.2em -0.02em)" }
@@ -112,9 +117,23 @@ export function MovingLine({
             >
               {part}
             </span>
-          ) : byLetter(motion) && !wholeWord(motion, 0) ? (
+          ) : byLetter(motion) && (alone || !whole) ? (
             [...part].map((character, j) => {
               const at = (first + j) * pace;
+              if (alone) {
+                return (
+                  <span
+                    // biome-ignore lint/suspicious/noArrayIndexKey: nor the letters
+                    key={j}
+                    style={{
+                      display: "inline-block",
+                      ...wholeWord(motion, frame - at, LETTER_FROM),
+                    }}
+                  >
+                    {character}
+                  </span>
+                );
+              }
               if (motion === "typewriter") {
                 const last = first + j === letters - 1;
                 const here = frame >= at && (last || frame < at + pace);

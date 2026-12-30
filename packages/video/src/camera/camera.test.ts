@@ -1406,6 +1406,7 @@ describe("a circle by hand over something seen in a take (C6c)", () => {
       blues: 0,
       reds: 0,
       whites: 0,
+      light: 0,
     };
     expect(props({ ...marked(), color: cold })?.color).toEqual(cold);
     expect(props(marked())?.color).toBeNull();
@@ -1418,6 +1419,7 @@ describe("a circle by hand over something seen in a take (C6c)", () => {
       blues: 0,
       reds: 0,
       whites: 0,
+      light: 0,
     };
     expect(props({ ...marked(), color: natural })?.color).toBeNull();
     expect(cameraPlanDocSchema.safeParse({ ...marked(), color: cold }).success).toBe(true);
@@ -1484,8 +1486,16 @@ describe("orders said in the recording (ADR 0053, D1)", () => {
   });
 
   it("keeps the color the AI chose, with the other controls as filmed", () => {
-    const lit = doc({ color: { temperature: 5, saturation: 0, contrast: 0, brightness: 20 } });
-    expect(lit.color).toMatchObject({ temperature: 5, brightness: 20, greens: 0, whites: 0 });
+    const lit = doc({
+      color: { temperature: 5, saturation: 0, contrast: 0, brightness: 20, light: 40 },
+    });
+    expect(lit.color).toMatchObject({
+      temperature: 5,
+      brightness: 20,
+      light: 40,
+      greens: 0,
+      whites: 0,
+    });
     expect(cameraPlanDocSchema.safeParse(lit).success).toBe(true);
     expect(doc().color).toBeUndefined();
   });
@@ -1503,10 +1513,17 @@ describe("orders said in the recording (ADR 0053, D1)", () => {
         blues: 0,
         reds: 0,
         whites: 0,
+        light: 80,
       },
     };
     const json = JSON.parse(cameraPlanJson(plan, catalog));
     expect(json.orders).toEqual([order()]);
-    expect(json.color).toEqual({ temperature: 60, saturation: 0, contrast: -60, brightness: 10 });
+    expect(json.color).toEqual({
+      temperature: 60,
+      saturation: 0,
+      contrast: -60,
+      brightness: 10,
+      light: 60,
+    });
   });
 });

@@ -75,6 +75,7 @@ import {
   useUnit,
   WARM,
 } from "./edit-text";
+import { Held } from "./held";
 import { Marked, MovingLine } from "./motion-text";
 import { faceFamily, faceStyle, TypeLines } from "./type-text";
 
@@ -591,6 +592,9 @@ function moving(text: string, motion: CameraMotion, frames: number) {
   return { motion, letters, pace: byLetter(motion) ? letterPace(motion, letters, frames) : 0 };
 }
 
+/** How long a big text takes to leave, in frames. */
+const BIG_LEAVES = 6;
+
 /** A big text behind the person (C7): huge, in the brand's color, landing on its word. */
 function BigText({
   text,
@@ -621,10 +625,26 @@ function BigText({
     : { position: "absolute", left: 0, right: 0, top: top * height };
   const { lines, size } = block;
   const move = moving(text, motion, frames);
-  const scale = interpolate(frame, [0, 5], [1.14, 1], {
+  const { fps } = useVideoConfig();
+  const unit = useUnit();
+  // It lands, keeps coming closer while it is read, and leaves: it is never a still sticker.
+  const land = interpolate(frame, [0, 5], [1.14, 1], {
     ...clamp,
     easing: Easing.out(Easing.cubic),
   });
+  const out = interpolate(frame, [frames - BIG_LEAVES, frames], [0, 1], {
+    ...clamp,
+    easing: Easing.in(Easing.quad),
+  });
+  const alive: CSSProperties = {
+    transform: `translateY(${-out * 40 * unit}px) scale(${land * (1 + (0.05 * frame) / Math.max(1, frames))})`,
+    opacity: 1 - out,
+  };
+  /** For the motions that go by words. */
+  const word = (i: number): CSSProperties => {
+    const p = spring({ frame: frame - i * 3, fps, config: { damping: 12, stiffness: 210 } });
+    return { transform: `translateY(${(1 - p) * 70 * unit}px) scale(${p})` };
+  };
   // A dark color needs a light edge, or it is lost on a dark wall.
   const edge = isDark(accent) ? "white" : INK;
   const step = size * 0.035;
@@ -637,7 +657,7 @@ function BigText({
       <div
         style={{
           ...place,
-          transform: `scale(${scale})`,
+          ...alive,
         }}
       >
         <TypeLines
@@ -647,7 +667,15 @@ function BigText({
           title={relief}
           second={{ color: "white", textShadow: SHADOW }}
         >
-          {(line) => <MovingLine {...move} text={line.text} frame={frame} letter={line.letter} />}
+          {(line) => (
+            <MovingLine
+              {...move}
+              text={line.text}
+              frame={frame}
+              letter={line.letter}
+              word={(i) => word(line.index + i)}
+            />
+          )}
         </TypeLines>
       </div>
     );
@@ -665,7 +693,7 @@ function BigText({
         textAlign: "center",
         whiteSpace: "nowrap",
         ...relief,
-        transform: `scale(${scale})`,
+        ...alive,
       }}
     >
       {lines.map((line, i) => (
@@ -674,6 +702,7 @@ function BigText({
             {...move}
             text={line.text}
             frame={frame}
+            word={(n) => word(i + n)}
             letter={lettersIn(
               lines
                 .slice(0, i)
@@ -1351,6 +1380,7 @@ function Talk({
           <OffthreadVideo
             src={resolve(props.base, person.src)}
             trimBefore={piece.source}
+            pauseWhenBuffering
             muted={silent || copy || voice !== null}
             style={style}
           />
@@ -1360,6 +1390,17 @@ function Talk({
     </>
   );
 }
+
+/**
+ * Only in the panel's player, where each piece is a video that has to load: it starts to, this many
+ * frames before its turn. If it is still not there, the player waits (`pauseWhenBuffering`) and the
+ * last picture stays under it, instead of black (`Held`, 2026-12-30). Not more than this: each one
+ * is a video open at the same time, and a computer decodes only a few.
+ */
+const AHEAD = EDIT_FPS;
+/** The piece before stays a moment under the new one. */
+const AFTER = 10;
+const HELD: CSSProperties = { opacity: 1 };
 
 export function CameraVideo(props: CameraVideoProps) {
   const look = lookOf(props.font);
@@ -1398,16 +1439,28 @@ export function CameraVideo(props: CameraVideoProps) {
             : null}
           <Transitioned cues={props.transitions ?? []} color={props.accent ?? WARM}>
             <Camera props={props}>
-              {props.pieces.map((piece) => (
-                <Sequence
-                  key={piece.from}
-                  from={piece.from}
-                  durationInFrames={piece.frames}
-                  premountFor={EDIT_FPS}
-                >
-                  <Talk piece={piece} props={props} />
-                </Sequence>
-              ))}
+              <Held
+                frame={(media) => (
+                  <Framed
+                    framing={personAt(props, frame)?.framing ?? "cover"}
+                    x={0.5}
+                    media={(style, copy) => (copy ? null : media(style))}
+                  />
+                )}
+              >
+                {props.pieces.map((piece) => (
+                  <Sequence
+                    key={piece.from}
+                    from={piece.from}
+                    durationInFrames={piece.frames}
+                    premountFor={AHEAD}
+                    postmountFor={AFTER}
+                    styleWhilePostmounted={HELD}
+                  >
+                    <Talk piece={piece} props={props} />
+                  </Sequence>
+                ))}
+              </Held>
             </Camera>
             {props.behind.map((text) => (
               <Sequence key={text.from} from={text.from} durationInFrames={text.frames}>
@@ -1443,7 +1496,7 @@ export function CameraVideo(props: CameraVideoProps) {
                 key={cover.from}
                 from={cover.from}
                 durationInFrames={cover.frames}
-                premountFor={EDIT_FPS}
+                premountFor={AHEAD}
               >
                 <TakePart split={cover.split} format={props.format}>
                   <Entering enter={cover.enter} frames={cover.frames}>
@@ -1457,6 +1510,7 @@ export function CameraVideo(props: CameraVideoProps) {
                           <OffthreadVideo
                             src={resolve(props.base, cover.src)}
                             trimBefore={cover.source}
+                            pauseWhenBuffering
                             muted={takes === 0 || copy}
                             // Low, coming in and leaving softly: the voice goes on over it.
                             volume={(f) => takes * Math.min(1, f / 3, (cover.frames - f) / 4)}

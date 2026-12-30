@@ -50,6 +50,8 @@ const PAUSE_SECONDS = 0.45;
 const MIN_SOUND_SECONDS = 0.12;
 /** The shortest silence that counts. */
 const MIN_SILENCE_SECONDS = 0.25;
+/** Enough before a word to know where it starts: longer than the closing of a «p» or a «t». */
+export const WORD_PAUSE_SECONDS = 0.18;
 /** How far from its stretch a word's end may fall (the aligned times are not exact). */
 const EARLY_SECONDS = 0.1;
 const LATE_SECONDS = 0.25;
@@ -103,7 +105,11 @@ export function silenceThreshold(levels: readonly number[]): number | null {
 }
 
 /** The pauses of a recording, from how loud each of its windows is. */
-export function findSilences(levels: readonly number[], seconds: number): Span[] {
+export function findSilences(
+  levels: readonly number[],
+  seconds: number,
+  least: number = MIN_SILENCE_SECONDS,
+): Span[] {
   const limit = silenceThreshold(levels);
   if (limit === null) return [];
   const silences: Span[] = [];
@@ -113,7 +119,7 @@ export function findSilences(levels: readonly number[], seconds: number): Span[]
     if (quiet) from ??= i;
     else if (from !== null) {
       const span = { start: from * LEVEL_SECONDS, end: Math.min(seconds, i * LEVEL_SECONDS) };
-      if (span.end - span.start >= MIN_SILENCE_SECONDS) silences.push(span);
+      if (span.end - span.start >= least) silences.push(span);
       from = null;
     }
   }
@@ -185,6 +191,7 @@ export function buildTranscript(
   heard: readonly WordEnd[],
   stretches: readonly Span[],
   seconds: number,
+  silences: readonly Span[] = [],
 ): { transcript: Transcript; dropped: WordEnd[] } {
   const same = (i: number) => {
     const [a, b] = [heard[i], heard[i + 1]];
@@ -227,7 +234,37 @@ export function buildTranscript(
       }),
     };
   });
-  return { transcript: transcriptSchema.parse({ seconds, phrases }), dropped };
+  const transcript = transcriptSchema.parse({ seconds, phrases });
+  return { transcript: startAfterPauses(transcript, silences), dropped };
+}
+
+/** How long the word before can go on past the end Whisper gave it (seconds). */
+const TAIL_SECONDS = 0.25;
+
+/**
+ * A word starts where the one before ends, so a pause too short to split the phrase counted as part
+ * of the word after it, and what goes on that word came in up to half a second early (2026-12-30:
+ * «Lumus», «luminosidad»). With the pauses, it starts when it is heard. The ends do not move.
+ */
+export function startAfterPauses<T extends Transcript>(
+  transcript: T,
+  silences: readonly Span[],
+): T {
+  return {
+    ...transcript,
+    phrases: transcript.phrases.map((phrase) => ({
+      ...phrase,
+      words: phrase.words.map((word) => {
+        const pause = silences.findLast(
+          (s) =>
+            s.end > word.start &&
+            s.start <= word.start + TAIL_SECONDS &&
+            word.end - s.end >= Math.max(0.05, lettersOf(word.word) * MIN_LETTER_SECONDS),
+        );
+        return pause ? { ...word, start: pause.end } : word;
+      }),
+    })),
+  };
 }
 
 /** All the words in order, for what does not cut by phrases (captions, the operator's reading). */

@@ -129,7 +129,10 @@ export async function placeTextsBehind(
   }
 }
 
-/** ffmpeg: some frames of the recording, small and raw. Half a frame early, so none is skipped. */
+/**
+ * ffmpeg: some frames of the recording, small and raw. Half a frame early, so none is skipped; and
+ * `passthrough`, or ffmpeg fills that half with the first frame twice and every mask is one late.
+ */
 export function framesArgs(
   input: string,
   run: { source: number; frames: number },
@@ -139,7 +142,7 @@ export function framesArgs(
   return [
     ...["-v", "error", "-y"],
     ...["-ss", Math.max(0, (run.source - 0.5) / EDIT_FPS).toFixed(4), "-i", input, "-an"],
-    ...["-frames:v", String(run.frames)],
+    ...["-frames:v", String(run.frames), "-fps_mode", "passthrough"],
     ...["-vf", `scale=${size.width}:${size.height}:flags=area`],
     ...["-f", "rawvideo", "-pix_fmt", "rgb24", output],
   ];

@@ -366,6 +366,8 @@ describe("the big words behind the person (C7)", () => {
   it("asks ffmpeg from half a frame before, and writes a PNG with transparency", () => {
     const args = framesArgs("in.mp4", { source: 90, frames: 36 }, { width: 512, height: 896 }, "o");
     expect(args.join(" ")).toContain("-ss 2.9833 -i in.mp4 -an -frames:v 36");
+    // Without it the first frame comes twice and every mask is one frame late.
+    expect(args.join(" ")).toContain("-fps_mode passthrough");
     const png = Buffer.from(maskPng({ width: 2, height: 1, alpha: new Uint8Array([0, 255]) }));
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     expect([png.readUInt32BE(16), png.readUInt32BE(20), png[25]]).toEqual([2, 1, 4]);

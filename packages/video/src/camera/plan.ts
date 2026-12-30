@@ -268,6 +268,7 @@ const colorAnswerSchema = z.object({
   saturation: z.number().int().min(-60).max(60),
   contrast: z.number().int().min(-60).max(60),
   brightness: z.number().int().min(-60).max(60),
+  light: z.number().int().min(-60).max(60),
 });
 
 /** What the AI answers. */

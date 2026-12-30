@@ -48,6 +48,7 @@ describe("editVideoProps", () => {
       blues: 0,
       reds: 0,
       whites: 0,
+      light: 0,
     };
     expect(input({ plan: { ...plan, color: warm } }).plan.color).toEqual(warm);
     expect(input().plan.color).toBeNull();
@@ -60,6 +61,7 @@ describe("editVideoProps", () => {
       blues: 0,
       reds: 0,
       whites: 0,
+      light: 0,
     };
     expect(input({ plan: { ...plan, color: natural } }).plan.color).toBeNull();
   });

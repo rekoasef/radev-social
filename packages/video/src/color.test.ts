@@ -121,4 +121,12 @@ describe("one color on its own and the whites (K2)", () => {
     expect(old).toEqual({ ...COLOR_LOOKS.warm.color });
     expect(colorLookOf(old)).toBe("warm");
   });
+
+  it("gives light to the middle tones and leaves black and white where they were", () => {
+    const lit = seen({ light: 45 }, [0.4, 0.4, 0.4]);
+    expect(lit[0]).toBeGreaterThan(0.5);
+    near(seen({ light: 45 }, [0, 0, 0]), [0, 0, 0]);
+    near(seen({ light: 45 }, [1, 1, 1]), [1, 1, 1]);
+    expect(seen({ light: -45 }, [0.4, 0.4, 0.4])[0]).toBeLessThan(0.3);
+  });
 });
