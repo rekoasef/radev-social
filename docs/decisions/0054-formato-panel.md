@@ -1,0 +1,72 @@
+# ADR 0054 — Formato «Panel»: gráficos arriba y la persona recortada por delante
+
+- Fecha: 2026-12-30
+- Estado: **aceptada** (2026-12-30): panel claro y la IA elige el formato. La P1 está hecha y espera la opinión del operador; la P2 no empieza antes.
+- Amplía el ADR 0053 (D5, gráficos diseñados por la IA) y usa el recorte de la persona del ADR 0037 (C7) y la pantalla partida (C8).
+
+## Contexto
+El operador comparó «eje radev» (versión 9) con un video de referencia editado con Claude (TikTok, 64 s) y quiere ese nivel. Los dos se miraron cuadro por cuadro:
+
+| | Referencia | «eje radev» v9 |
+|---|---|---|
+| Tiempo con un gráfico que explica | unos 52 de 64 s | 0 de 41 s |
+| Dónde va lo que se muestra | un panel claro arriba, fijo, con la persona recortada por delante | textos sueltos sobre la imagen |
+| Estructura | «Paso 1, 2, 3» siempre a la vista | ninguna |
+| Colores y letras | un acento, crema y negro; una letra principal | un acento, dos letras que cambian según el texto |
+| Subtítulos | ninguno mientras hay panel: el panel dice lo importante | todo el tiempo |
+| Cierre | «Comenta: EDITAR» sobre la persona | placa negra con una frase |
+
+Con más efectos sobre el formato actual no se llega: falta un lugar fijo donde explicar.
+
+## Decisión propuesta
+1. **Un formato más, no un reemplazo.** El plan lleva `layout`: `talk` (lo de hoy, y todas las ediciones hechas) o `panel`. Lo elige la IA según si el video explica algo; el operador lo puede pedir o cambiar.
+2. **El cuadro (9:16).** Arriba, el panel ocupa cerca del 35% del alto. Abajo, la persona; su cabeza pasa por delante del borde del panel. La cámara queda quieta mientras hay panel. En 16:9 queda para después.
+3. **Tres momentos.** Comienzo a pantalla completa (3 a 5 s, con el gancho), desarrollo con panel, y cierre a pantalla completa con el llamado a la acción. Puede volver a pantalla completa en un remate, como la referencia.
+4. **El panel son escenas.** Cada una explica una idea, dura de 2,5 a 8 s y está atada a palabras, como todo el corte. Al cambiar de escena, el fondo queda y cambia el contenido: el panel nunca se ve vacío.
+5. **La IA elige bloques hechos por código y les pone el contenido.** Primera tanda, sacada de la referencia: título con palabra fuerte, tarjetas con ícono que se van sumando, lista numerada, pasos unidos por una flecha, ventana de programa, celular con una captura, abanico de fotos y comparación. Si ninguno sirve, se usa el diseñador de formas de D5. Motivo: los bloques salen siempre prolijos y rápido; el diseño libre tarda varios minutos por gráfico y sale irregular cuando el encargo está cargado (ADR 0053).
+6. **Capítulos.** Un cartel chico y fijo («Paso 1») cuando la charla tiene partes.
+7. **Los subtítulos se apagan con el panel** si la escena ya muestra lo que se dice; si no, quedan abajo.
+8. **Cierre con llamado a la acción** sobre la persona, en lugar de la placa negra. El texto sale de lo que se dice o de la marca. Si no hay, la IA lo pregunta: no lo inventa.
+9. **Las reglas de siempre:** datos y no código, Zod, solo palabras dichas o escritas por el cliente, ningún número inventado, colores y letras de la marca. Las pantallas de un producto son capturas reales: no se redibuja su interfaz.
+
+## El recorte de la persona
+Es la parte cara. Hoy se recorta solo mientras hay un texto detrás, y se repite en cada chequeo y en cada exportación. Con panel hay que recortar casi todo el video.
+**Medido el 2026-12-30 en la PC de la fábrica:** 290 cuadros en 243 s (0,84 s por cuadro). Un video de 40 s con panel todo el tiempo serían unos 17 minutos, y hoy se pagarían en cada chequeo y en cada exportación.
+- **Se guarda por cuadro de la grabación** y se reutiliza: se hace una vez por edición y después solo lo que cambie.
+- **Solo hace falta la franja que cruza el borde del panel:** el resto de la persona es la imagen normal.
+- **Medir antes de seguir:** tiempo en el servidor, espacio en disco y calidad del borde en pelo y manos. Si tarda demasiado, recortar a 15 cuadros por segundo.
+- **El editor también lo necesita**, porque sin recorte el panel taparía la cabeza. Mientras no esté listo, muestra el panel más arriba y lo avisa.
+
+## El chequeo
+- La oficina de imagen recibe **secuencias** (6 cuadros seguidos de cada entrada y de cada cambio), no solo cuadros sueltos.
+- Lista de control sacada de la referencia: ¿se entiende sin sonido?, ¿cada cosa entra cuando se la nombra?, ¿un solo acento?, ¿algo tapa la cara?, ¿hay más de 4 s sin que cambie nada?
+- Un pedido se da por cumplido si **se nota**: para la luz, el código compara la imagen antes y después.
+
+## Etapas
+De a una, y cada una termina con una muestra que aprueba el operador.
+- **P1. Muestra:** 8 a 10 segundos con panel, recorte y dos bloques, armados a mano sobre `IMG_9931.MOV`. Mide el recorte. Si no convence, se frena acá.
+- **P2. El formato:** `layout`, escenas, capítulos y recorte guardado, en el video exportado y en el editor.
+- **P3. Los bloques** de la primera tanda.
+- **P4. La IA lo decide:** instrucciones, controles y chequeo por secuencias.
+- **P5. Comienzo y cierre:** gancho y llamado a la acción.
+- **P6. Corregir a mano:** las escenas en la línea de tiempo.
+
+### Resultado de la P1 (2026-12-30)
+`spikes/panel` (9,4 s, a mano). Lo aprendido:
+- **El recorte iba un cuadro atrasado, también en el producto:** al buscar un punto, ffmpeg repetía el primer cuadro. Dejaba una sombra del fondo detrás de lo que se movía. Arreglado en `framesArgs` (`-fps_mode passthrough`), con test.
+- **Tiempo:** 246 cuadros en 221 s con dos procesos (0,9 s por cuadro): repartir no ayuda, cada uno ya usa varios núcleos. Falta medir en el servidor.
+- **Espacio:** 10 MB por 246 máscaras, unos 50 MB para 40 s.
+- **Borde:** bien en pelo y manos. Falla si hay un objeto oscuro pegado al pelo (el centro del ventilador queda como un copete).
+- **Nada aparece antes de nombrarlo**, ni siquiera apagado. Mientras tanto se queda la escena anterior.
+- **La imagen baja junto con el panel:** si baja antes, arriba se ve negro.
+- La cabeza se sigue con las caras ya detectadas; la cámara no queda quieta, acompaña.
+
+## Lo que decidió el operador
+1. **Panel claro** (crema), con el acento de la marca.
+2. **La IA elige el formato** y se puede cambiar.
+3. **Pendiente: con qué grabación se prueba la P4.** Se propone una nueva de 30 a 40 s que explique algo real: «eje radev» es una prueba del editor y tiene poco para mostrar.
+
+## Consecuencias
+- Sin costo mensual nuevo: el recorte y los bloques corren con lo que ya está instalado.
+- Exportar tarda más la primera vez; cuánto, lo dice la P1.
+- Las ediciones hechas no cambian.
