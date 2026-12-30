@@ -126,6 +126,7 @@ import {
   type CameraWord,
   cameraCutView,
 } from "@/lib/camera-cut";
+import { AddPicture, PictureAsks, PicturesRefresh, usePictures } from "./camera-asks";
 import { PickedPanel, PlaceHandle, pickedIn } from "./camera-inspector";
 import {
   CameraLibrary,
@@ -393,13 +394,37 @@ export function CameraCut({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // What the AI asked to be shown, uploaded from here (ADR 0054).
+  const pictures = usePictures({
+    editId,
+    source,
+    plan,
+    words: bare?.phrases.flatMap((p) => p.words) ?? [],
+    onChange: change,
+    onDone: (at, fits) => {
+      if (!fits) {
+        setMessage({
+          tone: "error",
+          text: "La imagen ya está, pero no entró sola: ponela desde «Panel».",
+        });
+        return;
+      }
+      setPicked({ kind: "scene", at });
+      setSelection(null);
+      playerRef.current?.pause();
+      playerRef.current?.seekTo((frameOfWord(at) ?? 0) + 20);
+      setMessage({ tone: "ok", text: "La imagen ya está en el panel." });
+    },
+  });
+  const leaving = dirty || pictures.busy;
+
   // Leaving with unsaved changes asks first.
   useEffect(() => {
-    if (!dirty) return;
+    if (!leaving) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [leaving]);
 
   if (!view) {
     return (
@@ -622,6 +647,9 @@ export function CameraCut({
     />
   );
 
+  const asks = (
+    <PictureAsks plan={plan} pictures={pictures} placeOf={placeOf} onGo={goTo} onChange={change} />
+  );
   const panels: Record<CameraTool, ReactNode> = {
     script,
     material: (
@@ -671,6 +699,8 @@ export function CameraCut({
     panel: (
       <>
         <Placed rows={scenes} picked={shownPick} onPick={pick} />
+        {asks}
+        <AddPicture pictures={pictures} plan={plan} here={here} />
         <PanelLibrary hasMoments={view.moments.length > 0} onScene={addToPanel} onDemo={addShown} />
         <PanelWhole plan={plan} onChange={change} />
       </>
@@ -873,6 +903,7 @@ export function CameraCut({
       }
       inspector={
         <>
+          <PicturesRefresh pictures={pictures} />
           <div ref={setWordsPanel} className={shownPick || !range ? "hidden" : ""} />
           {shownPick && (
             <PickedPanel
@@ -902,6 +933,7 @@ export function CameraCut({
                   ))}
                 </ul>
               )}
+              {tool !== "panel" && asks}
               {about}
               <Fold title="Versiones y descartar">
                 <CameraVersions

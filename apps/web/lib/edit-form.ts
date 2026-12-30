@@ -42,4 +42,6 @@ export const uploadStartSchema = z.object({
   zone: z.enum(EDIT_UPLOAD_ZONES),
   name: z.string().min(1).max(400),
   size: z.number().int().positive(),
+  /** What is seen in it, if it is uploaded from the editor to be shown. */
+  shows: z.string().trim().max(200).optional(),
 });

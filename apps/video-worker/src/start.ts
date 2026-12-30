@@ -95,6 +95,8 @@ import {
 } from "@radev/db";
 import { brandVideoStyle } from "@radev/slides";
 import {
+  addToCatalog,
+  cameraCatalogSchema,
   createCommonsClient,
   EDIT_MUSIC_BED,
   imagesDocSchema,
@@ -436,6 +438,24 @@ export async function startVideoWorker(): Promise<VideoWorker> {
             },
             fail: (id, failure) => recordEditFailure(db, id, failure),
             clearUploads: (id) => removeMediaFolder(`edits/${id}/uploads`),
+            addToCatalog: async (id, asset, shows) => {
+              const doc = await getCurrentEditDocument(db, id, "catalog");
+              const before = cameraCatalogSchema.safeParse(doc?.data);
+              const catalog = before.success ? before.data : null;
+              const seconds = asset.kind === "video" ? asset.seconds : null;
+              const next = addToCatalog(
+                catalog,
+                { assetId: asset.id, ref: asset.ref, seconds },
+                shows,
+              );
+              if (next === catalog) return;
+              await addEditDocument(db, {
+                editId: id,
+                kind: "catalog",
+                data: next,
+                origin: "operator",
+              });
+            },
             absolute: mediaPath,
             ensureDir: async (path) => {
               await mkdir(mediaPath(path), { recursive: true });
@@ -452,7 +472,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
         jobLog.info("edit prepare finished", { outcome });
       } catch (error) {
         // The last try leaves the failure on the edit, for «Reintentar» in the panel.
-        if (job.retryCount >= prepareOptions.retryLimit) {
+        const { assetId } = job.data;
+        if (job.retryCount >= prepareOptions.retryLimit && assetId) {
+          await setEditAssetProblem(db, assetId, "No se pudo preparar. Subilo de nuevo.");
+        } else if (job.retryCount >= prepareOptions.retryLimit) {
           await recordEditFailure(db, job.data.editId, {
             stage: "preparing",
             message: "No se pudo preparar el material. Probá de nuevo.",

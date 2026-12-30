@@ -146,6 +146,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   mark: null,
   panel: null,
   demos: [],
+  asks: [],
   closing: "",
   logoAt: null,
   look: null,
@@ -1256,12 +1257,12 @@ describe("two things side by side (C6b)", () => {
         {
           text: "Esta",
           at: at(8),
-          image: { kind: "video", src: "prepared/v2.mp4", source: 75, x: 0.15 },
+          image: { kind: "video", src: "prepared/v2.mp4", source: 75, x: 0.15, ratio: 1920 / 1080 },
         },
         {
           text: "Esta otra",
           at: at(23),
-          image: { kind: "photo", src: "prepared/f1.jpg", source: 0, x: 0.5 },
+          image: { kind: "photo", src: "prepared/f1.jpg", source: 0, x: 0.5, ratio: 1920 / 1080 },
         },
       ],
       versusAt: at(31),

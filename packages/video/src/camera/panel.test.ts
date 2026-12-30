@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Transcript } from "../transcript";
 import { cutPieces } from "./cut";
-import { addDemo, addScene, setScene, setWordsKept } from "./edit";
+import { addDemo, addScene, dropAsk, setScene, setWordsKept, showPicture } from "./edit";
 import {
   type CameraPanelDoc,
   checkPanel,
@@ -13,6 +13,7 @@ import {
   placePanel,
 } from "./panel";
 import {
+  addToCatalog,
   type CameraPlanDoc,
   cameraPlanDocSchema,
   checkEffectsCount,
@@ -294,5 +295,38 @@ describe("the panel by hand", () => {
     expect(cut.ok && cut.plan.panel?.scenes[0]?.items.map((i) => i.at)).toEqual([7, 13]);
     const none = setWordsKept(plan(), said, { first: 6, last: 6 }, false);
     expect(none.ok && none.plan.panel?.scenes).toEqual([]);
+  });
+});
+
+describe("a real picture where it is named (ADR 0054)", () => {
+  const clip = { assetId: "f1", ref: "f1", seconds: null };
+  const catalog = addToCatalog(null, clip, "El editor con los subtítulos puestos");
+  const ask = { at: 10, until: 12, what: "Una captura del editor", frame: "window" as const };
+
+  it("goes into the catalog as what it was asked for, once", () => {
+    expect(catalog.moments[0]).toMatchObject({ id: "f1.1", clip: "f1" });
+    expect(addToCatalog(catalog, clip, "Otra cosa")).toBe(catalog);
+    const both = addToCatalog(catalog, { assetId: "v2", ref: "v2", seconds: 8 }, "Un video");
+    expect(both.moments.map((m) => m.id)).toEqual(["f1.1", "v2.1"]);
+  });
+
+  it("makes room among what was on the panel, and is no longer asked for", () => {
+    const cut = showPicture(plan({ asks: [ask] }), ask, catalog, "f1.1");
+    const scenes = cut.panel?.scenes ?? [];
+    expect(scenes.map((s) => [s.kind, s.at, s.until])).toEqual([
+      ["cards", 6, 9],
+      ["show", 10, 12],
+      ["cards", 13, 13],
+    ]);
+    expect(scenes.map((s) => s.items.map((i) => i.at))).toEqual([[7], [10], [13]]);
+    expect(scenes[1]?.items[0]?.photo?.moment).toBe("f1.1");
+    expect(cut.asks).toEqual([]);
+    expect(cameraPlanDocSchema.safeParse(cut).success).toBe(true);
+  });
+
+  it("changes nothing with a picture that is not there", () => {
+    const cut = plan({ asks: [ask] });
+    expect(showPicture(cut, ask, catalog, "f9.1")).toBe(cut);
+    expect(dropAsk(cut, 10).asks).toEqual([]);
   });
 });

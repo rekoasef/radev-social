@@ -9,6 +9,7 @@ import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
 import {
   cutCovers,
+  cutFrames,
   cutPieces,
   cutSeconds,
   MIN_COVER_SECONDS,
@@ -41,8 +42,11 @@ import {
   cameraPanelSchema,
   checkPanel,
   demoSchema,
+  PANEL_ASKS_MAX,
   PANEL_DEMOS_MAX,
+  type PanelAsk,
   panelAnswerSchema,
+  panelAskSchema,
 } from "./panel";
 import { type CameraCardPhoto, cardPhotoSchema, focusSchema } from "./photo";
 import { soundKitSchema } from "./sound";
@@ -137,6 +141,32 @@ export function cardPhoto(catalog: CameraCatalog, momentId: string | null): Came
     focus: moment.focus,
     shows: moment.shows,
   };
+}
+
+/**
+ * The catalog with a file uploaded from the editor, as what it was uploaded for: nobody has to look
+ * at it to know. The same catalog if it was there.
+ */
+export function addToCatalog(
+  before: CameraCatalog | null,
+  clip: CameraClip,
+  shows: string,
+): CameraCatalog {
+  const catalog = before ?? { clips: [], moments: [] };
+  if (catalog.clips.some((c) => c.assetId === clip.assetId)) return catalog;
+  return mergeCatalog(catalog, [...catalog.clips, clip], {
+    moments: [
+      {
+        clip: clip.ref,
+        from: 0,
+        to: clip.seconds ?? 0,
+        shows: shows.slice(0, 200),
+        goesWith: [],
+        steady: true,
+        focus: "center",
+      },
+    ],
+  });
 }
 
 /** The takes nobody looked at yet. */
@@ -349,6 +379,8 @@ export const cameraPlanAnswerSchema = z.object({
   orders: z.array(orderSchema).max(CAMERA_ORDERS_MAX),
   /** The footage's color, only if an order or a guide asks for it; null: as filmed. */
   color: colorAnswerSchema.nullable(),
+  /** What is missing to show what is said (ADR 0054); empty: nothing. */
+  asks: z.array(panelAskSchema).max(PANEL_ASKS_MAX),
   /** What was taken out and why, for the operator. */
   removed: z.array(z.string().max(240)).max(20),
   /** Words that sound misheard, or something missing. */
@@ -446,6 +478,8 @@ export const cameraPlanDocSchema = z.object({
   captions: editPlanSchema.shape.captions,
   removed: z.array(z.string()),
   doubts: z.array(z.string()),
+  /** What the AI asked to be shown and is still missing; cuts made before have none. */
+  asks: z.array(panelAskSchema).optional(),
   /** What the person told the editor while recording (ADR 0053, D1); cuts made before have none. */
   orders: z.array(orderSchema).optional(),
   /** The faces marked in the other recordings, by `edit_assets.id` (C10); `face` is the first's. */
@@ -519,6 +553,9 @@ function joinPieces(transcript: Transcript, pieces: CameraPlanAnswer["pieces"]) 
   return joined;
 }
 
+/** At the end there is the phrase over the person: no picture asked for there, in frames. */
+const ASK_BEFORE_END = 4.5 * EDIT_FPS;
+
 /**
  * The AI's answer as the document: covers with the take they show, pieces joined, and only the
  * spelling that keeps the word. One that changes it becomes a doubt: the AI may have understood
@@ -548,6 +585,7 @@ export function cameraPlanDoc(
     } else if (!spelling.some((s) => s.id === id)) spelling.push({ id, word: item.word });
   }
   const pieces = joinPieces(transcript, answer.pieces);
+  const placed = cutPieces(transcript, pieces);
   return {
     idea: answer.idea,
     pieces,
@@ -590,6 +628,13 @@ export function cameraPlanDoc(
     closingOver: true,
     demos: answer.demos
       .filter((d: CameraDemo) => kept(d.at) && kept(d.until) && d.until >= d.at)
+      .sort((a, b) => a.at - b.at),
+    asks: answer.asks
+      .filter((a: PanelAsk) => kept(a.at) && kept(a.until) && a.until >= a.at)
+      .filter((a: PanelAsk) => {
+        const from = wordFrame(transcript, placed, a.at, "start");
+        return from !== null && from < cutFrames(placed) - ASK_BEFORE_END;
+      })
       .sort((a, b) => a.at - b.at),
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     big: [...answer.big].sort((a, b) => a.at - b.at),

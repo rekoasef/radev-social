@@ -1,5 +1,5 @@
 import "server-only";
-import { isOperator } from "@radev/core";
+import { isOperator, takesFiles } from "@radev/core";
 import { type Edit, getEdit } from "@radev/db";
 import { z } from "zod";
 import { allowedEmails, auth } from "@/lib/auth";
@@ -16,6 +16,8 @@ export async function isOperatorRequest(request: Request): Promise<boolean> {
   return session !== null && isOperator(session.user, allowedEmails);
 }
 
+export const NOT_TAKING = "La edición ya no está recibiendo material.";
+
 /** The edit, only while it takes material and only for a request from this panel. */
 export async function uploadingEdit(request: Request, id: string): Promise<Edit | Response> {
   if (!(await isOperatorRequest(request))) return refused("Tu sesión venció: volvé a entrar.", 401);
@@ -25,6 +27,6 @@ export async function uploadingEdit(request: Request, id: string): Promise<Edit 
   const parsed = z.uuid().safeParse(id);
   const edit = parsed.success ? await getEdit(db, parsed.data) : null;
   if (!edit) return refused("Esa edición no existe.", 404);
-  if (edit.stage !== "uploading") return refused("La edición ya no está recibiendo material.", 409);
+  if (!takesFiles(edit, null)) return refused(NOT_TAKING, 409);
   return edit;
 }

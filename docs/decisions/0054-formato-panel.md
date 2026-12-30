@@ -73,6 +73,14 @@ De a una, y cada una termina con una muestra que aprueba el operador.
 - **La cabeza sobre el panel:** `cleanHead` ajusta el borde del recorte y saca lo angosto que asoma sobre el pelo; una mano o un brazo quedan. Sin sombra alrededor. Un objeto ancho detrás de la cabeza todavía puede salir pegado.
 - **Pendiente:** 16:9; medir el recorte en el servidor; el control por código de que un pedido «se note».
 
+### Mostrar cosas reales (2026-12-30)
+El operador eligió esto como la primera mejora: un ícono con una palabra explica poco.
+- **La IA pide lo que falta** (`asks` en el plan, hasta 3): qué subir, sobre qué palabras y en qué se ve (ventana, celular o foto).
+- **Se sube desde el editor, sin rehacer el corte.** Un video a cámara acepta tomas y fotos mientras está en `editing`; no cambia de etapa. Antes había que volver a la subida y la IA cortaba todo otra vez.
+- **Lo prepara el mismo trabajo** (`edit.prepare` con `assetId`) y lo suma al catálogo con el texto del pedido: no hace falta que la IA lo mire.
+- **Entra solo en el panel** (`showPicture`): las escenas que estaban ahí le hacen lugar. Es un cambio sin guardar, así que se puede deshacer.
+- **Grande, para leerlo en un celular:** la ventana ocupa casi todo el ancho y la imagen se recorre de arriba a abajo; el celular asoma por detrás de la cabeza. Las pantallas no llevan el color del video.
+
 ## Lo que decidió el operador
 1. **Panel claro** (crema), con el acento de la marca.
 2. **La IA elige el formato** y se puede cambiar.

@@ -106,6 +106,20 @@ export const demoSchema = z.object({
 });
 export type CameraDemo = z.infer<typeof demoSchema>;
 
+/** The most things the AI asks to be shown in a video. */
+export const PANEL_ASKS_MAX = 3;
+/**
+ * Something said that a real picture would show, and nobody uploaded: the AI asks for it, and the
+ * operator uploads it from the editor. `at` and `until`: the words it would be seen on.
+ */
+export const panelAskSchema = z.object({
+  at: word,
+  until: word,
+  what: z.string().trim().min(1).max(140),
+  frame: panelFrameSchema,
+});
+export type PanelAsk = z.infer<typeof panelAskSchema>;
+
 export const PANEL_KIND_LABELS: Record<PanelSceneKind, { name: string; hint: string }> = {
   title: { name: "Título", hint: "Una frase con su palabra fuerte" },
   cards: { name: "Tarjetas", hint: "Con ícono; se suman al nombrarlas" },

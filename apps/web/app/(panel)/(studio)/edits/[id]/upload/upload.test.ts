@@ -21,13 +21,18 @@ const state = vi.hoisted(() => ({
   }[],
   stage: "uploading",
   kind: "takes",
+  queued: [] as unknown[],
 }));
 
 vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("@/lib/jobs", () => ({
+  queueEditAsset: async (job: unknown) => void state.queued.push(job),
+}));
 vi.mock("@/lib/edit-request", () => ({
+  NOT_TAKING: "La edición ya no está recibiendo material.",
   refused: (message: string, status = 400) => Response.json({ message }, { status }),
   uploadingEdit: async () =>
-    state.stage === "uploading"
+    state.stage === "uploading" || state.stage === "editing"
       ? { id: EDIT, kind: state.kind, stage: state.stage, voiceSource: "elevenlabs", brandId: null }
       : Response.json({ message: "La edición ya no está recibiendo material." }, { status: 409 }),
 }));
@@ -36,7 +41,8 @@ vi.mock("@radev/db", async (original) => ({
   editBytes: async () => state.assets.reduce((sum, asset) => sum + asset.bytes, 0),
   listEditAssets: async () => state.assets,
   addEditAsset: async (_db: unknown, input: { kind: string; bytes: number; file: string }) => {
-    const asset = { ...input, ref: `v${state.assets.length + 1}` };
+    const n = state.assets.length + 1;
+    const asset = { ...input, id: `a${n}`, ref: `v${n}` };
     state.assets.push(asset);
     return asset;
   },
@@ -52,6 +58,7 @@ beforeEach(() => {
   state.assets = [];
   state.stage = "uploading";
   state.kind = "takes";
+  state.queued = [];
 });
 
 const base = `http://localhost/edits/${EDIT}/upload`;
@@ -127,6 +134,24 @@ describe("uploading a file in parts", () => {
     const big = await begin("drone.mov", 501 * 1024 ** 2);
     expect(big.response.status).toBe(422);
     expect(big.body.message).toMatch(/máximo es 500 MB/);
+  });
+
+  it("takes from the editor only what can be shown, and has it prepared at once (ADR 0054)", async () => {
+    state.stage = "editing";
+    expect((await begin("editor.png", 5)).response.status).toBe(409);
+    state.kind = "camera";
+    expect((await begin("tema.mp3", 5, "music")).response.status).toBe(409);
+    const response = await start(
+      new Request(base, {
+        method: "POST",
+        body: JSON.stringify({ zone: "media", name: "editor.png", size: 5, shows: "El editor" }),
+      }),
+      editParams as never,
+    );
+    const upload = String(((await response.json()) as { uploadId: string }).uploadId);
+    await part(upload, 0, new Uint8Array(5));
+    expect((await end(upload)).status).toBe(200);
+    expect(state.queued).toEqual([{ editId: EDIT, assetId: "a1", shows: "El editor" }]);
   });
 
   it("refuses everything once the edit left the upload", async () => {

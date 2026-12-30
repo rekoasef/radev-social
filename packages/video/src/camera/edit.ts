@@ -20,6 +20,7 @@ import {
   PANEL_DEMOS_MAX,
   PANEL_ITEMS,
   PANEL_SCENES_MAX,
+  type PanelAsk,
   type PanelScene,
 } from "./panel";
 import {
@@ -717,6 +718,54 @@ export function addScene(plan: CameraPlanDoc, scene: PanelScene): CameraPlanDoc 
     panel: { scenes: [...scenes, scene].sort((a, b) => a.at - b.at), chapters },
   };
 }
+
+/**
+ * Shows a real picture on the panel over some words (ADR 0054): what was there makes room for it,
+ * and what the AI asked for on those words is done. A take is seen from its start.
+ */
+export function showPicture(
+  plan: CameraPlanDoc,
+  { at, until, frame }: Omit<PanelAsk, "what">,
+  catalog: CameraCatalog,
+  moment: string,
+): CameraPlanDoc {
+  const photo = cardPhoto(catalog, moment);
+  if (!photo) return plan;
+  const from = catalog.moments.find((m) => m.id === moment)?.from ?? 0;
+  const { scenes, chapters } = plan.panel ?? { scenes: [], chapters: [] };
+  const lastKept = plan.pieces.reduce((last, p) => {
+    const inside = Math.min(p.last, at - 1);
+    return inside >= p.first ? Math.max(last, inside) : last;
+  }, -1);
+  const fits = (scene: PanelScene) =>
+    scene.items.length >= PANEL_ITEMS[scene.kind][0] && scene.until >= scene.at ? [scene] : [];
+  const room = scenes.flatMap((scene) => {
+    if (scene.until < at || scene.at > until) return [scene];
+    const after = scene.items.filter((item) => item.at > until);
+    return [
+      ...fits({ ...scene, until: lastKept, items: scene.items.filter((item) => item.at < at) }),
+      ...fits({ ...scene, at: after[0]?.at ?? scene.until + 1, title: "", items: after }),
+    ];
+  });
+  const next = addScene(
+    { ...plan, panel: { scenes: room, chapters } },
+    {
+      kind: "show",
+      at,
+      until,
+      title: "",
+      frame,
+      captions: true,
+      items: [{ at, text: "", icon: null, photo: { ...photo, second: from } }],
+    },
+  );
+  if (!next.panel?.scenes.some((s) => s.at === at && s.kind === "show")) return plan;
+  return dropAsk(next, at);
+}
+
+/** Forgets something the AI asked for: it is there, or there is no picture of it. */
+export const dropAsk = (plan: CameraPlanDoc, at: number): CameraPlanDoc =>
+  plan.asks ? { ...plan, asks: plan.asks.filter((ask) => ask.at !== at) } : plan;
 
 /** Changes a scene; one left without its least number of items stays as it was. */
 export function setScene(

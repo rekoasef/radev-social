@@ -43,6 +43,8 @@ export type CameraCutAsset = {
   height: number | null;
   seconds: number | null;
   ready: boolean;
+  /** Why it could not be used. */
+  problem?: string | null;
   /** The frames kept when preparing, as URLs (the takes' thumbnails). */
   frames: { at: number; url: string }[];
   /** The face all along a recording, for the camera (ADR 0053); none: it was not found. */
@@ -100,6 +102,7 @@ export function buildCameraCut(input: BuildCameraCutInput): CameraCutSource | nu
       height: a.height,
       seconds: a.seconds,
       ready: a.preparedAt !== null && !a.problem,
+      problem: a.problem,
       frames: (a.frames ?? []).map((f) => ({ at: f.at, url: `/media/${f.file}` })),
       ...(a.faces ? { faces: a.faces } : {}),
     })),

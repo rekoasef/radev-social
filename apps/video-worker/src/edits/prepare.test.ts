@@ -59,7 +59,13 @@ const videoProbe = (seconds: number) => ({
 
 function setup(assets: EditAsset[], over: Partial<PrepareEditDeps> = {}, current = edit()) {
   const rows = new Map(assets.map((a) => [a.id, { ...a }]));
-  const calls = { ffmpeg: [] as string[][], completed: 0, failed: [] as string[], cleared: 0 };
+  const calls = {
+    ffmpeg: [] as string[][],
+    completed: 0,
+    failed: [] as string[],
+    cleared: 0,
+    catalog: [] as string[],
+  };
   const deps: PrepareEditDeps = {
     getEdit: async () => current,
     listAssets: async () => [...rows.values()],
@@ -70,6 +76,9 @@ function setup(assets: EditAsset[], over: Partial<PrepareEditDeps> = {}, current
     setProblem: async (id, problem) => {
       const row = rows.get(id);
       if (row) rows.set(id, { ...row, problem });
+    },
+    addToCatalog: async (_id, asset, shows) => {
+      calls.catalog.push(`${asset.ref}: ${shows}`);
     },
     complete: async () => {
       calls.completed++;
@@ -221,5 +230,26 @@ describe("edit.prepare", () => {
       expect(await prepareEdit(deps, { editId: "e1" })).toBe("skipped");
       expect(calls.ffmpeg).toEqual([]);
     }
+  });
+
+  it("prepares by itself a file uploaded from the editor, and the edit stays there (ADR 0054)", async () => {
+    const editing = edit({ kind: "camera", stage: "editing" });
+    const { deps, rows, calls } = setup(
+      [asset({ preparedAt: at }), asset({ id: "a2", ref: "v2" }), asset({ id: "a3", ref: "v3" })],
+      {},
+      editing,
+    );
+    const job = { editId: "e1", assetId: "a2", shows: "El editor" };
+    expect(await prepareEdit(deps, job)).toBe("prepared");
+    expect(rows.get("a2")?.preparedAt).not.toBeNull();
+    expect(rows.get("a3")?.preparedAt).toBeNull();
+    expect(calls).toMatchObject({ completed: 0, cleared: 0, catalog: ["v2: El editor"] });
+  });
+
+  it("does not offer a file from the editor that could not be read", async () => {
+    const editing = edit({ kind: "camera", stage: "editing" });
+    const { deps, calls } = setup([asset({ id: "a2" })], { ffprobe: async () => null }, editing);
+    expect(await prepareEdit(deps, { editId: "e1", assetId: "a2" })).toBe("failed");
+    expect(calls).toMatchObject({ catalog: [], failed: [] });
   });
 });

@@ -1,4 +1,4 @@
-import { checkEditUpload, chunkAction } from "@radev/core";
+import { checkEditUpload, chunkAction, takesFiles } from "@radev/core";
 import {
   addEditAsset,
   appendMediaFile,
@@ -7,12 +7,14 @@ import {
   moveMediaFile,
   readMediaFile,
   removeMediaFile,
+  setEditAssetProblem,
   statMediaFile,
 } from "@radev/db";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { editFolder, uploadMetaSchema, uploadPaths } from "@/lib/edit-paths";
-import { refused, uploadingEdit } from "@/lib/edit-request";
+import { NOT_TAKING, refused, uploadingEdit } from "@/lib/edit-request";
+import { queueEditAsset } from "@/lib/jobs";
 
 // The parts of one file (PUT, `?offset=`) and its end (POST), ADR 0037. Every answer says how many
 // bytes are on disk, so the browser always knows where to go on from: a repeated part is skipped,
@@ -57,6 +59,7 @@ export async function POST(request: Request, context: Context) {
   if (received !== meta.size) {
     return refused(`Llegaron ${received} de ${meta.size} bytes: falta una parte.`, 409);
   }
+  if (!takesFiles(edit, meta.zone)) return refused(NOT_TAKING, 409);
   // Checked again: another tab may have uploaded meanwhile.
   const assets = await listEditAssets(db, edit.id);
   const checked = checkEditUpload({
@@ -86,5 +89,13 @@ export async function POST(request: Request, context: Context) {
     bytes: meta.size,
   });
   await removeMediaFile(paths.meta);
+  // From the editor nobody presses «Listo»: it is prepared at once.
+  if (edit.stage === "editing") {
+    const shows = meta.shows ?? meta.name;
+    await queueEditAsset({ editId: edit.id, assetId: asset.id, shows }).catch(async (cause) => {
+      console.error("edit: file not queued", cause);
+      await setEditAssetProblem(db, asset.id, "No se pudo preparar. Subilo de nuevo.");
+    });
+  }
   return Response.json({ ok: true, ref: asset.ref } satisfies { ok: true; ref: string });
 }

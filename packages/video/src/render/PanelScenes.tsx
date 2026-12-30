@@ -187,7 +187,9 @@ function SceneView({ low, ...props }: ViewProps & { low: boolean }) {
   });
   const heading = scene.kind !== "title" && scene.title !== "";
   const top = low ? TOP + 22 : TOP;
-  const from = heading ? top + 78 : top;
+  const picture = scene.kind === "show" && !heading && !low;
+  const from = heading ? top + 78 : picture ? PICTURE.top : top;
+  const height = (picture ? PICTURE.bottom : BOTTOM) - from;
   return (
     <div
       style={{
@@ -205,8 +207,8 @@ function SceneView({ low, ...props }: ViewProps & { low: boolean }) {
           </Rise>
         </div>
       ) : null}
-      <div style={{ position: "absolute", top: from, width: "100%", height: BOTTOM - from }}>
-        <Blocks {...props} height={BOTTOM - from} />
+      <div style={{ position: "absolute", top: from, width: "100%", height }}>
+        <Blocks {...props} height={height} />
       </div>
     </div>
   );
@@ -512,20 +514,32 @@ function Picture({
   since,
   resolve,
   still = false,
+  box,
+  screen = false,
 }: {
   image: CameraCardImage;
   since: number;
   resolve: (path: string) => string;
   still?: boolean;
+  /** How wide the place is for its height: a picture much taller goes by from top to bottom. */
+  box?: number;
+  /** What a screen shows: as it is, without the video's color. */
+  screen?: boolean;
 }) {
-  const style = useFootageStyle()({
+  const long = box !== undefined && image.ratio !== undefined && image.ratio < box * 0.8;
+  const down = interpolate(since, [14, 104], [0, 100], {
+    ...clamp,
+    easing: Easing.inOut(Easing.ease),
+  });
+  const graded = useFootageStyle();
+  const style = (screen ? (plain: CSSProperties) => plain : graded)({
     position: "absolute",
     inset: 0,
     width: "100%",
     height: "100%",
     objectFit: "cover",
-    objectPosition: `${image.x * 100}% 50%`,
-    transform: `scale(${1 + Math.min(0.08, since * 0.0007)})`,
+    objectPosition: `${image.x * 100}% ${long ? down : 50}%`,
+    transform: `scale(${long ? 1 : 1 + Math.min(0.08, since * 0.0007)})`,
   });
   const src = resolve(image.src);
   if (image.kind === "photo") return <Img src={src} style={style} />;
@@ -537,6 +551,12 @@ function Picture({
   );
 }
 
+/** The bar of a computer's window. */
+const WINDOW_BAR = 42;
+const PHONE = { width: 430, height: 880 };
+/** Where a picture without a title goes: it takes all the place the panel has. */
+const PICTURE = { top: 60, bottom: 520 };
+
 /** A real picture, in what it is seen in: a photo, a window of a computer or a phone. */
 function Show({ scene, type, accent, resolve, height }: ViewProps & { height: number }) {
   const frame = useCurrentFrame();
@@ -547,8 +567,15 @@ function Show({ scene, type, accent, resolve, height }: ViewProps & { height: nu
   const since = frame - item.from;
   const p = spring({ frame: since, fps, config: { damping: 16, stiffness: 160 } });
   const phone = scene.frame === "phone";
-  const tall = height - 6;
-  const width = phone ? tall * 0.62 : Math.min(720, tall * 1.72);
+  const bar = scene.frame === "window" ? WINDOW_BAR : 0;
+  // Big enough to be read on a phone. The computer's window is almost as wide as the video and the
+  // screen goes by inside it; the phone is whole, and its lower part stays under the panel's edge.
+  const tall = phone ? PHONE.height : height - 6;
+  const wide = tall * (item.image.ratio ?? 1.5);
+  const width = phone ? PHONE.width : bar ? 900 : Math.min(800, Math.max(tall * 0.8, wide));
+  const rise = phone
+    ? interpolate(since, [20, 110], [0, 90], { ...clamp, easing: Easing.inOut(Easing.ease) })
+    : 0;
   return (
     <div
       style={{
@@ -557,7 +584,7 @@ function Show({ scene, type, accent, resolve, height }: ViewProps & { height: nu
         width,
         height: tall,
         opacity: interpolate(since, [0, 4], [0, 1], clamp),
-        transform: `perspective(1400px) translateY(${(1 - p) * 120}px) rotateX(${(1 - p) * 24}deg) rotate(${scene.frame === "photo" || !scene.frame ? -2 : 0}deg)`,
+        transform: `perspective(1400px) translateY(${(1 - p) * 120 - rise}px) rotateX(${(1 - p) * 24}deg) rotate(${scene.frame === "photo" || !scene.frame ? -2 : 0}deg)`,
       }}
     >
       <div
@@ -578,7 +605,16 @@ function Show({ scene, type, accent, resolve, height }: ViewProps & { height: nu
         }}
       >
         {scene.frame === "window" ? (
-          <div style={{ display: "flex", gap: 10, padding: "13px 18px", background: "#e9e3d8" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              height: WINDOW_BAR,
+              boxSizing: "border-box",
+              padding: "13px 18px",
+              background: "#e9e3d8",
+            }}
+          >
             {["#ee6a5f", "#f5bd4f", "#61c454"].map((color) => (
               <span
                 key={color}
@@ -595,7 +631,13 @@ function Show({ scene, type, accent, resolve, height }: ViewProps & { height: nu
             borderRadius: phone ? 30 : 0,
           }}
         >
-          <Picture image={item.image} since={since} resolve={resolve} />
+          <Picture
+            image={item.image}
+            since={since}
+            resolve={resolve}
+            box={width / (tall - bar)}
+            screen={phone || bar > 0}
+          />
         </div>
       </div>
       {item.text ? (

@@ -11,10 +11,9 @@ import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { type EditActionState, finishUploadingAction } from "@/app/(panel)/(studio)/edits/actions";
+import { sendFile } from "./send-file";
 
-// The upload of an edit's material, in parts of 8 MB (ADR 0037). Files go one at a time; a part
-// that fails is sent again (up to five times, waiting longer each time), and the server always
-// says how many bytes it has, so a lost answer never duplicates anything.
+// The upload of an edit's material (ADR 0037), one file at a time (`sendFile`).
 
 const ZONES = {
   recording: {
@@ -27,7 +26,6 @@ const ZONES = {
   voice: { title: "Tu voz", hint: "La locución grabada, en MP3, M4A o WAV." },
 } as const satisfies Record<EditUploadZone, { title: string; hint: string }>;
 
-/** In an on-camera video, the other videos and photos go over the voice. */
 /** What makes the most difference before editing (2026-12-30). */
 const RECORDING_TIPS = [
   "Ponete de frente a una ventana o una luz: que te ilumine la cara, no la espalda.",
@@ -35,6 +33,7 @@ const RECORDING_TIPS = [
   "Nombrá las cosas en vez de decir «acá» o «esto»: lo que nombrás es lo que se puede mostrar.",
   "Terminá diciendo qué querés que hagan: «seguime», «escribime» o «comentá».",
 ];
+/** In an on-camera video, the other videos and photos go over the voice. */
 const FILLER = { title: "Tomas de apoyo", hint: "Opcional. Videos y fotos de lo que se cuenta." };
 
 type Item = {
@@ -45,71 +44,6 @@ type Item = {
   state: "waiting" | "sending" | "done" | "error";
   message?: string;
 };
-
-class Refused extends Error {}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function readJson(response: Response): Promise<Record<string, unknown>> {
-  return (await response.json().catch(() => ({}))) as Record<string, unknown>;
-}
-
-async function sendFile(
-  editId: string,
-  item: Item,
-  onProgress: (sent: number) => void,
-): Promise<void> {
-  const start = await fetch(`/edits/${editId}/upload`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ zone: item.zone, name: item.file.name, size: item.file.size }),
-  });
-  const started = await readJson(start);
-  if (!start.ok) throw new Refused(String(started.message ?? "No se pudo empezar la subida."));
-  const uploadId = String(started.uploadId);
-  const chunk = Number(started.chunkBytes);
-  const base = `/edits/${editId}/upload/${uploadId}`;
-
-  let offset = 0;
-  let failures = 0;
-  while (offset < item.file.size) {
-    try {
-      const response = await fetch(`${base}?offset=${offset}`, {
-        method: "PUT",
-        body: item.file.slice(offset, Math.min(offset + chunk, item.file.size)),
-      });
-      const body = await readJson(response);
-      // 409: a gap; the answer says where to go on from.
-      if ((response.ok || response.status === 409) && typeof body.received === "number") {
-        offset = body.received;
-        failures = 0;
-        onProgress(offset);
-        continue;
-      }
-      if (response.status < 500) throw new Refused(String(body.message ?? "Parte rechazada."));
-      throw new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      if (error instanceof Refused) throw error;
-      failures++;
-      if (failures > 5) throw new Error("Se cortó la conexión. Probá de nuevo.");
-      await wait(1000 * 2 ** failures);
-    }
-  }
-
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetch(base, { method: "POST" });
-      // A 404 after a lost answer: the end already arrived.
-      if (response.ok || (response.status === 404 && attempt > 1)) return;
-      const body = await readJson(response);
-      if (response.status < 500) throw new Refused(String(body.message ?? "No se pudo terminar."));
-      throw new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      if (error instanceof Refused || attempt >= 5) throw error;
-      await wait(1000 * 2 ** attempt);
-    }
-  }
-}
 
 export function EditUploader({
   editId,

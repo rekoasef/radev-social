@@ -38,6 +38,8 @@ export type PrepareEditDeps = {
   /** Moves the edit on: to the AI's first cut or, on camera, to the transcript. */
   complete(editId: string): Promise<EditTransitionOutcome>;
   fail(editId: string, failure: EditFailure): Promise<void>;
+  /** Puts a file uploaded from the editor among what the cut can show. */
+  addToCatalog(editId: string, asset: EditAsset, shows: string): Promise<void>;
   /** Deletes what half-finished uploads left behind. */
   clearUploads(editId: string): Promise<void>;
   /** Absolute path of a file of MEDIA_DIR (throws on a path that is not ours). */
@@ -67,27 +69,14 @@ export async function prepareEdit(
   job: EditPrepareJob,
 ): Promise<PrepareOutcome> {
   const edit = await deps.getEdit(job.editId);
+  if (edit && job.assetId) return prepareAdded(deps, edit, job.assetId, job.shows ?? "");
   if (!edit || !canRunEditJob(edit.stage, editCondition(edit), deps.now())) return "skipped";
   if (edit.stage !== "preparing") return "skipped";
   await deps.clearUploads(edit.id);
 
   for (const asset of await deps.listAssets(edit.id)) {
     if (asset.preparedAt || asset.problem || !asset.file) continue;
-    const started = Date.now();
-    try {
-      const result = await prepareAsset(deps, edit.id, asset, asset.file);
-      if (typeof result === "string") await deps.setProblem(asset.id, result);
-      else await deps.setPrepared(asset.id, result);
-      deps.log.info("asset prepared", {
-        ref: asset.ref,
-        ok: typeof result !== "string",
-        ms: Date.now() - started,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      deps.log.warn("asset not prepared", { ref: asset.ref, error: message });
-      await deps.setProblem(asset.id, "No se pudo preparar: puede estar dañado.");
-    }
+    await prepareOne(deps, edit.id, asset, asset.file);
   }
 
   const onCamera = edit.kind === "camera";
@@ -108,6 +97,48 @@ export async function prepareEdit(
   }
   const outcome = await deps.complete(edit.id);
   return outcome.ok ? "prepared" : "skipped";
+}
+
+/** A file uploaded from the editor (ADR 0054): prepared by itself, and the cut can show it. */
+async function prepareAdded(
+  deps: PrepareEditDeps,
+  edit: Edit,
+  assetId: string,
+  shows: string,
+): Promise<PrepareOutcome> {
+  if (edit.stage === "archived") return "skipped";
+  const find = async () => (await deps.listAssets(edit.id)).find((a) => a.id === assetId);
+  const asset = await find();
+  if (!asset?.file || asset.problem) return "skipped";
+  if (!asset.preparedAt) await prepareOne(deps, edit.id, asset, asset.file);
+  const ready = await find();
+  if (!ready?.preparedAt || ready.problem) return "failed";
+  await deps.addToCatalog(edit.id, ready, shows || ready.originalName);
+  return "prepared";
+}
+
+/** Prepares a file and saves how it went. */
+async function prepareOne(
+  deps: PrepareEditDeps,
+  editId: string,
+  asset: EditAsset,
+  file: string,
+): Promise<void> {
+  const started = Date.now();
+  try {
+    const result = await prepareAsset(deps, editId, asset, file);
+    if (typeof result === "string") await deps.setProblem(asset.id, result);
+    else await deps.setPrepared(asset.id, result);
+    deps.log.info("asset prepared", {
+      ref: asset.ref,
+      ok: typeof result !== "string",
+      ms: Date.now() - started,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    deps.log.warn("asset not prepared", { ref: asset.ref, error: message });
+    await deps.setProblem(asset.id, "No se pudo preparar: puede estar dañado.");
+  }
 }
 
 /** The prepared copy and frames of one file, or why it cannot be used. */

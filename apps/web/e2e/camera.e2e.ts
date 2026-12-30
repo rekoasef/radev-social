@@ -772,3 +772,72 @@ test("el panel: se suma una escena, se cambia y se saca; el cierre pasa sobre la
   expect(after.panel?.scenes).toEqual([]);
   expect(after.closingOver).toBe(true);
 });
+
+test("lo que la IA pidió mostrar se sube desde el editor y entra solo en el panel (ADR 0054)", async ({
+  page,
+  db,
+}) => {
+  const what = "Una captura del editor con los subtítulos";
+  await db.query(
+    `update edit_documents set data = data || $2::jsonb
+     where edit_id = $1 and kind = 'plan'
+       and version = (select max(version) from edit_documents where edit_id = $1 and kind = 'plan')`,
+    [
+      IDS.cameraEdit,
+      JSON.stringify({ panel: null, asks: [{ at: 2, until: 3, what, frame: "window" }] }),
+    ],
+  );
+  await page.goto(EDIT);
+  await tab(page, "Panel");
+  const inPanel = page.getByRole("button", { name: `Subir: ${what}` });
+  const choosing = page.waitForEvent("filechooser");
+  await inPanel.click();
+  const pixel =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await (await choosing).setFiles({
+    name: "editor.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(pixel, "base64"),
+  });
+  // The first time, the server still has to compile the upload's routes.
+  await expect(page.getByText("Preparándola…")).toBeVisible({ timeout: 90_000 });
+
+  // The worker's part (it does not run here): the file ready and among what can be shown.
+  const { rows } = await db.query(
+    "select id, ref, file from edit_assets where edit_id = $1 and original_name = 'editor.png'",
+    [IDS.cameraEdit],
+  );
+  const { id, ref, file } = rows[0];
+  await db.query(
+    "update edit_assets set prepared_file = $2, prepared_at = now(), width = 1600, height = 900 where id = $1",
+    [id, file],
+  );
+  const { version, data } = await latestDocument(db, IDS.cameraEdit, "catalog");
+  const catalog = data as { clips: unknown[]; moments: unknown[] };
+  const moment = { id: `${ref}.1`, clip: ref, from: 0, to: 0, shows: what };
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'catalog', $2, $3, 'operator')`,
+    [
+      IDS.cameraEdit,
+      version + 1,
+      JSON.stringify({
+        clips: [...catalog.clips, { assetId: id, ref, seconds: null }],
+        moments: [...catalog.moments, { ...moment, goesWith: [], steady: true, focus: "center" }],
+      }),
+    ],
+  );
+
+  await expect(page.getByText("La imagen ya está en el panel.")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Subir: ${what}` })).toHaveCount(0);
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Cambios sin guardar")).toHaveCount(0);
+  const saved = (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+    asks: unknown[];
+    panel: { scenes: { kind: string; at: number; items: { photo: { asset: string } }[] }[] };
+  };
+  expect(saved.asks).toEqual([]);
+  expect(saved.panel.scenes).toMatchObject([
+    { kind: "show", at: 2, frame: "window", items: [{ photo: { asset: ref } }] },
+  ]);
+});

@@ -332,6 +332,8 @@ export type CameraCardImage = {
   source: number;
   /** Where it is cropped, from 0 to 1 across. */
   x: number;
+  /** How wide it is for its height. */
+  ratio?: number;
 };
 export type CameraCompareProps = {
   from: number;
@@ -552,6 +554,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       src: src(asset),
       source: asset.kind === "video" ? Math.round(photo.second * EDIT_FPS) : 0,
       x: FOCUS_X[photo.focus],
+      ...(asset.width && asset.height ? { ratio: asset.width / asset.height } : {}),
     };
   };
   const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;

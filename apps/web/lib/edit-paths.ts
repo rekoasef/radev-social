@@ -19,5 +19,6 @@ export const uploadMetaSchema = z.object({
   kind: z.enum(EDIT_ASSET_KINDS),
   extension: z.string().regex(/^[a-z0-9]+$/),
   mime: z.string(),
+  shows: z.string().optional(),
 });
 export type UploadMeta = z.infer<typeof uploadMetaSchema>;

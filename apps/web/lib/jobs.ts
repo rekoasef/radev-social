@@ -9,10 +9,12 @@ import {
   EDIT_QUEUE_OPTIONS,
   EDIT_STAGE_JOB,
   type EditJob,
+  type EditPrepareJob,
   type EditPublishJob,
   type EditScriptJob,
   type EditStage,
   editJobKey,
+  editPrepareKey,
   type GuideDraftJob,
   IDEA_REQUEST_TASKS,
   type IdeaRequestTask,
@@ -313,6 +315,11 @@ export async function queueEditPublish(job: EditPublishJob): Promise<void> {
   await (await boss()).send(EDIT_JOBS.publish, job, {
     singletonKey: `${editJobKey(EDIT_JOBS.publish, job)}:${job.at}`,
   });
+}
+
+/** A file uploaded from the editor: only that one is prepared (ADR 0054). */
+export async function queueEditAsset(job: EditPrepareJob & { assetId: string }): Promise<void> {
+  await (await boss()).send(EDIT_JOBS.prepare, job, { singletonKey: editPrepareKey(job) });
 }
 
 export async function queueEditJob(editId: string, stage: EditStage): Promise<void> {

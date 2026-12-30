@@ -102,6 +102,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   mark: null,
   panel: null,
   demos: [],
+  asks: [],
   closing: "",
   logoAt: null,
   look: null,

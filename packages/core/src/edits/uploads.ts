@@ -4,6 +4,7 @@ import {
   EDIT_MAX_TOTAL_BYTES,
   type EditAssetKind,
   type EditKind,
+  type EditStage,
   type EditVoiceSource,
 } from "./constants";
 
@@ -75,6 +76,17 @@ export type EditUploadCheck =
   | { ok: false; message: string };
 
 const extensionOf = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+
+/**
+ * Whether an edit takes files of a zone (null: of any) at its stage: while the material is uploaded
+ * or, on camera, from the editor, a picture or a take to show (ADR 0054).
+ */
+export const takesFiles = (
+  edit: { stage: EditStage; kind: EditKind },
+  zone: EditUploadZone | null,
+): boolean =>
+  edit.stage === "uploading" ||
+  (edit.stage === "editing" && edit.kind === "camera" && (zone === null || zone === "media"));
 
 /** Whether a file can start uploading, and what it is. Checked again when its last part arrives. */
 export function checkEditUpload(input: EditUploadInput): EditUploadCheck {

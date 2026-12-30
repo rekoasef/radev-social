@@ -25,7 +25,8 @@ export const EDIT_JOBS = {
 export type EditJobName = (typeof EDIT_JOBS)[keyof typeof EDIT_JOBS];
 
 export type EditJob = { editId: string };
-export type EditPrepareJob = EditJob;
+/** `assetId`: only that file, uploaded from the editor as `shows`; the edit stays where it is. */
+export type EditPrepareJob = EditJob & { assetId?: string; shows?: string };
 export type EditTranscribeJob = EditJob;
 export type EditPlanJob = EditJob;
 export type EditReviewJob = EditJob;
@@ -49,7 +50,8 @@ export const EDIT_STAGE_JOB: Partial<Record<EditStage, EditJobName>> = {
 /** One waiting job per edit and job: sending it twice queues it once (rule 8). */
 export const editJobKey = (name: EditJobName, job: EditJob) =>
   `${name.replace(".", "-")}:${job.editId}`;
-export const editPrepareKey = (job: EditPrepareJob) => editJobKey(EDIT_JOBS.prepare, job);
+export const editPrepareKey = (job: EditPrepareJob) =>
+  editJobKey(EDIT_JOBS.prepare, job) + (job.assetId ? `:${job.assetId}` : "");
 
 /** Times in seconds. */
 export const EDIT_QUEUE_OPTIONS = {

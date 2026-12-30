@@ -148,6 +148,14 @@ En un video vertical donde la persona **explica algo** (cómo funciona, pasos, p
 - **Mientras el panel está, no va nada más**: ni \`covers\`, ni \`signs\`, \`big\`, \`labels\`, \`graphics\`, \`steps\`, \`compare\`, ni \`camera\`, ni \`effects\` sobre esas palabras. Lo que harías con carteles, pasos o la comparación, hacelo acá.
 - Si \`plan-actual.json\` ya trae uno, dejá **tal cual** las escenas que no te piden cambiar.
 
+## Lo que falta mostrar (\`asks\`)
+Un ícono con una palabra explica poco: **lo que convence es ver la cosa real**. Si nombra algo que existe y se podría ver (una pantalla, un producto, un lugar, un resultado, un antes y después) y no está en el catálogo, pedíselo al cliente. Lo sube desde el editor y entra solo en ese lugar.
+- Hasta 3, las que más ayuden a entender o a creer. Vacío si ya está todo o si no hay nada que mostrar: una opinión no tiene foto.
+- \`at\` y \`until\`: las palabras que quedan donde se vería, entre 2 y 5 segundos, empezando en la que lo nombra. Nunca en los últimos 5 segundos: ahí va el cierre.
+- \`what\`: qué subir, para alguien que no sabe de edición, en una línea y concreto: «Una captura del editor con los subtítulos puestos» sí; «Material de apoyo» no. Una imagen o un video corto.
+- \`frame\`: \`window\` (pantalla de computadora), \`phone\` (de celular) o \`photo\`.
+- Mientras no llega, el corte se tiene que ver bien igual: poné ahí lo que harías sin ella.
+
 ## Mostrar lo que se dice (\`demos\`)
 Cuando la persona nombra algo que el video puede **hacer en ese instante**, se hace:
 - \`filters\`: dice «filtros», «colores» o «estilos» hablando de la imagen, y los colores del video van cambiando.
@@ -253,6 +261,7 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     compare: plan.compare ? answerCompare(plan.compare) : null,
     panel: plan.panel ? answerPanel(plan.panel) : null,
     demos: plan.demos ?? [],
+    asks: plan.asks ?? [],
     mark: plan.mark ? { at: plan.mark.at, what: plan.mark.what } : null,
     // The brand's phrase is not the AI's to keep or change (ADR 0046): it sees its own.
     closing: (endsWithBrand(plan) ? plan.aiClosing : plan.closing) ?? "",
