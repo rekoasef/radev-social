@@ -38,6 +38,8 @@ El operador quiere lo mismo para él, no solo para el amigo: escribir su criteri
 - **Lo que una guía pidió y no se pudo hacer, se dice** (2026-12-23): en el corte a cámara, la IA lo escribe en las dudas («De tu guía: …»). Los demás trabajos no tienen dudas en el panel.
 - El color (más cálido, los verdes, los blancos) **no** es una guía: la IA no tiene un control de color. Va como función propia, aparte. **Cambiado por el ADR 0053 (D1, 2026-12-28):** la IA elige brillo, contraste, temperatura y saturación cuando una orden de la grabación o una guía lo pide.
 
+- **Guías que vienen con el repo (2026-12-30):** `seeds/guides/*.md`, para todas las marcas. Se cargan a mano con `pnpm --filter @radev/db guides:load`, aparte del seed: ese corre en cada arranque y volvería a crear una guía borrada. La que ya está no se toca.
+
 ## Antes de pasarle el repo al amigo
 - El seed crea RAdev y Lumus, y `seeds/brands` trae sus voces, precios y casos (también en el historial de git). Su copia no puede llevarlos.
 - `CLAUDE.md` y el PRD hablan de un solo operador: cada instalación sigue siendo de uno solo, con su base y sus credenciales.
