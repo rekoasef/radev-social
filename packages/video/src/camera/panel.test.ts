@@ -9,6 +9,7 @@ import {
   PANEL_HEIGHT,
   type PanelScene,
   panelDown,
+  panelOnItsWords,
   panelPlace,
   placePanel,
 } from "./panel";
@@ -328,5 +329,38 @@ describe("a real picture where it is named (ADR 0054)", () => {
     const cut = plan({ asks: [ask] });
     expect(showPicture(cut, ask, catalog, "f9.1")).toBe(cut);
     expect(dropAsk(cut, 10).asks).toEqual([]);
+  });
+});
+
+describe("what comes in, on the word that names it (ADR 0054)", () => {
+  const pieces = cutPieces(said, [{ first: 0, last }]);
+  const placed = (...scenes: PanelScene[]) =>
+    panelOnItsWords(panel(...scenes), said, pieces).scenes;
+
+  it("moves what was early, and the scene waits if it has no title", () => {
+    const early = scene({ at: 3, until: 11, items: [item(3, "Subtítulos"), item(8, "Filtros")] });
+    expect(placed(early)).toMatchObject([{ at: 7, items: [{ at: 7 }, { at: 10 }] }]);
+    expect(placed({ ...early, title: "Mi editor" })).toMatchObject([
+      { at: 3, items: [{ at: 7 }, { at: 10 }] },
+    ]);
+  });
+
+  it("leaves what is not said in the scene, or was already in its place", () => {
+    const own = scene({ items: [item(7, "Textos"), item(10, "Filtros"), item(13, "Luz")] });
+    expect(placed(own)).toEqual([own]);
+    expect(placed(scene())).toEqual([scene()]);
+  });
+
+  it("joins cards left with no time to the next ones", () => {
+    const short = scene({ at: 3, until: 7, items: [item(3, "Subtitulos")] });
+    const next = scene({
+      at: 10,
+      until: 13,
+      items: [item(10, "Filtros"), item(13, "Luminosidad")],
+    });
+    expect(placed(short, next)).toMatchObject([
+      { at: 7, until: 13, items: [{ at: 7 }, { at: 10 }, { at: 13 }] },
+    ]);
+    expect(placed(short, { ...next, kind: "list" })).toHaveLength(2);
   });
 });

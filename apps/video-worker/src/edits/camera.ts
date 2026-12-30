@@ -8,6 +8,7 @@ import {
   editCondition,
 } from "@radev/db";
 import {
+  asksLength,
   CAMERA_CATALOG_RULES,
   CAMERA_MARK_RULES,
   type CameraCatalog,
@@ -50,6 +51,7 @@ import {
   colorSchema,
   coverOfWord,
   cutCovers,
+  cutPadding,
   cutPieces,
   EDIT_FPS,
   EDIT_SIZE,
@@ -307,14 +309,32 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     );
   let plan = planOf(answer.data);
   let problems = check(plan);
-  if (problems.length > 0) {
-    const messages = problems.map((p) => p.message);
+  // Only a first cut is told what is left over: a change the client asked for is not a reason to
+  // take away more of what they say.
+  const padding =
+    current || edit.note || script.success
+      ? []
+      : cutPadding(plan, transcript.data, { anyLength: asksLength(edit.brief) });
+  if (problems.length > 0 || padding.length > 0) {
+    const messages = [...problems.map((p) => p.message), ...padding];
     deps.log.info("camera plan corrected", { problems: messages });
     await deps.ai.reject(answer.runId, messages);
-    answer = await ask(prompt + cameraPlanCorrection(answer.data, messages));
-    if (!answer.ok) return failed(aiMessage(answer.error), true);
-    plan = planOf(answer.data);
-    problems = check(plan);
+    // A cut that was only long is good as it is: a worse second answer never takes its place.
+    const good = problems.length === 0 ? { answer, plan } : null;
+    const second = await ask(prompt + cameraPlanCorrection(answer.data, messages));
+    if (second.ok) {
+      answer = second;
+      plan = planOf(second.data);
+      problems = check(plan);
+    } else if (!good) return failed(aiMessage(second.error), true);
+    if (good && second.ok && problems.length > 0 && !withoutBadParts(plan, problems)) {
+      await deps.ai.reject(
+        second.runId,
+        problems.map((p) => p.message),
+      );
+      ({ answer, plan } = good);
+      problems = [];
+    }
     if (problems.length > 0) {
       const left = problems.map((p) => p.message);
       await deps.ai.reject(answer.runId, left);

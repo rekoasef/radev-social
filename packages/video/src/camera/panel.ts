@@ -387,6 +387,80 @@ export function checkPanel(
   });
 }
 
+/** Cards that would be seen for less than this join the ones that come next. */
+const HURRIED = 1.6 * EDIT_FPS;
+const CARDS_TOGETHER = 3;
+
+/**
+ * Nothing comes in before it is named (ADR 0054): what the AI put on an earlier word of its scene
+ * goes to the one that says it. Without a title the scene waits too, so the panel is not empty; if
+ * that leaves no time to see it, its cards go with the next ones.
+ */
+export function panelOnItsWords(
+  panel: CameraPanelDoc,
+  transcript: Transcript,
+  pieces: readonly CutPiece[],
+): CameraPanelDoc {
+  const words = pieces.flatMap((piece) =>
+    transcript.phrases
+      .flatMap((p) => p.words)
+      .filter((w) => w.id >= piece.first && w.id <= piece.last),
+  );
+  const saidAt = (text: string, from: number, until: number) => {
+    const wanted = text.split(/\s+/).map(letters).filter(Boolean);
+    if (wanted.length === 0) return null;
+    const i = words.findIndex(
+      (w, n) =>
+        w.id >= from &&
+        w.id <= until &&
+        wanted.every((s, k) => letters(words[n + k]?.word ?? "") === s),
+    );
+    return words[i]?.id ?? null;
+  };
+  const waited = new Set<PanelScene>();
+  const scenes = panel.scenes.map((scene) => {
+    let before = scene.at;
+    const items = scene.items.map((item) => {
+      const at = Math.max(before, saidAt(item.text, item.at, scene.until) ?? item.at);
+      before = at;
+      return { ...item, at };
+    });
+    const first = items[0]?.at ?? scene.at;
+    const waits = !scene.title && first > (scene.items[0]?.at ?? first);
+    const placed = { ...scene, items, at: waits ? first : scene.at };
+    if (waits) waited.add(placed);
+    return placed;
+  });
+  const joined: PanelScene[] = [];
+  for (const scene of scenes) {
+    const last = joined.at(-1);
+    const starts = last && wordFrame(transcript, pieces, last.at, "start");
+    const ends = last && wordFrame(transcript, pieces, last.until, "end");
+    const next = wordFrame(transcript, pieces, scene.at, "start");
+    const together =
+      last &&
+      waited.has(last) &&
+      starts != null &&
+      ends != null &&
+      next !== null &&
+      ends - starts < HURRIED &&
+      next - ends < TOGETHER &&
+      last.kind === "cards" &&
+      scene.kind === "cards" &&
+      !scene.title &&
+      last.items.length + scene.items.length <= CARDS_TOGETHER;
+    if (together) {
+      joined[joined.length - 1] = {
+        ...last,
+        until: scene.until,
+        captions: last.captions && scene.captions,
+        items: [...last.items, ...scene.items],
+      };
+    } else joined.push(scene);
+  }
+  return { ...panel, scenes: joined };
+}
+
 /** The scene on other words, with what comes in on each one. */
 export function rewordScene(
   scene: PanelScene,

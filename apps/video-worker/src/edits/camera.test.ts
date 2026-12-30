@@ -103,6 +103,7 @@ const cut = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   panel: null,
   demos: [],
   asks: [],
+  openings: [],
   closing: "",
   logoAt: null,
   look: null,
@@ -394,6 +395,40 @@ describe("planCameraEdit", () => {
     expect(await bad.run()).toBe("failed");
     expect(bad.calls.failed[0]).toMatchObject({ stage: "planning", retryable: true });
     expect(bad.calls.completed).toEqual([]);
+  });
+
+  it("asks once to take the filler out of a first cut, and never loses a good one for it (ADR 0054)", async () => {
+    const filled = {
+      ...transcript,
+      phrases: transcript.phrases.map((p) => ({
+        ...p,
+        words: p.words.map((w) => (w.id === 0 ? { ...w, word: "Bueno," } : w)),
+      })),
+    };
+    const documents = { transcript: filled };
+    const tight = cut({
+      pieces: [
+        { first: 1, last: 11, why: "Sin la muletilla." },
+        { first: 12, last: 23, why: "Cierra." },
+      ],
+    });
+    const t = setup([seen, cut(), tight], { documents });
+    expect(await t.run()).toBe("planned");
+    expect(t.calls.rejected).toEqual([[expect.stringContaining("muletilla")]]);
+    expect(planOf(t.calls)?.data).toMatchObject({ pieces: [{ first: 1 }, { first: 12 }] });
+
+    // Shorter but broken, or no answer: the first one was good.
+    const broken = cut({ pieces: [{ first: 1, last: 3, why: "" }], covers: [] });
+    for (const second of [broken, "limit"]) {
+      const kept = setup([seen, cut(), second], { documents });
+      expect(await kept.run()).toBe("planned");
+      expect(planOf(kept.calls)?.data).toMatchObject({ pieces: [{ first: 0 }, { first: 12 }] });
+    }
+
+    // What the client asked to change is not a reason to take away more of what they say.
+    const change = setup([seen, cut()], { documents, edit: edit({ note: "Otra música" }) });
+    expect(await change.run()).toBe("planned");
+    expect(change.calls.rejected).toEqual([]);
   });
 
   it("asks again for a number nobody said, and leaves that text out if it stays", async () => {

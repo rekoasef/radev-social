@@ -10,6 +10,8 @@ import {
   useVideoConfig,
 } from "remotion";
 import { bigWidth } from "../camera/big";
+import type { GraphicIcon } from "../camera/graphic-icons";
+import { iconPose } from "../camera/icon-moves";
 import { PANEL_HEIGHT, panelDown } from "../camera/panel";
 import type { CameraCardImage, CameraPanelProps } from "../camera/props";
 import { type CameraType, faceWidth, typePair } from "../camera/type";
@@ -315,10 +317,11 @@ function Cards({ scene, type, accent, resolve, height }: ViewProps & { height: n
   const { items, kind } = scene;
   const gap = kind === "flow" ? 84 : kind === "compare" ? 56 : 24;
   const width = Math.min(
-    kind === "compare" ? 430 : 308,
+    // One or two cards fill the panel; three or more share it.
+    items.length === 1 ? 500 : 430,
     (1000 - gap * (items.length - 1)) / items.length,
   );
-  const tall = Math.min(height - 24, 330);
+  const tall = Math.min(height - 24, items.length === 1 ? 390 : 360);
   const place = width + gap;
   const current = items.findLastIndex((item) => frame >= item.from);
   // Half a place to the left for each one that comes after the first.
@@ -336,7 +339,11 @@ function Cards({ scene, type, accent, resolve, height }: ViewProps & { height: n
     const active = i === current;
     const lines = twoLines(item.text);
     const longest = [...lines].sort((a, b) => b.length - a.length)[0] ?? "";
-    const size = letters.size(longest, width - 40, lines.length > 1 ? 44 : 52);
+    const size = letters.size(
+      longest,
+      width - 40,
+      (lines.length > 1 ? 44 : 52) * (width > 400 ? 1.35 : 1),
+    );
     const seen = item.icon !== null || item.image !== null;
     const color = active ? readableOn(accent) : INK;
     return (
@@ -376,12 +383,13 @@ function Cards({ scene, type, accent, resolve, height }: ViewProps & { height: n
               <Picture image={item.image} since={since} resolve={resolve} still />
             </div>
           ) : item.icon ? (
-            <GraphicMark
+            <LiveIcon
               icon={item.icon}
-              size={Math.min(150, tall * 0.44, width * 0.62)}
+              since={since - 3}
+              active={active}
+              size={Math.min(items.length === 1 ? 200 : 170, tall * 0.5, width * 0.6)}
               color={color}
               stroke={2.1}
-              style={{ transform: `rotate(${(1 - on) * -24}deg) scale(${0.6 + 0.4 * on})` }}
             />
           ) : null}
           <span
@@ -405,6 +413,37 @@ function Cards({ scene, type, accent, resolve, height }: ViewProps & { height: n
       </div>
     );
   });
+}
+
+/** An icon that is drawn and then moves like the thing it is, while it is being named. */
+function LiveIcon({
+  since,
+  active,
+  style,
+  ...mark
+}: {
+  icon: GraphicIcon;
+  since: number;
+  active: boolean;
+  size: number;
+  color: string;
+  stroke: number;
+  style?: CSSProperties;
+}) {
+  const { dash, x, y, rotate, scale } = iconPose(mark.icon, since, active);
+  return (
+    <GraphicMark
+      {...mark}
+      style={{
+        ...style,
+        flexShrink: 0,
+        overflow: "visible",
+        opacity: since < 0 ? 0 : 1,
+        transform: `translate(${x * mark.size}px, ${y * mark.size}px) rotate(${rotate}deg) scale(${scale})`,
+        ...(dash ? { strokeDasharray: dash.array, strokeDashoffset: dash.offset } : {}),
+      }}
+    />
+  );
 }
 
 /** What goes between a card and the one before: the arrow, or that they are face to face. */
@@ -495,8 +534,10 @@ function List({ scene, type, accent, height }: ViewProps & { height: number }) {
         <span style={{ ...letters.style(size * 1.05), minWidth: size * 0.8 }}>{i + 1}</span>
         <span style={letters.style(size)}>{item.text}</span>
         {item.icon ? (
-          <GraphicMark
+          <LiveIcon
             icon={item.icon}
+            since={frame - item.from - 3}
+            active={active}
             size={size * 1.05}
             color="currentColor"
             stroke={2.2}

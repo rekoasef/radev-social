@@ -147,6 +147,7 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   panel: null,
   demos: [],
   asks: [],
+  openings: [],
   closing: "",
   logoAt: null,
   look: null,
@@ -1531,5 +1532,32 @@ describe("orders said in the recording (ADR 0053, D1)", () => {
       brightness: 10,
       light: 60,
     });
+  });
+});
+
+describe("the starts to choose from (ADR 0054)", () => {
+  const other = (text: string) => ({ text, why: "Da intriga" });
+
+  it("puts the AI's first, without repeated or invented ones", () => {
+    const openings = [other("la tela, se corta"), other("Nunca tires la bolsa")];
+    expect(doc({ hook: "La tela se corta", openings }).openings).toEqual([
+      { text: "La tela se corta", why: "" },
+      other("Nunca tires la bolsa"),
+    ]);
+    // A number nobody said, and nothing to choose from.
+    expect(
+      doc({ hook: "La tela se corta", openings: [other("Tu bolsa por 500")] }).openings,
+    ).toEqual([]);
+    expect(doc({ hook: "", openings }).openings).toEqual([]);
+  });
+
+  it("goes back to the AI with only the others, and a bad start is not offered", () => {
+    const plan = doc({ hook: "La tela se corta", openings: [other("Nunca tires la bolsa")] });
+    expect(JSON.parse(cameraPlanJson(plan, catalog)).openings).toEqual([
+      other("Nunca tires la bolsa"),
+    ]);
+    const bad = doc({ hook: "Tu bolsa por 500", openings: [other("Nunca tires la bolsa")] });
+    const left = withoutBadParts(bad, checkCameraTexts(bad, said));
+    expect(left).toMatchObject({ hook: null, openings: [other("Nunca tires la bolsa")] });
   });
 });

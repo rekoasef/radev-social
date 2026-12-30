@@ -1677,6 +1677,29 @@ function Texts({
           onFocus={() => seek(10)}
           className="studio-field h-9 text-sm"
         />
+        {(plan.openings ?? []).length > 0 && (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1.5 text-xs text-ink-dim">Elegí con cuál empieza</legend>
+            {(plan.openings ?? []).map(({ text, why }) => {
+              const chosen = plan.hook === text;
+              return (
+                <button
+                  key={text}
+                  type="button"
+                  aria-pressed={chosen}
+                  onClick={() => {
+                    onText("hook", text);
+                    seek(10);
+                  }}
+                  className="rounded-sm bg-panel-raised px-3 py-2 text-left text-sm text-ink hover:bg-bezel aria-pressed:bg-bezel aria-pressed:ring-1 aria-pressed:ring-ink-dim"
+                >
+                  {text}
+                  {why && <span className="block text-xs text-ink-dim">{why}</span>}
+                </button>
+              );
+            })}
+          </fieldset>
+        )}
         <Toggle checked={plan.hookBehind ?? false} onChange={onHookBehind}>
           Detrás de la persona
         </Toggle>

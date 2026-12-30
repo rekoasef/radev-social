@@ -47,6 +47,7 @@ import {
   type PanelAsk,
   panelAnswerSchema,
   panelAskSchema,
+  panelOnItsWords,
 } from "./panel";
 import { type CameraCardPhoto, cardPhotoSchema, focusSchema } from "./photo";
 import { soundKitSchema } from "./sound";
@@ -297,6 +298,15 @@ const colorAnswerSchema = z.object({
   light: z.number().int().min(-60).max(60),
 });
 
+/** How many texts to choose the start from. */
+export const OPENINGS_MAX = 3;
+const openingSchema = z.object({
+  text: z.string().trim().min(1).max(CAMERA_TEXT_MAX),
+  /** What it plays on, for the operator. */
+  why: z.string().trim().max(120),
+});
+export type CameraOpening = z.infer<typeof openingSchema>;
+
 /** What the AI answers. */
 export const cameraPlanAnswerSchema = z.object({
   idea: z.string().min(1).max(400),
@@ -328,6 +338,8 @@ export const cameraPlanAnswerSchema = z.object({
   strong: z.array(z.number().int().min(0)).max(40),
   /** The big text at the start, from what is said (C4b); empty: none. */
   hook: z.string().trim().max(CAMERA_TEXT_MAX),
+  /** Other texts it could start with, from another side, for the operator to choose (ADR 0054). */
+  openings: z.array(openingSchema).max(OPENINGS_MAX - 1),
   /** The last word the text at the start stays for; null: the usual time. */
   hookUntil: untilSchema,
   /** The free texts (ADR 0053, D3): what the person asks for or points at; empty: none. */
@@ -406,6 +418,8 @@ export const cameraPlanDocSchema = z.object({
   strong: z.array(z.number().int().min(0)).optional(),
   /** The texts over the video (C4b); cuts made before have none. null: the operator took it out. */
   hook: z.string().trim().min(1).max(CAMERA_TEXT_MAX).nullable().optional(),
+  /** The texts to choose the start from, the AI's own first; cuts made before have none. */
+  openings: z.array(openingSchema).optional(),
   signs: z.array(signSchema).optional(),
   hookUntil: untilSchema,
   /** The free texts (ADR 0053, D3); cuts made before have none. */
@@ -553,6 +567,23 @@ function joinPieces(transcript: Transcript, pieces: CameraPlanAnswer["pieces"]) 
   return joined;
 }
 
+/** The starts to choose from: the AI's own first, then the others that are different and good. */
+function openingsOf(
+  answer: Pick<CameraPlanAnswer, "hook" | "openings">,
+  pieces: CameraPlanDoc["pieces"],
+  transcript: Transcript,
+): CameraOpening[] {
+  if (!answer.hook) return [];
+  const same = (text: string) => text.split(/\s+/).map(letters).join(" ");
+  const seen = new Set([same(answer.hook)]);
+  const others = answer.openings.filter(({ text }) => {
+    if (seen.has(same(text))) return false;
+    seen.add(same(text));
+    return checkCameraTexts({ pieces, covers: [], hook: text }, transcript).length === 0;
+  });
+  return others.length > 0 ? [{ text: answer.hook, why: "" }, ...others] : [];
+}
+
 /** At the end there is the phrase over the person: no picture asked for there, in frames. */
 const ASK_BEFORE_END = 4.5 * EDIT_FPS;
 
@@ -607,6 +638,7 @@ export function cameraPlanDoc(
     spelling,
     strong: [...strongWords({ pieces, strong: answer.strong }, transcript)],
     hook: answer.hook || null,
+    openings: openingsOf(answer, pieces, transcript),
     hookBehind: true,
     ...(answer.hookUntil != null ? { hookUntil: answer.hookUntil } : {}),
     labels: [...answer.labels].sort((a, b) => a.at - b.at),
@@ -614,16 +646,20 @@ export function cameraPlanDoc(
       .map((graphic) => ({ ...graphic, design: null }))
       .sort((a, b) => a.at - b.at),
     panel: answer.panel?.scenes.length
-      ? {
-          scenes: answer.panel.scenes.map(({ items, ...scene }) => ({
-            ...scene,
-            items: items.map(({ moment, ...item }) => ({
-              ...item,
-              photo: cardPhoto(catalog, moment),
+      ? panelOnItsWords(
+          {
+            scenes: answer.panel.scenes.map(({ items, ...scene }) => ({
+              ...scene,
+              items: items.map(({ moment, ...item }) => ({
+                ...item,
+                photo: cardPhoto(catalog, moment),
+              })),
             })),
-          })),
-          chapters: answer.panel.chapters.filter((c) => kept(c.at)).sort((a, b) => a.at - b.at),
-        }
+            chapters: answer.panel.chapters.filter((c) => kept(c.at)).sort((a, b) => a.at - b.at),
+          },
+          transcript,
+          placed,
+        )
       : null,
     closingOver: true,
     demos: answer.demos
@@ -1248,6 +1284,9 @@ export function withoutBadParts(
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,
     hook: texts.has("hook") ? null : plan.hook,
+    ...(texts.has("hook") && plan.openings
+      ? { openings: plan.openings.filter((o) => o.text !== plan.hook) }
+      : {}),
     closing: texts.has("closing") ? null : plan.closing,
     ...(plan.orders ? { orders: plan.orders.filter((_, i) => !orders.has(i)).map(told) } : {}),
   };

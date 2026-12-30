@@ -841,3 +841,29 @@ test("lo que la IA pidió mostrar se sube desde el editor y entra solo en el pan
     { kind: "show", at: 2, frame: "window", items: [{ photo: { asset: ref } }] },
   ]);
 });
+
+test("el comienzo se elige entre los que propuso la IA (ADR 0054)", async ({ page, db }) => {
+  const openings = [
+    { text: "Así se corta tela", why: "" },
+    { text: "Nadie te muestra esto", why: "Da intriga" },
+  ];
+  await db.query(
+    `update edit_documents set data = data || $2::jsonb
+     where edit_id = $1 and kind = 'plan'
+       and version = (select max(version) from edit_documents where edit_id = $1 and kind = 'plan')`,
+    [IDS.cameraEdit, JSON.stringify({ hook: openings[0]?.text, openings })],
+  );
+  await page.goto(EDIT);
+  await tab(page, "Textos");
+  await expect(
+    page.getByRole("button", { name: "Así se corta tela", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const other = page.getByRole("button", { name: "Nadie te muestra esto Da intriga" });
+  await other.click();
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Texto del comienzo")).toHaveValue("Nadie te muestra esto");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Cambios sin guardar")).toHaveCount(0);
+  const saved = (await latestDocument(db, IDS.cameraEdit, "plan")).data;
+  expect(saved).toMatchObject({ hook: "Nadie te muestra esto", openings });
+});

@@ -81,6 +81,25 @@ El operador eligió esto como la primera mejora: un ícono con una palabra expli
 - **Entra solo en el panel** (`showPicture`): las escenas que estaban ahí le hacen lugar. Es un cambio sin guardar, así que se puede deshacer.
 - **Grande, para leerlo en un celular:** la ventana ocupa casi todo el ancho y la imagen se recorre de arriba a abajo; el celular asoma por detrás de la cabeza. Las pantallas no llevan el color del video.
 
+### Cortar más (2026-12-30)
+Segunda mejora elegida: el último corte real duraba 45 s y dejaba 116 de 150 palabras, con muletillas y frases repetidas.
+- **Sin una duración pedida, la IA apunta a entre 25 y 32 s** (`CAMERA_AIM`); hasta 60 solo si cada idea es nueva. También corta adentro de la frase.
+- **El código busca el relleno** (`cutPadding`): muletillas, el mismo comienzo dicho dos veces y más de 36 s. Se lo devuelve a la IA una sola vez, y nunca frena un video: si la segunda respuesta sale mal, queda la primera.
+- **Solo en el primer corte.** No se usa cuando el operador pide un cambio, cuando grabó con un guion ni, para la duración, cuando pidió una.
+- Cuesta una vuelta más de la IA (unos minutos) cuando hay relleno.
+
+### El panel con más vida (2026-12-30)
+Tercera mejora elegida.
+- **Los íconos se dibujan trazo a trazo y después se mueven según lo que son** (`iconPose`): el sol gira, el corazón late, la campana suena. Se mueve solo el que se está nombrando.
+- **Una o dos tarjetas son más grandes**, para llenar el panel.
+
+- **Cada cosa entra en la palabra que la nombra** (`panelOnItsWords`): si la IA la puso antes, el código la mueve. Una escena que queda sin tiempo se junta con la siguiente.
+
+### Elegir el comienzo (2026-12-30)
+Cuarta mejora elegida.
+- **La IA propone hasta tres textos para el comienzo** (`hook` y `openings`), cada uno por otro lado. Los repetidos y los que dicen un número que no se dijo no se ofrecen.
+- **Se eligen en «Textos»**, sin otro pedido a la IA. Cambia el texto grande, no lo primero que dice la persona.
+
 ## Lo que decidió el operador
 1. **Panel claro** (crema), con el acento de la marca.
 2. **La IA elige el formato** y se puede cambiar.
