@@ -265,7 +265,7 @@ test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)"
   );
   await page.goto(EDIT);
   await tab(page, "Textos");
-  const field = page.getByLabel("Placa final");
+  const field = page.getByLabel("Frase del cierre");
   await expect(field).toHaveValue("Escribinos");
   await expect(page.getByText("Es la frase fija de la marca.")).toBeVisible();
   await page.getByRole("button", { name: "Usar la de la IA: «Se nota la tela»" }).click();
@@ -730,4 +730,45 @@ test("al saltar a un corte no se ve negro: la grabación está en memoria y qued
     )
     .toBe(true);
   expect(asked).toBe(0);
+});
+
+test("el panel: se suma una escena, se cambia y se saca; el cierre pasa sobre la persona (ADR 0054)", async ({
+  page,
+  db,
+}) => {
+  const plan = async () =>
+    (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+      panel?: { scenes: { kind: string; title: string; items: { text: string }[] }[] } | null;
+      closingOver?: boolean;
+    };
+  const save = async () => {
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(page.getByText("Cambios sin guardar")).toHaveCount(0);
+  };
+  await page.goto(EDIT);
+  await tab(page, "Panel");
+  await page.getByRole("button", { name: "Agregar: Tarjetas" }).click();
+  await page.getByLabel("Texto 1", { exact: true }).fill("La tela");
+  await page.getByLabel("Ícono 1").selectOption("scissors");
+  await page.getByLabel("Renglón de arriba").fill("Cómo se hace");
+  await save();
+  const made = (await plan()).panel?.scenes ?? [];
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ kind: "cards", title: "Cómo se hace" });
+  expect(made[0]?.items[0]).toMatchObject({ text: "La tela", icon: "scissors" });
+
+  const timeline = page.getByRole("region", { name: "Línea de tiempo" });
+  const block = timeline.getByRole("button", { name: /Panel: Cómo se hace/ });
+  await expect(block).toBeVisible();
+  await page.getByLabel("Cómo se ve la escena").selectOption("list");
+  await page.getByRole("button", { name: "Sacar la escena" }).click();
+  await expect(block).toHaveCount(0);
+
+  await tab(page, "Textos");
+  await page.getByLabel("Frase del cierre").fill("Seguime");
+  await page.getByLabel("Sobre vos, mientras terminás de hablar").check();
+  await save();
+  const after = await plan();
+  expect(after.panel?.scenes).toEqual([]);
+  expect(after.closingOver).toBe(true);
 });

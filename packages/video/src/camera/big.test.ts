@@ -81,6 +81,8 @@ const doc = (over: Partial<CameraPlanAnswer> = {}) =>
       steps: [],
       compare: null,
       mark: null,
+      panel: null,
+      demos: [],
       closing: "",
       logoAt: null,
       look: null,
@@ -333,6 +335,14 @@ describe("where a big word goes (C7)", () => {
     expect(headTop(person(0.25), { x: 1, y: 1.2 })).toBeCloseTo(0.2, 2);
     expect(headTop(person(1), whole)).toBeNull();
     expect(fillOf({ width: 1920, height: 1080 }, FRAME).x).toBeCloseTo(3.16, 2);
+  });
+
+  it("counts the most covered line, not the whole text", () => {
+    const layout = { size: 200, width: 700, height: 400 };
+    const mattes = [person(0.2, 0.4)];
+    const whole1 = placeBehind(layout, mattes, whole, FRAME)?.hidden ?? 0;
+    const lines = [{ size: 200 }, { size: 200 }];
+    expect(placeBehind({ ...layout, lines }, mattes, whole, FRAME)?.hidden).toBeGreaterThan(whole1);
   });
 
   it("does not move for a hand up in a few frames; in front without air or without a person", () => {

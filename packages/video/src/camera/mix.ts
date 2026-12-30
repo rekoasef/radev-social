@@ -225,7 +225,11 @@ export function cameraSoundMake(input: {
   steps: (Frames & { items: readonly { at: number }[] }) | null;
   /** The comparison (C6b): `at`, where each card comes in. */
   compare: (Frames & { cards: readonly { at: number }[]; versusAt: number | null }) | null;
-  closing: Frames | null;
+  closing: (Frames & { over?: boolean }) | null;
+  /** The panel (ADR 0054): when it comes, and when each thing on it does. */
+  panel?: { runs: readonly Frames[]; entrances: readonly number[] } | null;
+  /** What is said, done on the picture (ADR 0054). */
+  demos?: readonly (Frames & { kind: "filters" | "light" })[];
   /** The strong words' start, in seconds of the video. */
   strong: readonly number[];
   frames: number;
@@ -251,7 +255,8 @@ export function cameraSoundMake(input: {
     }
   }
   // The logo lands here, and the rhythm with it.
-  const landing = input.closing ? second(talk + 7) : null;
+  const over = input.closing?.over ?? false;
+  const landing = input.closing ? second((over ? input.closing.from : talk) + 7) : null;
   const ownMusic = sound.music && !input.uploaded;
   const track = sound.track ?? "groove";
   const music: MusicPlan | null = ownMusic
@@ -321,6 +326,27 @@ export function cameraSoundMake(input: {
     if (accented("shake", second(word.from))) continue;
     cues.push({ kind: "pop", at: second(word.from), gain: 0.32, pan: 0 });
   }
+  for (const run of input.panel?.runs ?? []) {
+    whoosh(second(run.from) - 0.05, 0.34, 0, 0.4);
+    whoosh(second(run.from + run.frames) - 0.3, 0.2, 0, 0.32);
+  }
+  for (const at of input.panel?.entrances ?? []) {
+    cues.push({ kind: "pop", at: second(at), gain: 0.26, pan: 0 });
+  }
+  for (const demo of input.demos ?? []) {
+    if (demo.kind === "light") {
+      cues.push({ kind: "shine", at: second(demo.from + demo.frames * 0.45), gain: 0.24, pan: 0 });
+    } else {
+      for (const i of [0, 1, 2]) {
+        cues.push({
+          kind: "tick",
+          at: second(demo.from + (i * demo.frames) / 3),
+          gain: 0.28,
+          pan: 0,
+        });
+      }
+    }
+  }
   if (input.steps) {
     whoosh(second(input.steps.from) - 0.1, 0.26, -0.5, 0.3);
     // When its tick is drawn, a little after the word (as in C0).
@@ -339,8 +365,9 @@ export function cameraSoundMake(input: {
     if (!accented("punch", at)) cues.push({ kind: "pop", at, gain: 0.2, pan: 0 });
   }
   if (landing !== null) {
-    whoosh(second(talk - 12), 0.5, 0, 0.55);
-    hit(landing, 0.75);
+    // Over the person it goes under what they are still saying.
+    whoosh(second((over ? (input.closing?.from ?? 0) : talk) - 12), over ? 0.22 : 0.5, 0, 0.55);
+    hit(landing, over ? 0.3 : 0.75);
     if (ownMusic) {
       cues.push({
         kind: "ending",

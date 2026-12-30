@@ -63,6 +63,8 @@ const doc = (over: Partial<CameraPlanAnswer> = {}) =>
       steps: [],
       compare: null,
       mark: null,
+      panel: null,
+      demos: [],
       closing: "",
       logoAt: null,
       look: null,

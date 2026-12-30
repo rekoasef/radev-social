@@ -28,6 +28,13 @@ const ZONES = {
 } as const satisfies Record<EditUploadZone, { title: string; hint: string }>;
 
 /** In an on-camera video, the other videos and photos go over the voice. */
+/** What makes the most difference before editing (2026-12-30). */
+const RECORDING_TIPS = [
+  "Ponete de frente a una ventana o una luz: que te ilumine la cara, no la espalda.",
+  "Sin nada justo detrás de la cabeza (ni un ventilador ni un cuadro), y con aire arriba.",
+  "Nombrá las cosas en vez de decir «acá» o «esto»: lo que nombrás es lo que se puede mostrar.",
+  "Terminá diciendo qué querés que hagan: «seguime», «escribime» o «comentá».",
+];
 const FILLER = { title: "Tomas de apoyo", hint: "Opcional. Videos y fotos de lo que se cuenta." };
 
 type Item = {
@@ -272,6 +279,18 @@ function DropZone({
     >
       <legend className="plate-text float-left text-ink-dim">{text.title}</legend>
       <p className="text-sm text-ink-faint">{text.hint}</p>
+      {text === ZONES.recording && (
+        <details className="text-sm text-ink-dim">
+          <summary className="w-fit cursor-pointer hover:text-ink">
+            Cómo grabar para que quede mejor
+          </summary>
+          <ul className="flex list-disc flex-col gap-1 pt-2 pl-5">
+            {RECORDING_TIPS.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       <button type="button" className="console-button w-fit" onClick={() => input.current?.click()}>
         <Upload className="size-4" aria-hidden="true" />
         Elegir archivos

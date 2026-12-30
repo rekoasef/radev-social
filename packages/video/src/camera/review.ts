@@ -99,6 +99,7 @@ export function reviewFrames(
     labels?: CameraVideoProps["labels"];
     graphics?: CameraVideoProps["graphics"];
     transitions?: CameraVideoProps["transitions"];
+    panel?: CameraVideoProps["panel"];
   },
   max = CAMERA_REVIEW_FRAMES,
 ): ReviewFrame[] {
@@ -112,6 +113,15 @@ export function reviewFrames(
       frame: Math.round(props.hook.frames * 0.6),
       shows: `el texto del comienzo «${props.hook.text}»`,
     });
+  }
+  // Each scene of the panel twice: at half of it and complete, just before it goes.
+  for (const { from, frames, items } of props.panel?.scenes ?? []) {
+    const what = items.map((item) => item.text).filter(Boolean);
+    const shows = `el panel, con ${what.length > 0 ? `«${what.join("», «")}»` : "una imagen"}`;
+    if (items.length > 1) {
+      texts.push({ frame: from + Math.round(frames * 0.45), shows: `${shows}, a medio completar` });
+    }
+    texts.push({ frame: from + frames - 9, shows: `${shows}, completo` });
   }
   for (const text of props.behind) {
     texts.push({ frame: middle(text), shows: `el texto grande «${text.text}»` });
@@ -137,7 +147,11 @@ export function reviewFrames(
       shows: "un gráfico, casi completo",
     });
   }
-  if (props.closing) texts.push({ frame: middle(props.closing), shows: "la placa final" });
+  if (props.closing)
+    texts.push({
+      frame: middle(props.closing),
+      shows: props.closing.over ? "la frase del cierre, sobre la persona" : "la placa final",
+    });
 
   const takes = props.covers.map((c) => ({ frame: middle(c), shows: "una toma encima" }));
   // The camera the AI decided, once it has arrived.
@@ -184,10 +198,13 @@ Otra persona armó el video. Vos lo mirás antes de que lo vea quien lo pidió: 
 - Una toma encima que no tiene que ver con lo que se dice, o que tapa a la persona justo cuando muestra algo.
 - La cámara demasiado cerca: la cara cortada, o lo que se señala afuera del cuadro. Se arregla con menos zoom o sacando esa decisión de \`camera\`.
 - Un cuadro negro, vacío o roto.
+- El panel claro de arriba: vacío, con un texto cortado o muy chico, algo que la cabeza tapa y no se lee, o un ícono o una imagen que no tiene que ver con lo que dice.
+- Sin sonido, con esos cuadros en orden, no se entiende de qué habla: decí qué falta mostrar.
 - Un cartel o un texto con una falta de ortografía, o que dice algo distinto de lo que se habla.
 
 ## Qué no es un problema
 - Si está \`cambio.txt\`, el cliente ya había visto el video y pidió solo ese cambio: es serio únicamente lo que trajo ese cambio. Lo que ya estaba, va con \`serious\` en false.
+- La cabeza por delante del borde del panel: es a propósito. Una escena del panel a medio completar: las cosas entran cuando se las nombra.
 - Un texto grande que la cabeza tapa un poco pero se lee entero está bien: va detrás a propósito.
 - Los subtítulos, los colores, las letras y el estilo: los eligió la persona.
 - Textos que ya venían pegados en la grabación (no están en \`plan-actual.json\`): no se pueden sacar. Solo importa si uno nuestro queda encima.

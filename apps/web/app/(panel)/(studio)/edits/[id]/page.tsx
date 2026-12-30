@@ -185,6 +185,36 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
   const done = assets.filter((asset) => asset.preparedAt || asset.problem).length;
   const usable = assets.filter((a) => isSceneAssetKind(a.kind) && a.preparedAt && !a.problem);
 
+  // The on-camera editor covers the page: there, it goes inside.
+  const about = (
+    <>
+      {unbranded.length > 0 && (
+        <p className="border-l border-tally-amber pl-4 text-sm text-ink">
+          En la grabación nombrás {unbranded.join(" y ")}, pero esta edición no tiene marca: la IA
+          no conoce sus datos (voz, precios, casos) para escribir sobre{" "}
+          {unbranded.length > 1 ? "ellas" : "ella"}. Para que los use, creá la edición eligiendo esa
+          marca.
+        </p>
+      )}
+
+      <details className="rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
+        <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>
+        <p className="mt-3 whitespace-pre-line text-ink">{edit.brief}</p>
+        {edit.facts && <p className="mt-3 whitespace-pre-line text-ink-dim">{edit.facts}</p>}
+        {usedScript?.success && (
+          <div className="mt-4 flex flex-col gap-2 border-t border-bezel pt-3">
+            <p className="plate-text text-ink-dim">
+              El guion que tenías · {usedScript.data.seconds} s
+            </p>
+            <p className="whitespace-pre-line text-ink">
+              {recordingScriptText(usedScript.data.parts)}
+            </p>
+          </div>
+        )}
+      </details>
+    </>
+  );
+
   return (
     <GuideBrandProvider brandId={edit.brandId}>
       <section aria-labelledby="edit-heading" className="flex flex-col gap-6">
@@ -204,30 +234,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
           </span>
         </div>
         <DiskWarning freeBytes={free} />
-        {unbranded.length > 0 && (
-          <p className="border-l border-tally-amber pl-4 text-sm text-ink">
-            En la grabación nombrás {unbranded.join(" y ")}, pero esta edición no tiene marca: la IA
-            no conoce sus datos (voz, precios, casos) para escribir sobre{" "}
-            {unbranded.length > 1 ? "ellas" : "ella"}. Para que los use, creá la edición eligiendo
-            esa marca.
-          </p>
-        )}
-
-        <details className="rounded-md border border-bezel bg-panel px-4 py-3 text-sm">
-          <summary className="cursor-pointer text-ink-dim">Tu pedido y tus datos</summary>
-          <p className="mt-3 whitespace-pre-line text-ink">{edit.brief}</p>
-          {edit.facts && <p className="mt-3 whitespace-pre-line text-ink-dim">{edit.facts}</p>}
-          {usedScript?.success && (
-            <div className="mt-4 flex flex-col gap-2 border-t border-bezel pt-3">
-              <p className="plate-text text-ink-dim">
-                El guion que tenías · {usedScript.data.seconds} s
-              </p>
-              <p className="whitespace-pre-line text-ink">
-                {recordingScriptText(usedScript.data.parts)}
-              </p>
-            </div>
-          )}
-        </details>
+        {!cameraCut && about}
 
         {edit.failure && (
           <div className="flex flex-col gap-3 border-l border-tally-red pl-4">
@@ -433,6 +440,7 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
                 source={cameraCut}
                 brandColor={brandColor}
                 review={cutReview}
+                about={about}
               />
             ) : (
               <>

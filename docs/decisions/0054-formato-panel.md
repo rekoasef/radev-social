@@ -1,7 +1,7 @@
 # ADR 0054 — Formato «Panel»: gráficos arriba y la persona recortada por delante
 
 - Fecha: 2026-12-30
-- Estado: **aceptada** (2026-12-30): panel claro y la IA elige el formato. La P1 está hecha y espera la opinión del operador; la P2 no empieza antes.
+- Estado: **aceptada** (2026-12-30). El operador aprobó la muestra y pidió hacerlo entero. P2 a P6 programadas el mismo día; falta que vea un video completo.
 - Amplía el ADR 0053 (D5, gráficos diseñados por la IA) y usa el recorte de la persona del ADR 0037 (C7) y la pantalla partida (C8).
 
 ## Contexto
@@ -60,6 +60,18 @@ De a una, y cada una termina con una muestra que aprueba el operador.
 - **Nada aparece antes de nombrarlo**, ni siquiera apagado. Mientras tanto se queda la escena anterior.
 - **La imagen baja junto con el panel:** si baja antes, arriba se ve negro.
 - La cabeza se sigue con las caras ya detectadas; la cámara no queda quieta, acompaña.
+
+### Resultado de P2 a P6 (2026-12-30)
+- **`panel` en lugar de `layout`:** el plan lleva las escenas, o null. Un campo menos que se pueda contradecir con otro.
+- **Bloques:** `title`, `cards`, `list`, `flow`, `compare`, `show` (en foto, ventana o celular) y `photos`. Quedó afuera el diseñador de formas de D5 dentro del panel: sigue sobre la imagen.
+- **Mostrar lo que se dice** (`demos`): si nombra filtros o la luz, la imagen lo hace.
+- **Con el panel puesto no hay nada más:** el código saca lo que la IA haya puesto en esas palabras, en vez de devolverle el corte.
+- **Cierre:** la frase va sobre la persona en los últimos 2,6 s (`closingOver`). Los cortes de antes conservan su placa.
+- **Comienzo:** el texto puede ser una promesa armada con palabras de cualquier parte del video; el orden de lo dicho no se toca. La guía «Comienzo y cierre que retienen» decía lo contrario y se corrigió.
+- **Menos efectos sueltos:** uno cada 12 segundos como mucho en lo que manda la IA (`checkEffectsCount`). A mano no hay tope.
+- **Chequeo:** cada escena se mira a la mitad y completa, no en secuencias de 6 cuadros. Queda pendiente si se escapan errores de movimiento.
+- **La cabeza sobre el panel:** `cleanHead` ajusta el borde del recorte y saca lo angosto que asoma sobre el pelo; una mano o un brazo quedan. Sin sombra alrededor. Un objeto ancho detrás de la cabeza todavía puede salir pegado.
+- **Pendiente:** 16:9; medir el recorte en el servidor; el control por código de que un pedido «se note».
 
 ## Lo que decidió el operador
 1. **Panel claro** (crema), con el acento de la marca.

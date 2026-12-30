@@ -5,6 +5,7 @@ work: camera
 # Ritmo
 - El video desarrolla una sola idea. Lo que no la hace avanzar, sale: saludos, vueltas, repeticiones y pausas largas.
 - Que cambie algo cada 2 a 4 segundos: un corte, la cámara, un texto, un gráfico o una toma. Que los cambios no caigan parejos, como un metrónomo.
+- Pocos efectos: un temblor, una franja o un golpe de zoom van solo si acompañan una idea. Si no podés decir cuál, corte seco.
 - No juntes varios efectos en el mismo momento. Si entra un texto grande, la cámara y la transición acompañan o se quedan quietas.
 - Después de un momento cargado, dejá uno limpio, con la persona sola.
 
@@ -20,7 +21,7 @@ work: camera
 - Si un texto grande dice una palabra, el subtítulo no la repite.
 
 # Gráficos
-- Si el video explica algo (pasos, partes, una lista, una comparación), eso se muestra con gráficos: es lo que más diferencia un video premium.
+- Si el video explica algo (pasos, partes, una lista, una comparación), eso se muestra en el panel o con gráficos: es lo que más diferencia un video premium.
 - En una lista, cada ítem entra cuando se lo nombra y los anteriores quedan a la vista. El que se está diciendo se destaca.
 - Que se entienda sin sonido.
 

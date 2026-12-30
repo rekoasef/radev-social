@@ -8,6 +8,7 @@ import {
   Film,
   type LucideIcon,
   Music,
+  PanelTop,
   Redo2,
   ScrollText,
   Sparkles,
@@ -30,6 +31,7 @@ export type CameraTool =
   | "script"
   | "material"
   | "texts"
+  | "panel"
   | "effects"
   | "audio"
   | "captions"
@@ -40,6 +42,7 @@ const TOOLS: { id: CameraTool; label: string; icon: LucideIcon }[] = [
   { id: "script", label: "Guion", icon: ScrollText },
   { id: "material", label: "Material", icon: Film },
   { id: "texts", label: "Textos", icon: Type },
+  { id: "panel", label: "Panel", icon: PanelTop },
   { id: "effects", label: "Efectos", icon: WandSparkles },
   { id: "audio", label: "Audio", icon: Music },
   { id: "captions", label: "Subtítulos", icon: Captions },

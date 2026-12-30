@@ -7,11 +7,15 @@ import { type CutPiece, cutPieces, wordFrame } from "./cut";
 import { type CameraHandResult, setWordsKept } from "./edit";
 import { isTransition } from "./effects";
 import { rewordGraphic } from "./graphics";
+import { type PanelScene, rewordScene } from "./panel";
 import { type CameraPlanDoc, checkCameraEffects, keptWord } from "./plan";
 
 /** Something on a word of the timeline; the text at the start is always on the first one. */
 export type TimelineItem =
-  | { kind: "sign" | "big" | "label" | "graphic" | "camera" | "effect"; at: number }
+  | {
+      kind: "sign" | "big" | "label" | "graphic" | "camera" | "effect" | "scene" | "demo";
+      at: number;
+    }
   | { kind: "hook" };
 
 type Clips = Parameters<typeof checkCameraEffects>[2];
@@ -27,10 +31,23 @@ const LISTS = {
   graphic: "graphics",
   camera: "camera",
   effect: "effects",
+  demo: "demos",
 } as const;
 
-const listOf = (plan: CameraPlanDoc, kind: keyof typeof LISTS): readonly { at: number }[] =>
-  plan[LISTS[kind]] ?? [];
+const listOf = (
+  plan: CameraPlanDoc,
+  kind: keyof typeof LISTS | "scene",
+): readonly { at: number }[] => (kind === "scene" ? plan.panel?.scenes : plan[LISTS[kind]]) ?? [];
+
+/** Scenes and demos never step on another one of theirs. */
+function clash(
+  list: readonly { at: number; until: number }[],
+  but: number,
+  at: number,
+  until: number,
+) {
+  return list.some((i) => i.at !== but && at <= i.until && until >= i.at);
+}
 
 /** The word whose start (or end) is closest to a frame, among `ids`; null if there are none. */
 export function nearestWord(
@@ -87,6 +104,20 @@ export function landingWord(
   return nearestWord(transcript, cutPieces(transcript, plan.pieces), free, frame, "start");
 }
 
+const withScenes = (
+  plan: CameraPlanDoc,
+  change: (scene: PanelScene) => PanelScene | null,
+): CameraPlanDoc =>
+  plan.panel
+    ? {
+        ...plan,
+        panel: {
+          ...plan.panel,
+          scenes: plan.panel.scenes.flatMap((s) => change(s) ?? []).sort((a, b) => a.at - b.at),
+        },
+      }
+    : plan;
+
 /** Moves an item to another word; one that lasts until a word keeps lasting as many words. */
 export function moveItem(
   plan: CameraPlanDoc,
@@ -106,6 +137,23 @@ export function moveItem(
       .map((g) => (g.at === item.at ? rewordGraphic(g, to, shift(g.until), shift) : g))
       .sort((a, b) => a.at - b.at);
     return { ...plan, graphics };
+  }
+  if (item.kind === "scene" || item.kind === "demo") {
+    const by = words.indexOf(to) - words.indexOf(item.at);
+    const shift = (id: number) =>
+      words[Math.min(words.length - 1, Math.max(0, words.indexOf(id) + by))] ?? to;
+    const all = item.kind === "scene" ? (plan.panel?.scenes ?? []) : (plan.demos ?? []);
+    const old = all.find((i) => i.at === item.at);
+    if (!old || clash(all, item.at, to, shift(old.until))) return plan;
+    if (item.kind === "demo") {
+      const demos = (plan.demos ?? [])
+        .map((d) => (d.at === item.at ? { ...d, at: to, until: shift(d.until) } : d))
+        .sort((a, b) => a.at - b.at);
+      return { ...plan, demos };
+    }
+    return withScenes(plan, (s) =>
+      s.at === item.at ? rewordScene(s, to, shift(s.until), shift) : s,
+    );
   }
   const moved = <T extends { at: number; until?: number | null | undefined }>(
     list: readonly T[] | undefined,
@@ -157,6 +205,14 @@ export function stretchItem(
     );
     return { ...plan, graphics };
   }
+  if (kind === "scene") {
+    if (until === null || clash(plan.panel?.scenes ?? [], at, at, until)) return plan;
+    return withScenes(plan, (s) => (s.at === at ? rewordScene(s, at, until, (id) => id) : s));
+  }
+  if (kind === "demo") {
+    if (until === null || clash(plan.demos ?? [], at, at, until)) return plan;
+    return { ...plan, demos: (plan.demos ?? []).map((d) => (d.at === at ? { ...d, until } : d)) };
+  }
   const ending = <T extends { at: number }>(list: readonly T[] | undefined): T[] =>
     (list ?? []).map((i) => (i.at === at ? { ...i, until } : i));
   if (kind === "sign") return { ...plan, signs: ending(plan.signs) };
@@ -170,6 +226,8 @@ export function removeItem(plan: CameraPlanDoc, item: TimelineItem): CameraPlanD
   if (item.kind === "hook") return { ...plan, hook: "", hookUntil: null };
   const rest = <T extends { at: number }>(list: readonly T[] | undefined): T[] =>
     (list ?? []).filter((i) => i.at !== item.at);
+  if (item.kind === "scene") return withScenes(plan, (s) => (s.at === item.at ? null : s));
+  if (item.kind === "demo") return { ...plan, demos: rest(plan.demos) };
   if (item.kind === "sign") return { ...plan, signs: rest(plan.signs) };
   if (item.kind === "big") return { ...plan, big: rest(plan.big) };
   if (item.kind === "label") return { ...plan, labels: rest(plan.labels) };

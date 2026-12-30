@@ -2,6 +2,8 @@
 
 import {
   addBig,
+  addDemo,
+  addScene,
   addSign,
   addStep,
   beatWord,
@@ -19,6 +21,7 @@ import {
   CAMERA_TEXT_MAX,
   CAMERA_TRANSITION_LABELS,
   CAMERA_TYPE_LABELS,
+  type CameraDemo,
   type CameraEffectKind,
   type CameraFace,
   type CameraMotion,
@@ -40,6 +43,7 @@ import {
   checkCameraEffects,
   coverDrift,
   DEFAULT_MARK_SIZE,
+  DEMO_LABELS,
   EDIT_FPS,
   endsWithBrand,
   faceInVideo,
@@ -49,6 +53,8 @@ import {
   type MusicTrack,
   marksTitle,
   musicTrackSchema,
+  PANEL_KIND_LABELS,
+  type PanelSceneKind,
   personAt,
   phraseRange,
   placeEffectOn,
@@ -130,6 +136,7 @@ import {
   TextLibrary,
   type TextPreset,
 } from "./camera-library";
+import { PanelLibrary, PanelWhole, sceneAt } from "./camera-panel";
 import { CameraTimeline, type Picked } from "./camera-timeline";
 import { CameraBar, type CameraTool, CameraWorkspace, Fold } from "./camera-workspace";
 import { type BrandColor, ColorControls } from "./color-panel";
@@ -157,6 +164,7 @@ export function CameraCut({
   source,
   brandColor = null,
   review = null,
+  about = null,
 }: {
   editId: string;
   name: string;
@@ -164,6 +172,8 @@ export function CameraCut({
   brandColor?: BrandColor | null;
   /** What the check found in this cut (ADR 0051). */
   review?: CameraReviewDoc | null;
+  /** What was asked for, with its notices: the editor covers the page that has it. */
+  about?: ReactNode;
 }) {
   const history = useHistory<CameraPlanDoc>(source.plan);
   const plan = history.present;
@@ -499,6 +509,24 @@ export function CameraCut({
     cover({ first: at, last: during.at(-1)?.id ?? at }, moment);
   };
 
+  /** A scene of the panel from the word under the cursor on, with what is said there. */
+  const addToPanel = (kind: PanelSceneKind) => {
+    const at = here();
+    const scene = at === null ? null : sceneAt(kind, kept, at, plan, source.catalog);
+    const next = scene && addScene(plan, scene);
+    if (!scene || !next || next === plan) {
+      setMessage({ tone: "error", text: "Ahí no entra: ya hay una escena o queda poco dicho." });
+      return;
+    }
+    add({ kind: "scene", at: scene.at }, next);
+  };
+  const addShown = (kind: CameraDemo["kind"]) => {
+    const at = here();
+    if (at === null) return;
+    const until = kept.filter((w) => w.id >= at && (w.frame ?? 0) < (frameOfWord(at) ?? 0) + 40);
+    add({ kind: "demo", at }, addDemo(plan, { at, until: until.at(-1)?.id ?? at, kind }));
+  };
+
   const second = (at: number) => (frameOfWord(at) ?? 0) / EDIT_FPS;
   const inVideo = (row: Row) => row.item.kind === "hook" || frameOfWord(row.item.at) !== null;
   const behindShown = (at: number) => view.player.behind.some((b) => b.at === at);
@@ -524,6 +552,23 @@ export function CameraCut({
       second: second(at),
       text: `Gráfico: ${why || shows}`,
       problem: view.player.graphics?.some((g) => g.at === at) ? null : "no entra en el cuadro",
+    })),
+  ].filter(inVideo);
+  const scenes: Row[] = [
+    ...(plan.panel?.scenes ?? []).map(({ at, kind, title, items }) => ({
+      item: { kind: "scene" as const, at },
+      second: second(at),
+      text:
+        [title, ...items.map((i) => i.text)].filter(Boolean).join(" · ") ||
+        PANEL_KIND_LABELS[kind].name,
+      problem: view.player.panel?.scenes.some((s) => s.at === at)
+        ? null
+        : "va en un video vertical, con tu cara a la vista y al menos un segundo",
+    })),
+    ...(plan.demos ?? []).map(({ at, kind }) => ({
+      item: { kind: "demo" as const, at },
+      second: second(at),
+      text: DEMO_LABELS[kind].name,
     })),
   ].filter(inVideo);
   const effects: Row[] = [
@@ -598,6 +643,7 @@ export function CameraCut({
           playerRef={playerRef}
           onText={(text, value) => change((p) => setCameraText(p, text, value), `text-${text}`)}
           onHookBehind={(on) => change((p) => setHookBehind(p, on))}
+          onClosingOver={(closingOver) => change((p) => ({ ...p, closingOver }))}
           onRemoveLogo={() => change((p) => setLogoAt(p, null))}
           onStep={(at, value) => change((p) => setStepText(p, at, value), `step-${at}`)}
           onRemoveStep={(at) => change((p) => removeStep(p, at))}
@@ -620,6 +666,13 @@ export function CameraCut({
             change(removeMark);
           }}
         />
+      </>
+    ),
+    panel: (
+      <>
+        <Placed rows={scenes} picked={shownPick} onPick={pick} />
+        <PanelLibrary hasMoments={view.moments.length > 0} onScene={addToPanel} onDemo={addShown} />
+        <PanelWhole plan={plan} onChange={change} />
       </>
     ),
     effects: (
@@ -825,6 +878,7 @@ export function CameraCut({
             <PickedPanel
               plan={plan}
               view={view}
+              catalog={source.catalog}
               picked={shownPick}
               placeOf={placeOf}
               unseen={unseen}
@@ -848,6 +902,7 @@ export function CameraCut({
                   ))}
                 </ul>
               )}
+              {about}
               <Fold title="Versiones y descartar">
                 <CameraVersions
                   versions={source.versions}
@@ -1530,6 +1585,7 @@ function Texts({
   playerRef,
   onText,
   onHookBehind,
+  onClosingOver,
   onRemoveLogo,
   onStep,
   onRemoveStep,
@@ -1548,6 +1604,7 @@ function Texts({
   playerRef: RefObject<PlayerRef | null>;
   onText: (text: "hook" | "closing", value: string) => void;
   onHookBehind: (on: boolean) => void;
+  onClosingOver: (on: boolean) => void;
   onRemoveLogo: () => void;
   onStep: (at: number, value: string) => void;
   onRemoveStep: (at: number) => void;
@@ -1672,18 +1729,21 @@ function Texts({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={closingId} className="text-sm text-ink">
-          Placa final
+          Frase del cierre
         </label>
         <input
           id={closingId}
           value={plan.closing ?? ""}
           maxLength={CAMERA_TEXT_MAX}
-          placeholder="Sin placa final"
+          placeholder="Sin frase del cierre"
           lang="es"
           onChange={(e) => onText("closing", e.currentTarget.value)}
-          onFocus={() => seek(end === null ? null : end + 40)}
+          onFocus={() => seek(end === null ? null : end + 30)}
           className="studio-field h-9 text-sm"
         />
+        <Toggle checked={plan.closingOver ?? false} onChange={onClosingOver}>
+          Sobre vos, mientras terminás de hablar
+        </Toggle>
         {plan.brandClosing && (
           <div className="flex flex-wrap items-center gap-2">
             {endsWithBrand(plan) ? (

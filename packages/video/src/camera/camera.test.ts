@@ -144,6 +144,8 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   steps: [],
   compare: null,
   mark: null,
+  panel: null,
+  demos: [],
   closing: "",
   logoAt: null,
   look: null,
@@ -419,7 +421,7 @@ describe("what the on-camera composition gets", () => {
   });
 
   it("puts the texts on the timeline: the hook first, each sign on its word, the card after the talk", () => {
-    const plan = doc({
+    const over = doc({
       hook: "Así se hace",
       signs: [
         { at: 4, text: "1. Se corta" },
@@ -427,21 +429,24 @@ describe("what the on-camera composition gets", () => {
       ],
       closing: "No se tira nunca",
     });
+    const plan = { ...over, closingOver: false };
     const props = (
       brandLogo: string | null,
-      over: readonly CameraVideoPropsInput["assets"][number][] = assets,
+      files: readonly CameraVideoPropsInput["assets"][number][] = assets,
     ) =>
       cameraVideoProps({
         edit: { id: "e1", format: "9x16" },
         plan,
         transcript: said,
-        assets: over,
+        assets: files,
         brand: { accent: null, font: null },
         brandLogo,
         copies: "render",
         base: "",
       });
     const withBrand = props("brand/logo.png");
+    // A new cut ends over the person, with no more frames than the talk (ADR 0054).
+    expect(over.closingOver).toBe(true);
     const pieces = cutPieces(said, plan.pieces);
     const talkFrames = pieces.reduce((sum, p) => sum + p.frames, 0);
     expect(withBrand?.hook).toEqual({ text: "Así se hace", frames: 72 });

@@ -41,9 +41,12 @@ import {
   checkCameraLabels,
   checkCameraMoves,
   checkCameraOrders,
+  checkCameraPanel,
   checkCameraPlan,
   checkCameraTexts,
+  checkEffectsCount,
   chooseLook,
+  clearUnderPanel,
   colorSchema,
   coverOfWord,
   cutCovers,
@@ -290,13 +293,17 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     ...checkCameraEffects(cut, transcript.data, catalog.clips),
     ...checkCameraLabels(cut, transcript.data, given),
     ...checkCameraGraphics(cut, transcript.data),
+    ...checkCameraPanel(cut, transcript.data, given),
+    ...checkEffectsCount(cut, transcript.data),
   ];
   const planOf = (data: CameraPlanAnswer) =>
-    cameraPlanDoc(
-      { ...data, labels: labelsWherePointed(data.labels, pointing, current?.labels ?? []) },
-      transcript.data,
-      catalog,
-      meta,
+    clearUnderPanel(
+      cameraPlanDoc(
+        { ...data, labels: labelsWherePointed(data.labels, pointing, current?.labels ?? []) },
+        transcript.data,
+        catalog,
+        meta,
+      ),
     );
   let plan = planOf(answer.data);
   let problems = check(plan);
@@ -387,6 +394,11 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
   // A cut that had the text at the start in front, chosen or from before C7, keeps it there.
   if (previous.success && previous.data.hook) {
     plan = { ...plan, hookBehind: previous.data.hookBehind ?? false };
+  }
+
+  // A cut that ended on its card goes on ending there, unless the operator changed it.
+  if (previous.success && previous.data.closing) {
+    plan = { ...plan, closingOver: previous.data.closingOver ?? false };
   }
 
   // The brand's phrase at the end (ADR 0046): only an edit's first cut looks for it.

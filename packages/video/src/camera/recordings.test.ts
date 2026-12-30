@@ -48,6 +48,8 @@ const answer = (over: Partial<CameraPlanAnswer> = {}): CameraPlanAnswer => ({
   steps: [],
   compare: null,
   mark: null,
+  panel: null,
+  demos: [],
   logoAt: null,
   look: null,
   closing: "",

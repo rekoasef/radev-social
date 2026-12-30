@@ -160,7 +160,9 @@ export const MOST_HIDDEN = 0.2;
  * `behind: false` if in its worst moments it could not be read. Null: there is nobody.
  */
 export function placeBehind(
-  layout: Pick<BigLayout, "size" | "width" | "height">,
+  layout: Pick<BigLayout, "size" | "width" | "height"> & {
+    lines?: readonly (string | { size: number })[];
+  },
   mattes: readonly Matte[],
   fill: { x: number; y: number },
   frame: Size,
@@ -172,8 +174,22 @@ export function placeBehind(
   const head = heads[Math.floor(heads.length * 0.15)];
   if (head === undefined || heads.length < mattes.length / 2) return null;
   const top = bigTop(layout, head, frame);
-  const block = { top, width: layout.width / frame.width, height: layout.height / frame.height };
-  const covered = mattes.map((m) => hiddenPart(m, fill, block)).sort((a, b) => a - b);
+  const width = layout.width / frame.width;
+  const height = layout.height / frame.height;
+  // Line by line: a whole word behind the head is not read, however clear the one above is.
+  const sizes = layout.lines?.length
+    ? layout.lines.map((l) => (typeof l === "string" ? layout.size : l.size))
+    : [1];
+  const tall = sizes.reduce((sum, size) => sum + size, 0);
+  let down = top;
+  const lines = sizes.map((size) => {
+    const line = { top: down, width, height: (height * size) / tall };
+    down += line.height;
+    return line;
+  });
+  const covered = mattes
+    .map((m) => Math.max(...lines.map((line) => hiddenPart(m, fill, line))))
+    .sort((a, b) => a - b);
   const hidden = covered[Math.floor((covered.length - 1) * 0.85)] ?? 0;
   return { top, behind: hidden <= MOST_HIDDEN, hidden };
 }

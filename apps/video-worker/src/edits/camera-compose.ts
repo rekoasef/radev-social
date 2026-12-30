@@ -24,7 +24,7 @@ import {
   wavBytes,
   withCameraSound,
 } from "@radev/video";
-import { type BehindDeps, MASKS_FOLDER, placeTextsBehind } from "./behind";
+import { type BehindDeps, cutOutForPanel, MASKS_FOLDER, placeTextsBehind } from "./behind";
 
 // An on-camera video put together, ready to be drawn: the clean voice, the music and the effects the
 // code makes for its cut, and the person cut out for the texts behind. The export (./camera-render)
@@ -55,6 +55,8 @@ export async function composeCamera(
   deps: ComposeCameraDeps,
   edit: Edit,
   scratch = "",
+  /** Only these frames will be drawn (the check): nobody is cut out in the others. */
+  drawn?: (props: CameraVideoProps) => readonly number[],
 ): Promise<ComposedCamera> {
   const folder = `edits/${edit.id}`;
 
@@ -162,7 +164,13 @@ export async function composeCamera(
     recordings,
     masks: `${scratch}${MASKS_FOLDER}`,
   });
-  const props = withCameraSound(placed, {
+  const inFront = await cutOutForPanel(deps, {
+    props: placed,
+    folder,
+    recordings,
+    only: drawn?.(placed),
+  });
+  const props = withCameraSound(inFront, {
     music: make.music ? `${scratch}${CAMERA_MUSIC_FILE}` : null,
     effects: make.effects ? `${scratch}${CAMERA_EFFECTS_FILE}` : null,
     voices,

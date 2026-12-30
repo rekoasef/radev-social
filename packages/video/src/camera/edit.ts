@@ -15,6 +15,14 @@ import type { CameraMotion } from "./motion";
 import type { CameraMovementChoice } from "./movements";
 import { CAMERA_MOVES_MAX, type CameraMove } from "./moves";
 import {
+  type CameraDemo,
+  keepPanel,
+  PANEL_DEMOS_MAX,
+  PANEL_ITEMS,
+  PANEL_SCENES_MAX,
+  type PanelScene,
+} from "./panel";
+import {
   CAMERA_BIG_MAX,
   CAMERA_BIGS_MAX,
   CAMERA_CARD_MAX,
@@ -146,6 +154,8 @@ export function setWordsKept(
     ...(effects ? { effects } : {}),
     ...(labels ? { labels } : {}),
     ...(graphics ? { graphics } : {}),
+    ...(plan.panel ? { panel: keepPanel(plan.panel, kept) } : {}),
+    ...(plan.demos ? { demos: plan.demos.filter((d) => kept.has(d.at) && kept.has(d.until)) } : {}),
     ...(plan.hookUntil != null && !kept.has(plan.hookUntil) ? { hookUntil: null } : {}),
     ...(compare !== undefined ? { compare } : {}),
     ...(plan.mark && !kept.has(plan.mark.at) ? { mark: null } : {}),
@@ -440,6 +450,14 @@ export function tidyCameraTexts(plan: CameraPlanDoc): CameraPlanDoc {
     ...plan,
     ...(plan.hook !== undefined ? { hook: tidy(plan.hook) } : {}),
     ...(plan.closing !== undefined ? { closing: tidy(plan.closing) } : {}),
+    ...(plan.panel
+      ? {
+          panel: {
+            ...plan.panel,
+            chapters: plan.panel.chapters.filter((c) => c.text.trim().length > 0),
+          },
+        }
+      : {}),
     ...(plan.signs
       ? {
           signs: plan.signs
@@ -688,3 +706,38 @@ export const cameraCaptionsOf = (
   plan.style === "sober" && !plan.captions
     ? { show: true, y: format === "9x16" ? 0.65 : 0.84, size: "small" }
     : captionsOf(plan, format, "uploaded");
+
+/** Puts a scene on the panel (ADR 0054), or changes nothing if it does not fit there. */
+export function addScene(plan: CameraPlanDoc, scene: PanelScene): CameraPlanDoc {
+  const { scenes, chapters } = plan.panel ?? { scenes: [], chapters: [] };
+  const over = scenes.some((s) => scene.at <= s.until && scene.until >= s.at);
+  if (over || scenes.length >= PANEL_SCENES_MAX || !keptWord(plan, scene.at)) return plan;
+  return {
+    ...plan,
+    panel: { scenes: [...scenes, scene].sort((a, b) => a.at - b.at), chapters },
+  };
+}
+
+/** Changes a scene; one left without its least number of items stays as it was. */
+export function setScene(
+  plan: CameraPlanDoc,
+  at: number,
+  change: Partial<Omit<PanelScene, "at" | "until">>,
+): CameraPlanDoc {
+  if (!plan.panel) return plan;
+  const scenes = plan.panel.scenes.map((scene) => {
+    if (scene.at !== at) return scene;
+    const next = { ...scene, ...change };
+    const [least, most] = PANEL_ITEMS[next.kind];
+    return next.items.length < least || next.items.length > most ? scene : next;
+  });
+  return { ...plan, panel: { ...plan.panel, scenes } };
+}
+
+/** What is said, done on the picture (ADR 0054). */
+export function addDemo(plan: CameraPlanDoc, demo: CameraDemo): CameraPlanDoc {
+  const demos = plan.demos ?? [];
+  const over = demos.some((d) => demo.at <= d.until && demo.until >= d.at);
+  if (over || demos.length >= PANEL_DEMOS_MAX || !keptWord(plan, demo.at)) return plan;
+  return { ...plan, demos: [...demos, demo].sort((a, b) => a.at - b.at) };
+}

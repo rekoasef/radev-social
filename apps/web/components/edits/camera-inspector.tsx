@@ -4,7 +4,9 @@ import {
   CAMERA_BIG_MAX,
   CAMERA_SIGN_MAX,
   CAMERA_TEXT_MAX,
+  type CameraCatalog,
   type CameraPlanDoc,
+  DEMO_LABELS,
   removeCameraEffect,
   removeCameraLabel,
   removeCameraMove,
@@ -27,6 +29,7 @@ import { CameraEffects } from "./camera-effects";
 import { CameraGraphics } from "./camera-graphics";
 import { CameraLabels } from "./camera-labels";
 import { CameraMoves } from "./camera-moves";
+import { SceneEditor } from "./camera-panel";
 import type { Picked } from "./camera-timeline";
 import { PanelSection, Toggle } from "./edit-panels";
 
@@ -43,6 +46,8 @@ export function pickedIn(plan: CameraPlanDoc, picked: Picked): boolean {
     graphic: plan.graphics,
     camera: plan.camera,
     effect: plan.effects,
+    scene: plan.panel?.scenes,
+    demo: plan.demos,
     cover: plan.covers.map((c) => ({ at: c.first })),
   }[picked.kind];
   return list?.some((i) => i.at === picked.at) ?? false;
@@ -52,6 +57,7 @@ export function pickedIn(plan: CameraPlanDoc, picked: Picked): boolean {
 export function PickedPanel({
   plan,
   view,
+  catalog,
   picked,
   placeOf,
   unseen,
@@ -61,6 +67,7 @@ export function PickedPanel({
 }: {
   plan: CameraPlanDoc;
   view: CameraCutView;
+  catalog: CameraCatalog;
   picked: NonNullable<Picked>;
   placeOf: (id: number) => { word: string; second: number } | null;
   /** Why the effect on a word is not drawn. */
@@ -70,6 +77,34 @@ export function PickedPanel({
   onRemove: () => void;
 }) {
   const words = view.phrases.flatMap((p) => p.words);
+  if (picked.kind === "scene") {
+    const scene = plan.panel?.scenes.find((s) => s.at === picked.at);
+    return scene ? (
+      <SceneEditor
+        scene={scene}
+        words={words.filter((w) => w.kept)}
+        moments={view.moments}
+        catalog={catalog}
+        onChange={onChange}
+        onRemove={onRemove}
+      />
+    ) : null;
+  }
+  if (picked.kind === "demo") {
+    const demo = plan.demos?.find((d) => d.at === picked.at);
+    if (!demo) return null;
+    return (
+      <PanelSection title={DEMO_LABELS[demo.kind].name}>
+        <p className="text-sm text-ink">{DEMO_LABELS[demo.kind].hint}.</p>
+        <p className="text-xs text-ink-dim">
+          Arrastralo o estiralo en la línea de tiempo para que caiga justo cuando lo decís.
+        </p>
+        <button type="button" className="studio-secondary w-fit" onClick={onRemove}>
+          Sacar
+        </button>
+      </PanelSection>
+    );
+  }
   if (picked.kind === "camera") {
     return (
       <PanelSection title="Cámara">

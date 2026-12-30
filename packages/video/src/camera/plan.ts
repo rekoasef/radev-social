@@ -36,12 +36,19 @@ import { cameraMovementChoiceSchema } from "./movements";
 import { CAMERA_MOVES_MAX, cameraMoveSchema, ROOMY_ZOOM } from "./moves";
 import { musicTrackSchema } from "./music";
 import { numbersIn } from "./numbers";
+import {
+  type CameraDemo,
+  cameraPanelSchema,
+  checkPanel,
+  demoSchema,
+  PANEL_DEMOS_MAX,
+  panelAnswerSchema,
+} from "./panel";
+import { type CameraCardPhoto, cardPhotoSchema, focusSchema } from "./photo";
 import { soundKitSchema } from "./sound";
 import { cameraStyleSchema } from "./style";
 import { cameraTransitionChoiceSchema } from "./transitions";
 import { cameraTypeSchema } from "./type";
-
-const focusSchema = z.enum(["left", "center", "right", "sides"]);
 
 /** What the AI sees in the filler takes, moment by moment, before choosing anything. */
 export const cameraCatalogAnswerSchema = z.object({
@@ -201,17 +208,6 @@ const answerCardSchema = z.object({
   /** The moment of the catalog where it is seen; null: no photo. */
   moment: z.string().max(16).nullable(),
 });
-/** The photo of a card: a still of a moment of the catalog (C6b). */
-const cardPhotoSchema = z.object({
-  moment: z.string().min(1),
-  /** The take's short name. */
-  asset: z.string().min(1),
-  /** The second of the take that is shown (0 in a photo). */
-  second: z.number().min(0),
-  focus: focusSchema,
-  shows: z.string(),
-});
-export type CameraCardPhoto = z.infer<typeof cardPhotoSchema>;
 const cardSchema = z.object({
   at: z.number().int().min(0),
   /** Empty: only the photo. */
@@ -308,6 +304,10 @@ export const cameraPlanAnswerSchema = z.object({
   labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX),
   /** The moments that need a graphic (ADR 0053, D5); another request draws them. Empty: none. */
   graphics: z.array(graphicBriefSchema).max(CAMERA_GRAPHICS_MAX),
+  /** The panel that explains (ADR 0054); null: the person fills the frame all along. */
+  panel: panelAnswerSchema.nullable(),
+  /** What is said, done on the picture (ADR 0054); empty: nothing. */
+  demos: z.array(demoSchema).max(PANEL_DEMOS_MAX),
   /** One sign for each thing counted, if the talk counts things. */
   signs: z.array(signSchema).max(10),
   /** The big words behind the person (C7); empty: none. */
@@ -380,6 +380,12 @@ export const cameraPlanDocSchema = z.object({
   labels: z.array(cameraLabelSchema).max(CAMERA_LABELS_MAX).optional(),
   /** The graphics (ADR 0053, D5); cuts made before have none. */
   graphics: z.array(cameraGraphicSchema).max(CAMERA_GRAPHICS_MAX).optional(),
+  /** The panel that explains (ADR 0054); cuts made before have none. null: none. */
+  panel: cameraPanelSchema.nullable().optional(),
+  /** What is said, done on the picture (ADR 0054); cuts made before have none. */
+  demos: z.array(demoSchema).max(PANEL_DEMOS_MAX).optional(),
+  /** The phrase at the end goes over the person (ADR 0054); cuts made before: on its own card. */
+  closingOver: z.boolean().optional(),
   /** The big words behind the person (C7); cuts made before have none. */
   big: z.array(bigSchema).max(CAMERA_BIGS_MAX).optional(),
   /** The text at the start goes like the big words, behind; cuts made before: in front. */
@@ -568,6 +574,22 @@ export function cameraPlanDoc(
     labels: [...answer.labels].sort((a, b) => a.at - b.at),
     graphics: answer.graphics
       .map((graphic) => ({ ...graphic, design: null }))
+      .sort((a, b) => a.at - b.at),
+    panel: answer.panel?.scenes.length
+      ? {
+          scenes: answer.panel.scenes.map(({ items, ...scene }) => ({
+            ...scene,
+            items: items.map(({ moment, ...item }) => ({
+              ...item,
+              photo: cardPhoto(catalog, moment),
+            })),
+          })),
+          chapters: answer.panel.chapters.filter((c) => kept(c.at)).sort((a, b) => a.at - b.at),
+        }
+      : null,
+    closingOver: true,
+    demos: answer.demos
+      .filter((d: CameraDemo) => kept(d.at) && kept(d.until) && d.until >= d.at)
       .sort((a, b) => a.at - b.at),
     signs: [...answer.signs].sort((a, b) => a.at - b.at),
     big: [...answer.big].sort((a, b) => a.at - b.at),
@@ -826,6 +848,85 @@ export function checkCameraLabels(
   });
 }
 
+/** The panel's problems (ADR 0054; empty = good). `given`: what the client wrote. */
+export function checkCameraPanel(
+  plan: Pick<CameraPlanDoc, "pieces" | "panel">,
+  transcript: Transcript,
+  given: string,
+): CameraPlanProblem[] {
+  if (!plan.panel || checkCameraPieces(plan, transcript).length > 0) return [];
+  return checkPanel(plan.panel, transcript, cutPieces(transcript, plan.pieces), given).map((p) => ({
+    ...p,
+    cover: null,
+  }));
+}
+
+/**
+ * The cut without what cannot be seen with the panel down: it has the top of the frame and the
+ * camera to itself, so what the AI put on the same words goes out instead of being sent back.
+ */
+export function clearUnderPanel<
+  P extends Pick<
+    CameraPlanDoc,
+    | "panel"
+    | "covers"
+    | "signs"
+    | "big"
+    | "labels"
+    | "effects"
+    | "camera"
+    | "graphics"
+    | "steps"
+    | "compare"
+    | "logoAt"
+  >,
+>(plan: P, scenes: readonly { at: number; until: number }[] = plan.panel?.scenes ?? []): P {
+  if (scenes.length === 0) return plan;
+  const under = (first: number, last = first) =>
+    scenes.some((s) => first <= s.until && last >= s.at);
+  const away = <T extends { at: number }>(list: readonly T[] | undefined) =>
+    list?.filter((i) => !under(i.at));
+  const steps = plan.steps ?? [];
+  const compare = plan.compare ? compareSpan(plan.compare) : null;
+  const [signs, big, labels, effects, camera] = [
+    away(plan.signs),
+    away(plan.big),
+    away(plan.labels),
+    away(plan.effects),
+    away(plan.camera),
+  ];
+  return {
+    ...plan,
+    covers: plan.covers.filter((c) => !under(c.first, c.last)),
+    ...(signs ? { signs } : {}),
+    ...(big ? { big } : {}),
+    ...(labels ? { labels } : {}),
+    ...(effects ? { effects } : {}),
+    ...(camera ? { camera } : {}),
+    ...(plan.graphics ? { graphics: plan.graphics.filter((g) => !under(g.at, g.until)) } : {}),
+    ...(steps[0] && under(steps[0].at, steps.at(-1)?.at) ? { steps: [] } : {}),
+    ...(compare && under(compare.first, compare.last) ? { compare: null } : {}),
+    ...(plan.logoAt != null && under(plan.logoAt) ? { logoAt: null } : {}),
+  };
+}
+
+/** One loose effect for each of these seconds: more than that, and none of them says anything. */
+const SECONDS_PER_EFFECT = 12;
+
+/** Too many effects in the AI's cut (ADR 0054): the ones past the count. The operator's are theirs. */
+export function checkEffectsCount(
+  plan: Pick<CameraPlanDoc, "pieces" | "effects">,
+  transcript: Transcript,
+): CameraPlanProblem[] {
+  const seconds = cutSeconds(cutPieces(transcript, plan.pieces));
+  const most = Math.max(2, Math.ceil(seconds / SECONDS_PER_EFFECT));
+  return (plan.effects ?? []).slice(most).map((effect, i) => ({
+    message: `Efecto ${most + i + 1} (${effect.kind}, palabra ${effect.at}): sobran efectos. En ${Math.round(seconds)} segundos van como mucho ${most}: dejá los que marcan un cambio de tema o el remate.`,
+    cover: null,
+    effect: most + i,
+  }));
+}
+
 /** The effects' problems (ADR 0053, D3; empty = good): what would not be seen or would clash. */
 export function checkCameraEffects(
   plan: Pick<
@@ -940,6 +1041,8 @@ export type CameraPlanProblem = {
   camera?: number;
   /** A graphic (D5). */
   graphic?: number;
+  /** A scene of the panel (ADR 0054). */
+  scene?: number;
   /** A free text (D3). */
   label?: number;
   /** An effect (D3). */
@@ -1053,6 +1156,7 @@ export function withoutBadParts(
     p.effect !== undefined ||
     p.label !== undefined ||
     p.graphic !== undefined ||
+    p.scene !== undefined ||
     p.order !== undefined;
   if (problems.some((p) => !part(p))) return null;
   const covers = new Set(problems.map((p) => p.cover));
@@ -1064,6 +1168,11 @@ export function withoutBadParts(
   const labels = new Set(problems.map((p) => p.label));
   const graphics = new Set(problems.map((p) => p.graphic));
   const texts = new Set(problems.map((p) => p.text));
+  const scenes = new Set(problems.map((p) => p.scene));
+  const panel = plan.panel && {
+    ...plan.panel,
+    scenes: plan.panel.scenes.filter((_, i) => !scenes.has(i)),
+  };
   // An order whose text goes out was not done: the panel must not say it was (ADR 0053).
   const gone = [
     ...(plan.big ?? []).filter((_, i) => big.has(i)),
@@ -1089,6 +1198,7 @@ export function withoutBadParts(
     ...(plan.effects ? { effects: plan.effects.filter((_, i) => !effects.has(i)) } : {}),
     ...(plan.labels ? { labels: plan.labels.filter((_, i) => !labels.has(i)) } : {}),
     ...(plan.graphics ? { graphics: plan.graphics.filter((_, i) => !graphics.has(i)) } : {}),
+    ...(panel ? { panel: panel.scenes.length > 0 ? panel : null } : {}),
     steps: problems.some((p) => p.steps) ? [] : plan.steps,
     compare: problems.some((p) => p.compare) ? null : plan.compare,
     mark: problems.some((p) => p.mark) ? null : plan.mark,

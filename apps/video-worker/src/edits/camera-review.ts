@@ -73,7 +73,9 @@ export async function reviewCameraEdit(
   let runId: string | null = null;
   let planVersion = (await deps.currentDocument(edit.id, "plan"))?.version ?? 1;
   try {
-    const composed = await composeCamera(deps, edit, SCRATCH);
+    const composed = await composeCamera(deps, edit, SCRATCH, (props) =>
+      reviewFrames(props).map((f) => f.frame),
+    );
     if (!composed.ok) {
       deps.log.warn("cut not reviewed", { message: composed.message });
     } else {

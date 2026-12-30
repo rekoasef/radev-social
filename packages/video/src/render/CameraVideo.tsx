@@ -28,15 +28,16 @@ import {
   SIGN_LANDS,
 } from "../camera/motion";
 import { movementAt } from "../camera/movements";
+import { colorOn, PANEL_HEIGHT, panelDown, panelPlace } from "../camera/panel";
 import { signParts } from "../camera/plan";
 import {
-  type CameraBehind,
   type CameraCardImage,
   type CameraCompareProps,
   type CameraLabelSpan,
   type CameraVideoProps,
   cameraVideoFrames,
   faceAt,
+  panelMask,
   personAt,
 } from "../camera/props";
 import { type CoverEnter, cameraMove, zoomAt } from "../camera/shots";
@@ -77,6 +78,7 @@ import {
 } from "./edit-text";
 import { Held } from "./held";
 import { Marked, MovingLine } from "./motion-text";
+import { CameraPanel, PANEL_OVER } from "./PanelScenes";
 import { faceFamily, faceStyle, TypeLines } from "./type-text";
 
 // An on-camera video (ADR 0037): the pieces of the talk that stayed, one after the other with their
@@ -134,6 +136,7 @@ type CameraProps = Pick<
   | "covers"
   | "transitions"
   | "movements"
+  | "panel"
 >;
 
 /** How it gets to a strong word: sober, it glides without a bounce; energetic, all at once. */
@@ -148,7 +151,7 @@ function useCamera(props: CameraProps) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const face = faceAt(props, frame);
-  if (!face || props.shots.length === 0) return null;
+  if (!face || (props.shots.length === 0 && !props.panel)) return null;
   let shot = props.shots[0];
   for (const s of props.shots) if (s.at <= frame) shot = s;
   const arrive =
@@ -170,7 +173,25 @@ function useCamera(props: CameraProps) {
   const move = split
     ? splitMove(face, close, { width, height }, part)
     : cameraMove(props.shots, frame, face, close, { width, height });
-  return { face, part, close, move, accent, going };
+  // With the panel down the person goes under it (ADR 0054). The picture comes down with the panel,
+  // never ahead of it: over it there is nothing.
+  const down = panelDown(props.panel?.runs ?? [], frame);
+  if (down <= 0) return { face, part, close, move, accent, going };
+  const at = panelPlace(face, props.panel?.masks != null);
+  const p = Math.min(1, down);
+  const tall = PANEL_HEIGHT * height;
+  const edge = Math.max(0, tall - (1 - down) * (tall + PANEL_OVER));
+  return {
+    face,
+    part,
+    accent,
+    going,
+    close: close + (at.zoom - close) * p,
+    move: {
+      x: move.x + (at.x * width - move.x) * p,
+      y: Math.min(edge, move.y + (at.y * height - move.y) * p),
+    },
+  };
 }
 
 /**
@@ -721,20 +742,14 @@ function BigText({
  * same mask goes as a picture nobody sees: Remotion waits for a picture, not for a CSS mask.
  */
 function CutOut({
-  behind,
-  masks,
+  src,
   fill,
-  base,
   children,
 }: {
-  behind: CameraBehind;
-  masks: string;
+  src: string;
   fill: { x: number; y: number };
-  base: string;
   children: ReactNode;
 }) {
-  const frame = Math.min(behind.frames - 1, Math.max(0, useCurrentFrame() - behind.from));
-  const src = resolve(base, `${masks}/${frame}.png`);
   const size = `${fill.x * 100}% ${fill.y * 100}%`;
   return (
     <>
@@ -750,6 +765,38 @@ function CutOut({
         {children}
       </AbsoluteFill>
     </>
+  );
+}
+
+/** The person again, cut out, in front of the panel's edge (ADR 0054). */
+function InFrontOfPanel({ props }: { props: CameraVideoProps }) {
+  const frame = useCurrentFrame();
+  const { height } = useVideoConfig();
+  const down = panelDown(props.panel?.runs ?? [], frame);
+  const person = personAt(props, frame);
+  const piece = props.pieces.filter((p) => p.from <= frame).at(-1);
+  const masks = props.panel?.masks;
+  if (down <= 0 || !masks || !person || !piece) return null;
+  const source = piece.source + Math.min(piece.frames - 1, frame - piece.from);
+  const shown = Math.min(1, down) * (PANEL_HEIGHT * height + PANEL_OVER);
+  return (
+    <AbsoluteFill style={{ clipPath: `inset(0 0 ${height - shown}px 0)` }}>
+      {/* No shadow: around the head it looks like a sticker, and it is cut at the panel's edge. */}
+      <AbsoluteFill>
+        <Camera props={props}>
+          <CutOut
+            src={resolve(props.base, `${masks}/${panelMask(person.asset, source)}`)}
+            fill={person.fill}
+          >
+            {props.pieces.map((p) => (
+              <Sequence key={p.from} from={p.from} durationInFrames={p.frames}>
+                <Talk piece={p} props={props} silent />
+              </Sequence>
+            ))}
+          </CutOut>
+        </Camera>
+      </AbsoluteFill>
+    </AbsoluteFill>
   );
 }
 
@@ -1331,6 +1378,115 @@ function ClosingCard({
   );
 }
 
+/** The phrase at the end over the person, who is still talking (ADR 0054): low, with the logo. */
+function ClosingOver({
+  text,
+  logo,
+  accent,
+  type,
+  motion,
+}: {
+  text: string;
+  logo: string | null;
+  accent: string;
+  type: CameraType;
+  motion: CameraMotion;
+}) {
+  const frame = useCurrentFrame();
+  const { fps, durationInFrames, height } = useVideoConfig();
+  const look = useLook();
+  const unit = useUnit();
+  const pair = typePair(type);
+  const tint = isDark(accent) ? "white" : accent;
+  const move = moving(text, motion, durationInFrames);
+  const words = text.split(" ");
+  const land = spring({ frame: frame - 6, fps, config: { damping: 15, stiffness: 170 } });
+  const rise = (i: number): CSSProperties => {
+    const p = spring({ frame: frame - i * 2, fps, config: { damping: 15, stiffness: 190 } });
+    return { opacity: Math.min(1, p), transform: `translateY(${(1 - p) * 60 * unit}px)` };
+  };
+  return (
+    <AbsoluteFill>
+      <AbsoluteFill
+        style={{
+          background: "linear-gradient(transparent 42%, rgba(0,0,0,.62) 74%, rgba(0,0,0,.72))",
+          opacity: interpolate(frame, [0, 8], [0, 1], clamp),
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: 60 * unit,
+          right: 60 * unit,
+          bottom: height * 0.17,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 30 * unit,
+          color: "white",
+          textShadow: SHADOW,
+        }}
+      >
+        {pair ? (
+          <TypeLines
+            block={typeBlock(text, pair, {
+              width: 940 * unit,
+              height: 330 * unit,
+              short: 760 * unit,
+            })}
+            pair={pair}
+            accent={tint}
+          >
+            {({ text: line, index, letter, last }) => {
+              const drawn = (
+                <MovingLine
+                  {...move}
+                  text={line}
+                  frame={frame}
+                  letter={letter}
+                  word={(i) => rise(index + i)}
+                />
+              );
+              return last ? (
+                <Marked motion={motion} frame={frame} at={MARK_AT} color={tint}>
+                  {drawn}
+                </Marked>
+              ) : (
+                drawn
+              );
+            }}
+          </TypeLines>
+        ) : (
+          <div
+            style={{
+              fontFamily: look.family,
+              fontWeight: look.weight,
+              fontSize: 92 * unit,
+              lineHeight: 1.1,
+              letterSpacing: "-0.02em",
+              textAlign: "center",
+            }}
+          >
+            <MovingLine {...move} text={words.join(" ")} frame={frame} letter={0} word={rise} />
+          </div>
+        )}
+        {logo ? (
+          <Img
+            src={logo}
+            style={{
+              width: 300 * unit,
+              height: 110 * unit,
+              objectFit: "contain",
+              opacity: Math.min(1, land),
+              transform: `scale(${0.7 + 0.3 * land})`,
+            }}
+          />
+        ) : null}
+      </div>
+    </AbsoluteFill>
+  );
+}
+
 /** Frames the end card comes in over the last words. */
 const CLOSING_LEAD = 10;
 
@@ -1410,23 +1566,26 @@ export function CameraVideo(props: CameraVideoProps) {
   const { music, effects, takes } = props.sound;
   const frame = useCurrentFrame();
   const under = props.behind.find((b) => frame >= b.from && frame < b.from + b.frames);
+  const down = Math.min(1, panelDown(props.panel?.runs ?? [], frame));
   // The shade above makes the texts in front readable; over a big word it only dirties its color.
-  const shade = props.behind.reduce(
-    (least, b) =>
-      Math.min(
-        least,
-        interpolate(
-          frame,
-          [b.from - 6, b.from, b.from + b.frames, b.from + b.frames + 6],
-          [1, 0, 0, 1],
-          clamp,
+  const shade =
+    (1 - down) *
+    props.behind.reduce(
+      (least, b) =>
+        Math.min(
+          least,
+          interpolate(
+            frame,
+            [b.from - 6, b.from, b.from + b.frames, b.from + b.frames + 6],
+            [1, 0, 0, 1],
+            clamp,
+          ),
         ),
-      ),
-    1,
-  );
+      1,
+    );
   return (
     <LookContext.Provider value={look}>
-      <FootageColor color={props.color}>
+      <FootageColor color={colorOn(props.color, props.demos ?? [], frame)}>
         <AbsoluteFill style={{ backgroundColor: "black" }}>
           {props.font ? <FontGate look={look} /> : null}
           {pair
@@ -1478,10 +1637,11 @@ export function CameraVideo(props: CameraVideoProps) {
             {under?.masks ? (
               <Camera props={props}>
                 <CutOut
-                  behind={under}
-                  masks={under.masks}
+                  src={resolve(
+                    props.base,
+                    `${under.masks}/${Math.min(under.frames - 1, frame - under.from)}.png`,
+                  )}
                   fill={personAt(props, under.from)?.fill ?? { x: 1, y: 1 }}
-                  base={props.base}
                 >
                   {props.pieces.map((piece) => (
                     <Sequence key={piece.from} from={piece.from} durationInFrames={piece.frames}>
@@ -1530,6 +1690,15 @@ export function CameraVideo(props: CameraVideoProps) {
               background: `linear-gradient(to bottom, rgba(0,0,0,${0.34 * shade}), transparent 24%, transparent 55%, rgba(0,0,0,.42))`,
             }}
           />
+          {props.panel ? (
+            <CameraPanel
+              panel={props.panel}
+              type={props.type}
+              accent={props.accent ?? WARM}
+              resolve={(path) => resolve(props.base, path)}
+            />
+          ) : null}
+          <InFrontOfPanel props={props} />
           <LightLeak accents={props.accents} />
           <SideLogo props={props} />
           {props.hook ? (
@@ -1638,7 +1807,18 @@ export function CameraVideo(props: CameraVideoProps) {
           {effects ? (
             <Audio src={resolve(props.base, effects)} volume={CAMERA_EFFECTS_VOLUME} />
           ) : null}
-          {props.closing ? (
+          {props.closing?.over ? (
+            <Sequence from={props.closing.from} durationInFrames={props.closing.frames}>
+              <ClosingOver
+                text={props.closing.text}
+                logo={props.closing.logo ? resolve(props.base, props.closing.logo) : null}
+                accent={props.accent ?? WARM}
+                type={props.type}
+                motion={props.motion}
+              />
+            </Sequence>
+          ) : null}
+          {props.closing && !props.closing.over ? (
             <Sequence from={Math.max(0, props.closing.from - CLOSING_LEAD)}>
               <ClosingCard
                 text={props.closing.text}

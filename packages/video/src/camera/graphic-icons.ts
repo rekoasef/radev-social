@@ -7,6 +7,7 @@ export const GRAPHIC_ICONS = [
   "bell",
   "calendar",
   "camera",
+  "captions",
   "chart",
   "chat",
   "check",
@@ -44,6 +45,7 @@ export const GRAPHIC_ICONS = [
   "shirt",
   "shop",
   "sparkles",
+  "sliders",
   "star",
   "table",
   "target",
@@ -56,5 +58,6 @@ export const GRAPHIC_ICONS = [
   "wand",
   "x",
   "zap",
+  "sun",
 ] as const;
 export type GraphicIcon = (typeof GRAPHIC_ICONS)[number];

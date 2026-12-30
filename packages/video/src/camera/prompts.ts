@@ -1,6 +1,7 @@
 import type { Transcript } from "../transcript";
 import { CAMERA_LOOK_RULES } from "./look";
 import { cameraBeatWord } from "./mix";
+import type { CameraPanelDoc } from "./panel";
 import {
   type CameraCatalog,
   type CameraClip,
@@ -90,6 +91,7 @@ La persona puede hablarte a VOS mientras graba: «poné una frase acá», «me g
 - Mirá los cuadros de los segundos donde dice «acá», «esto» o «atrás mío»: ahí se ve qué señala y dónde está la persona.
 - Nunca dejes el video casi vacío por sacar órdenes: si al sacarlas queda menos de la mitad de lo grabado, revisá si no es uno de esos casos.
 - Cumplila con lo que tenés: textos (\`hook\`, \`signs\`, \`big\` y \`labels\`, que van donde quieras), gráficos (\`steps\`, \`compare\`, \`mark\` y \`graphics\`, que se dibujan a medida), la cámara (\`camera\`), transiciones y efectos (\`effects\`), \`color\`, el sonido (\`music\`) y qué queda. Si pide algo con lo que no contás (imágenes que no hay, un texto que no dijo ni escribió), \`done: false\` y en \`how\` decí qué faltaría. No lo inventes con otra cosa.
+- **Una orden que no se puede cumplir sale del video**, aunque el resto quede como prueba: nadie quiere ver un pedido sin respuesta. Decilo en \`how\`.
 - Si pide un texto en un momento («una frase que diga Lumus atrás mío»), ponelo ahí, con las palabras que dice («Lumus» como \`big\`).
 - Si no hay órdenes, vacío.
 
@@ -121,11 +123,42 @@ ${covers}
 - **Mientras hay un texto gigante** (\`hook\` en los primeros 2,4 segundos y cada \`big\` durante 2), zoom 1: el texto va arriba de la cabeza y necesita aire.
 - Si \`plan-actual.json\` trae \`camera\` en null, es un corte de antes: dejalo en null, salvo que te pidan cambiar la cámara. Si no, siempre una lista.
 
+## El panel (\`panel\`)
+En un video vertical donde la persona **explica algo** (cómo funciona, pasos, partes, una lista, una comparación, qué ofrece), un panel claro baja y ocupa el tercio de arriba con una escena atrás de otra, y la persona sigue hablando abajo, recortada por delante. Es lo que más ayuda a entender sin sonido. Los bloques ya están dibujados: vos elegís cuáles van y con qué palabras.
+- **Lo normal es que vaya.** También cuando presenta o prueba un producto y va nombrando lo que hace: cada función que nombra es una tarjeta que entra en su palabra. Si en el video se nombran tres cosas o más (partes, funciones, pasos, razones), va sí o sí, aunque se nombren en frases distintas. Que las nombre como un pedido al editor no lo cambia: se muestran igual.
+- **null** solo si no hay nada para mostrar (una opinión, una anécdota, una emoción, un saludo), si el video es horizontal o si no hay una cara a la vista. \`scenes\` vacío no: null.
+- **Tres momentos.** El comienzo va a pantalla completa, con el \`hook\` (los primeros 3 a 5 segundos). El desarrollo, con el panel. El remate y la despedida, otra vez a pantalla completa: la última escena termina antes de la última frase.
+- Las escenas del desarrollo van **pegadas**: cada una empieza cuando termina la anterior. Si entre dos hay menos de 2 segundos, el panel no se va. Si hay una parte larga que no necesita nada, dejala sin escena y la persona vuelve a pantalla completa.
+- Cada escena: \`at\` (la palabra donde arranca la idea) y \`until\` (la última mientras se ve). Entre 2,5 y 8 segundos. Que algo entre o cambie cada 4 segundos como mucho: una tarjeta sola más que eso cansa. Si lo próximo que nombra viene después, cerrá la escena antes, y la persona vuelve a pantalla completa.
+- \`items\`: lo que aparece, **cada cosa en la palabra que la nombra** (\`at\`), en orden y dentro de la escena. Nada aparece antes de que se lo nombre.
+- \`text\`: las palabras que dice la persona o que escribió el cliente, cortas: una o dos, y nunca una frase entera. Ningún dato ni número que nadie dio. \`icon\`: el que lo muestre mejor, de la lista, o null.
+- \`title\`: el renglón chico de arriba (hasta 5 palabras que se dicen al arrancar la escena), o vacío.
+- \`kind\`:
+  - \`title\`: de qué va lo que sigue. \`title\` es lo que va antes («Cómo funciona») y el único item, la palabra fuerte («mi editor»). Para abrir el desarrollo o un tema nuevo.
+  - \`cards\`: de 1 a 4 cosas que se van sumando, con ícono. La más usada. Las cosas de un mismo tema van juntas en una escena, así se ve cómo se suman.
+  - \`list\`: de 2 a 5 puntos numerados, si los cuenta o si el orden importa.
+  - \`flow\`: 2 o 3 pasos donde uno lleva al otro («grabás», «editás», «publicás»).
+  - \`compare\`: dos cosas frente a frente.
+  - \`show\`: una toma o foto del catálogo, cuando nombra algo que ahí SE VE. \`moment\`: su \`id\`. \`frame\`: \`window\` (una pantalla de computadora), \`phone\` (de celular) o \`photo\`. El \`text\` puede ir vacío.
+  - \`photos\`: 2 o 3 del catálogo, si nombra varias.
+  - \`moment\` va en null si no hay imagen (también puede ir una en \`cards\`). \`frame\` va en null si no es \`show\`.
+- Si hay una imagen real de lo que nombra, va la imagen antes que un ícono. No repitas el mismo bloque tres veces seguidas.
+- \`captions\`: false casi siempre, porque la escena ya dice lo que se oye. true si la persona dice bastante más de lo que se ve.
+- \`chapters\`: solo si el video tiene partes claras: «Paso 1», «Lo primero» (hasta 3 palabras), en la palabra donde empieza cada una. Si no, vacío.
+- **Mientras el panel está, no va nada más**: ni \`covers\`, ni \`signs\`, \`big\`, \`labels\`, \`graphics\`, \`steps\`, \`compare\`, ni \`camera\`, ni \`effects\` sobre esas palabras. Lo que harías con carteles, pasos o la comparación, hacelo acá.
+- Si \`plan-actual.json\` ya trae uno, dejá **tal cual** las escenas que no te piden cambiar.
+
+## Mostrar lo que se dice (\`demos\`)
+Cuando la persona nombra algo que el video puede **hacer en ese instante**, se hace:
+- \`filters\`: dice «filtros», «colores» o «estilos» hablando de la imagen, y los colores del video van cambiando.
+- \`light\`: dice «luz», «luminosidad» o «brillo» de la imagen, y la imagen se apaga y se enciende.
+- \`at\` y \`until\`: de la palabra que lo nombra a donde termina, entre 1 y 2 segundos. Va con el panel puesto o sin él. Si no habla de la imagen, vacío.
+
 ## Las transiciones y los efectos (\`effects\`)
 **También los decidís vos, uno por uno.** Lo que no pidas es un corte seco: las tomas entran y salen secas, y nada tiembla ni brilla. Cada uno lleva su sonido.
 - **Transiciones**, solo donde la imagen cambia. \`at\` es la primera palabra DESPUÉS del cambio: la primera de un pedazo (\`first\`, nunca del primero), la primera de una toma, o la primera después de una toma. En otra palabra no hay corte. \`sweep\` (barrido: seguir de largo, cambiar de lugar), \`drop\` (cae: lo que viene pesa), \`zoom\` (se mete: entrar en el detalle), \`spin\` (gira: dar vuelta la idea, humor), \`blur\` (desenfoque suave: pasa el tiempo, algo íntimo), \`flash\` (destello: un recuerdo, una foto, una revelación), \`band\` (franja con el color de la marca: capítulo nuevo), \`glitch\` (interferencia: tecnología, algo que falla).
 - **Golpes**, sobre la palabra que los pide: \`punch\` (golpe de zoom: un remate, un dato), \`shake\` (temblor: algo que cae o impacta; va bien justo cuando aparece una palabra gigante), \`leak\` (luz cálida: algo lindo, un resultado).
-- **Primero el corte seco**: es lo que usa un buen editor la mayoría de las veces. Una transición dice «cambiamos de tema, de lugar o de tiempo»; si la idea sigue, corte seco. En un video de 30 a 60 segundos, entre 2 y 5 transiciones y hasta 3 golpes suelen alcanzar; ninguno también vale.
+- **Primero el corte seco**: es lo que usa un buen editor la mayoría de las veces. Una transición dice «cambiamos de tema, de lugar o de tiempo»; si la idea sigue, corte seco. En un video de 30 a 60 segundos, hasta 3 transiciones y un solo golpe, el del remate; ninguno también vale, y es lo más común. Un efecto suelto, que no acompaña una idea, distrae: mejor un corte seco.
 - Que sea un solo video: una o dos transiciones distintas, casi siempre la del look; otra solo si ese momento la pide. En estilo sobrio, solo \`blur\`, \`sweep\` o \`band\`, y sin golpes.
 - Ninguna transición ni \`punch\` mientras hay un texto gigante (el comienzo y cada \`big\`), y dos efectos no van pegados.
 - \`why\`: qué cambia o qué pega ahí, para el cliente. «Le da dinamismo» no es un motivo.
@@ -139,7 +172,8 @@ ${covers}
 - Como mucho una por tramo, y no en todos: solo donde haya una que se destaque. Poco y justo: si todo se destaca, nada se destaca.
 
 ## Los textos sobre el video
-- \`hook\`: el texto grande del comienzo, hasta 6 palabras, sacado de lo que dice en los primeros segundos: lo que hace que alguien se quede a mirar. Sin punto. Vacío si no hay uno que funcione.
+- \`hook\`: el texto grande del comienzo, hasta 6 palabras: lo que hace que alguien se quede a mirar. Es una **promesa o una intriga**, armada con palabras que se dicen en cualquier parte del video, no el tema a secas: «Este video lo editó una IA» sí; «Mi editor» o «Hoy vamos a probar» no. No cuentes la respuesta. Tiene que ser verdad y cumplirse en el video. Sin punto. Vacío si no hay uno que funcione.
+  - Lo que se dice abajo tiene que acompañar: el primer pedazo es la primera frase que promete, pregunta o muestra algo. Lo que hay antes («hola», «bueno», «hoy vamos a…», «en este video») sale si lo que sigue se entiende sin eso.
 - \`signs\`: si enumera («primero», «segundo», «tres cosas»), un cartel corto por CADA punto, el primero incluido, en la palabra donde empieza ese punto (\`at\`, una palabra que queda): «1. Las costuras». Hasta 5 palabras después del número. Si no enumera, vacío.
 - \`big\`: palabras gigantes que aparecen DETRÁS de la persona, arriba de la cabeza, justo cuando las dice: las que alguien recordaría aunque mire sin sonido (el tema, el dato, el contraste, el remate). De una a tres palabras seguidas, **copiadas tal cual se dicen** desde \`at\`: «packaging», «todos los días», «a la basura». Cada una tiene que decir algo SOLA en la pantalla: una cosa, un dato, un remate; nunca un pedazo de frase («que sea», «la idea es») ni una muletilla. Mejor cortas: una palabra larga queda más chica y la cabeza la tapa. Entre 1 y 4 en el video, con al menos 5 segundos entre una y otra. Solo con la persona a la vista (sin toma encima) y nunca mientras está el texto del comienzo (los primeros 2,4 segundos), un cartel (2,3 segundos desde su palabra), los pasos o la comparación. Si no hay palabras con ese peso, vacío.
 - \`labels\`: textos libres, donde y cuando quieras. Son para lo que la persona **pide o señala** («poné una frase acá», «acá, acá y acá») y para un dato o una aclaración que sume en un lugar vacío del cuadro. \`at\`: la palabra donde aparece. \`until\`: la última palabra mientras se ve, o null (lo que se tarda en leerlo). \`x\` e \`y\`: el centro del texto, de 0 a 1 desde arriba a la izquierda del cuadro de la grabación.
@@ -158,7 +192,7 @@ ${covers}
 - \`compare\`: si pone dos cosas frente a frente mostrándolas («esta y esta otra», «antes y ahora», «la de antes y la nuestra»), dos tarjetas con una foto de cada una. \`a\` y \`b\`: la palabra donde nombra cada cosa (que queden, \`a\` antes que \`b\`). \`text\`: hasta 3 palabras, tal cual lo dice («Esta», «Esta otra», «La de antes»); no digas cuál es mejor ni de quién es si no lo dice. \`moment\`: el \`id\` del catálogo donde se ve ESA cosa, o null si no hay. \`versus\`: la palabra que dice que son distintas, después de nombrar las dos; null si no la dice. Una sola por video, y no sobre las mismas palabras que los pasos o los carteles. Si no compara, null.
 - \`mark\`: un círculo a mano sobre algo que SE VE en la toma que tapa esa palabra y que conviene señalar mientras lo dice (un logo, una terminación, un detalle chico). \`at\`: la palabra, que tiene que tener toma encima, de un momento \`steady\` (el círculo no sigue a nada que se mueva). \`what\`: qué se señala, en pocas palabras («el logo estampado»). Uno por video y solo si vale la pena; si no, null.
 - Poco y justo: si todo se mueve, nada se destaca.
-- \`closing\`: la frase que queda con el logo de la marca al final, hasta 6 palabras, sacada de lo que dice: la que resume por qué elegirla, casi siempre del remate. Con mayúscula y sin punto. Se tiene que entender sola, sin haber visto el video: una idea entera, no un pedazo de frase («que sea un poco creativo» no; «Un editor con inteligencia artificial» sí), ni una orden a vos. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
+- \`closing\`: la frase que aparece sobre la persona en los últimos segundos, **mientras termina de hablar**, con el logo de la marca; hasta 6 palabras, sacada de lo que dice. Si pide una acción («seguime», «escribime», «comentá»), es esa, una sola; si no, la que resume por qué elegirla, casi siempre del remate. Que no pida una acción no es motivo para dejarla vacía: va la que resume, y en \`doubts\` decí en una línea que faltó pedir algo. Con mayúscula y sin punto. Se tiene que entender sola, sin haber visto el video: una idea entera, no un pedazo de frase («que sea un poco creativo» no; «Un editor con inteligencia artificial» sí), ni una orden a vos. Nada que no diga: ni usuario, ni web, ni oferta. Vacío si no hay una que funcione.
 - \`logoAt\`: la palabra donde el logo aparece un momento al lado de la cara, con la persona a la vista (sin una toma encima): donde habla de su marca o de lo que hace. Una sola vez, no en el arranque ni en el cierre. null si no hay un momento así.
 - **Ningún número que no se diga en lo que queda**: ni precios, ni cantidades, ni años.
 
@@ -217,6 +251,8 @@ export function cameraPlanJson(plan: CameraPlanDoc, catalog: CameraCatalog): str
     logoAt: plan.logoAt ?? null,
     steps: plan.steps ?? [],
     compare: plan.compare ? answerCompare(plan.compare) : null,
+    panel: plan.panel ? answerPanel(plan.panel) : null,
+    demos: plan.demos ?? [],
     mark: plan.mark ? { at: plan.mark.at, what: plan.mark.what } : null,
     // The brand's phrase is not the AI's to keep or change (ADR 0046): it sees its own.
     closing: (endsWithBrand(plan) ? plan.aiClosing : plan.closing) ?? "",
@@ -271,6 +307,15 @@ function answerCompare(compare: CameraCompare): CameraPlanAnswer["compare"] {
   });
   return { a: card(compare.a), b: card(compare.b), versus: compare.versus };
 }
+
+/** The panel in the shape the AI answers with: a picture is its moment of the catalog. */
+const answerPanel = ({ scenes, chapters }: CameraPanelDoc): CameraPlanAnswer["panel"] => ({
+  scenes: scenes.map(({ items, ...scene }) => ({
+    ...scene,
+    items: items.map(({ photo, ...item }) => ({ ...item, moment: photo?.moment ?? null })),
+  })),
+  chapters,
+});
 
 /** The first cut, a change the operator asked for, or takes added to the cut there was. */
 export function cameraPlanPrompt(input: {

@@ -8,6 +8,7 @@ import {
   Bot,
   Calendar,
   Camera,
+  Captions as CaptionsIcon,
   ChartColumn,
   Check,
   Clock,
@@ -15,6 +16,7 @@ import {
   Code,
   CreditCard,
   Database,
+  EqualNot,
   FileText,
   Folder,
   Gift,
@@ -41,10 +43,12 @@ import {
   Settings,
   Shield,
   Shirt,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Star,
   Store,
+  Sun,
   Table,
   Target,
   TriangleAlert,
@@ -79,10 +83,31 @@ import { type CameraType, typePair } from "../camera/type";
 import { type EditFont, FontGate, LookContext, lookOf, useLook } from "./edit-text";
 import { faceFamily, faceStyle } from "./type-text";
 
+/** One of the icons, as it is; «versus» is only the panel's. */
+export function GraphicMark({
+  icon,
+  size,
+  color,
+  stroke,
+  style,
+}: {
+  icon: GraphicIcon | "versus";
+  size: number;
+  color: string;
+  stroke: number;
+  style?: CSSProperties;
+}) {
+  const Icon = icon === "versus" ? EqualNot : ICONS[icon];
+  return <Icon size={size} color={color} strokeWidth={stroke} style={style} />;
+}
+
 // Draws a graphic of the AI (ADR 0053, D5): the shapes of its design, on their moments. Only what
 // `graphicDesignSchema` describes can get here: there is no code, no address and no style of its own.
 
 const ICONS: Record<GraphicIcon, LucideIcon> = {
+  captions: CaptionsIcon,
+  sliders: SlidersHorizontal,
+  sun: Sun,
   "arrow-down": ArrowDown,
   "arrow-right": ArrowRight,
   "arrow-up": ArrowUp,

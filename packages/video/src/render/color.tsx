@@ -25,9 +25,10 @@ export function FootageColor({
   // An id per player: the panel can show more than one composition.
   const id = `footage-color-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const steps = useMemo(() => (color ? colorFilterSteps(color) : []), [color]);
-  if (steps.length === 0) return <>{children}</>;
+  // The same tree with and without color: it can change along the video (ADR 0054), and mounting
+  // what is under it again would load the footage again.
   return (
-    <FootageFilter.Provider value={`url(#${id})`}>
+    <FootageFilter.Provider value={steps.length > 0 ? `url(#${id})` : undefined}>
       <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
         <filter id={id} colorInterpolationFilters="sRGB">
           {steps.map((step) => (

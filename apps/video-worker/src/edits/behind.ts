@@ -3,11 +3,14 @@ import {
   behindBlock,
   behindRuns,
   type CameraVideoProps,
+  cleanHead,
   EDIT_FPS,
   EDIT_SIZE,
   faceAt,
+  faceOnTrack,
   type Matte,
   matteSize,
+  panelMask,
   personAt,
   placeBehind,
   underFace,
@@ -23,7 +26,7 @@ import type { CutOut } from "../matte";
 export const MASKS_FOLDER = "masks";
 
 /** Covered up to here, a text with nowhere else to go stays behind the person. */
-const STILL_READ = 0.45;
+const STILL_READ = 0.3;
 
 export type BehindDeps = {
   makeDir(path: string): Promise<void>;
@@ -127,6 +130,101 @@ export async function placeTextsBehind(
     });
     return props;
   }
+}
+
+/** The person cut out for the panel (ADR 0054), kept from one export to the next. */
+export const CUTOUT_FOLDER = "cutout";
+/** Frames cut out at once: raw, a lot of them do not fit in memory. */
+const CUTOUT_BATCH = 60;
+
+/**
+ * The person in front of the panel: a mask per frame of the recording, in the edit's folder. The
+ * ones already there are used as they are, so a change in the cut only makes what is new. `only`:
+ * the frames of the video that are going to be drawn (the check looks at a few).
+ */
+export async function cutOutForPanel(
+  deps: BehindDeps & { exists(path: string): Promise<boolean> },
+  input: {
+    props: CameraVideoProps;
+    folder: string;
+    recordings: readonly { file: string; width: number; height: number }[];
+    only?: readonly number[] | undefined;
+  },
+): Promise<CameraVideoProps> {
+  const { props, folder, recordings, only } = input;
+  const { panel } = props;
+  if (!panel) return props;
+  const started = Date.now();
+  const wanted = only && new Set(only);
+  try {
+    // By recording, its frames under the panel that have no mask yet.
+    const missing = new Map<number, number[]>();
+    for (const piece of props.pieces) {
+      for (let i = 0; i < piece.frames; i++) {
+        const at = piece.from + i;
+        if (wanted && !wanted.has(at)) continue;
+        if (!panel.runs.some((r) => at >= r.from && at < r.from + r.frames)) continue;
+        const asset = props.people[piece.person]?.asset ?? "";
+        const mask = `${folder}/${CUTOUT_FOLDER}/${panelMask(asset, piece.source + i)}`;
+        if (await deps.exists(mask)) continue;
+        missing.set(piece.person, [...(missing.get(piece.person) ?? []), piece.source + i]);
+      }
+    }
+    const count = [...missing.values()].reduce((sum, frames) => sum + frames.length, 0);
+    const ready = { ...props, panel: { ...panel, masks: CUTOUT_FOLDER } };
+    if (count === 0) return ready;
+    return await deps.withCutOut(async (cutOut) => {
+      if (!cutOut) return props;
+      for (const [index, frames] of missing) {
+        const recording = recordings[index];
+        const person = props.people[index];
+        const asset = person?.asset;
+        if (!recording || !asset) return props;
+        const size = matteSize(recording);
+        const dir = `${folder}/${CUTOUT_FOLDER}/${asset}`;
+        const raw = `${dir}/frames.raw`;
+        await deps.makeDir(dir);
+        for (const run of runsOf(frames)) {
+          await deps.ffmpeg(
+            framesArgs(deps.absolute(recording.file), run, size, deps.absolute(raw)),
+          );
+          const found = await cutOut({ data: await deps.read(raw), ...size });
+          for (let f = 0; f < run.frames; f++) {
+            // The recording can end a frame early: its last one stays.
+            const matte = found[f] ?? found.at(-1);
+            if (!matte) throw new Error("No frames of the recording.");
+            await deps.write(
+              `${folder}/${CUTOUT_FOLDER}/${panelMask(asset, run.source + f)}`,
+              maskPng(cleanHead(matte, faceIn(person, run.source + f))),
+            );
+          }
+        }
+        await deps.write(raw, new Uint8Array());
+      }
+      deps.log.info("person cut out for the panel", { frames: count, ms: Date.now() - started });
+      return ready;
+    });
+  } catch (error) {
+    deps.log.warn("person not cut out: the head goes under the panel", {
+      error: error instanceof Error ? error.message : error,
+    });
+    return props;
+  }
+}
+
+/** The face in a frame of its recording. */
+const faceIn = (person: CameraVideoProps["people"][number], source: number) =>
+  (person.track && faceOnTrack(person.track, source / EDIT_FPS)) ?? person.face;
+
+/** Frames that follow each other, in batches. */
+function runsOf(frames: readonly number[]): { source: number; frames: number }[] {
+  const runs: { source: number; frames: number }[] = [];
+  for (const frame of [...new Set(frames)].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last && last.source + last.frames === frame && last.frames < CUTOUT_BATCH) last.frames++;
+    else runs.push({ source: frame, frames: 1 });
+  }
+  return runs;
 }
 
 /**

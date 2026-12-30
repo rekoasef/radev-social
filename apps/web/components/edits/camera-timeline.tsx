@@ -5,10 +5,12 @@ import {
   type CameraEffectKind,
   type CameraPlanDoc,
   cameraVideoFrames,
+  DEMO_LABELS,
   EDIT_FPS,
   endingWord,
   landingWord,
   moveItem,
+  PANEL_KIND_LABELS,
   setCameraEffect,
   setCameraLabel,
   setCameraMove,
@@ -351,6 +353,16 @@ function textBlocks(
     const name = `Gráfico: ${graphic.why || graphic.shows}`;
     add(`graphic-${graphic.at}`, { kind: "graphic", at: graphic.at }, name, span);
   }
+  for (const scene of plan.panel?.scenes ?? []) {
+    const span = player.panel?.scenes.find((s) => s.at === scene.at);
+    const what = [scene.title, ...scene.items.map((i) => i.text)].filter(Boolean).join(" · ");
+    const name = `Panel: ${what || PANEL_KIND_LABELS[scene.kind].name}`;
+    add(`scene-${scene.at}`, { kind: "scene", at: scene.at }, name, span);
+  }
+  for (const demo of plan.demos ?? []) {
+    const span = player.demos?.find((d) => d.from === frameOf.get(demo.at));
+    add(`demo-${demo.at}`, { kind: "demo", at: demo.at }, DEMO_LABELS[demo.kind].name, span);
+  }
   if (player.steps) {
     add("steps", null, `Pasos: ${player.steps.items.map((s) => s.text).join(", ")}`, player.steps);
   }
@@ -549,6 +561,8 @@ const NAMES: Record<TimelineItem["kind"] | "other", string> = {
   graphic: "Gráfico",
   camera: "Cámara",
   effect: "Efecto",
+  scene: "Escena del panel",
+  demo: "Mostrar lo que decís",
   other: "Bloque",
 };
 

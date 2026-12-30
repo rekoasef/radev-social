@@ -34,10 +34,12 @@ import {
 import type { CameraMotion } from "./motion";
 import { type CameraMovementCue, cameraMovements } from "./movements";
 import { moveFeels, moveShots, ROOMY_ZOOM } from "./moves";
+import { beforePanel, type DemoSpan, type PanelScene, placeDemos, placePanel } from "./panel";
+import type { CameraCardPhoto } from "./photo";
 import {
   bigUntil,
-  type CameraCardPhoto,
   type CameraPlanDoc,
+  clearUnderPanel,
   hookFrames,
   keptWord,
   signFrames,
@@ -248,7 +250,18 @@ export type CameraVideoProps = {
    * The end card, after the talk: the phrase and the logo (the edit's, or else the brand's; a
    * path inside the folder, or a URL starting with `/`).
    */
-  closing: { from: number; frames: number; text: string; logo: string | null } | null;
+  closing: {
+    from: number;
+    frames: number;
+    text: string;
+    logo: string | null;
+    /** Over the person, in the last seconds of the talk, and not on a card after it (ADR 0054). */
+    over?: boolean;
+  } | null;
+  /** The panel that explains (ADR 0054); none: the person fills the frame all along. */
+  panel?: CameraPanelProps | null;
+  /** What is said, done on the picture (ADR 0054). */
+  demos?: DemoSpan[];
   /**
    * The sound besides the voice (C4c). `make`: what the code makes, for the panel (in the browser)
    * and the worker (a file) to make it the same. `music`: null without music; `src` null while the
@@ -268,6 +281,31 @@ export type CameraVideoProps = {
   /** Empty in the render (`staticFile`); in the panel, the URL of the edit's folder with `/`. */
   base: string;
 };
+
+/** How long what comes in on the panel stands for what is being said, in frames. */
+const PANEL_SAYS_IT = 75;
+
+/** The panel placed: when it is down, and its scenes one after the other. */
+export type CameraPanelProps = {
+  runs: { from: number; frames: number }[];
+  scenes: (Pick<PanelScene, "kind" | "title" | "frame" | "at"> & {
+    from: number;
+    frames: number;
+    items: (Pick<PanelScene["items"][number], "text" | "icon"> & {
+      from: number;
+      image: CameraCardImage | null;
+    })[];
+  })[];
+  chapters: { from: number; frames: number; text: string }[];
+  /**
+   * The folder with the person cut out, a PNG per frame of the recording (`panelMask`). Null: not
+   * cut out (the editor): the head goes under the panel's edge.
+   */
+  masks: string | null;
+};
+
+/** The cut-out of a frame of a recording, by its asset. */
+export const panelMask = (asset: string, source: number) => `${asset}/${source}.png`;
 
 /** A big text behind the person. */
 export type CameraBehind = {
@@ -326,6 +364,9 @@ export type CameraVideoPropsInput = {
     | "effects"
     | "labels"
     | "graphics"
+    | "panel"
+    | "demos"
+    | "closingOver"
     | "hookUntil"
     | "style"
     | "logoAt"
@@ -352,7 +393,8 @@ const NOT_BOTH = Math.round(0.7 * EDIT_FPS);
 
 /** The player's props, or null if the recording of the cut is not there. */
 export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps | null {
-  const { edit, plan, transcript } = input;
+  const { edit, transcript } = input;
+  let { plan } = input;
   const style = plan.style ?? "lively";
   const sober = style === "sober";
   const type = plan.type ?? "brand";
@@ -411,6 +453,33 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       placedPieces.find((p) => p.from > frame && people[p.person] !== personOf(frame))?.from ??
       cutFrames(pieces),
   };
+  // The panel (ADR 0054), only over a person who fills a vertical frame. What it covers is not drawn.
+  const talk = cutFrames(pieces);
+  const canPanel =
+    edit.format === "9x16" && placedPieces.every((p) => people[p.person]?.face != null);
+  const panel =
+    canPanel && plan.panel?.scenes.length
+      ? placePanel(plan.panel, transcript, pieces, {
+          first: PANEL_FIRST,
+          last: plan.closing && plan.closingOver ? talk - CLOSING_OVER_LEAST : talk,
+        })
+      : null;
+  const runs = panel?.runs ?? [];
+  const planScenes = plan.panel?.scenes ?? [];
+  if (panel && runs.length > 0) {
+    const under = runs.flatMap((run) => {
+      const inside = panel.scenes
+        .filter((s) => s.from >= run.from && s.from < run.from + run.frames)
+        .flatMap((s) => planScenes[s.index] ?? []);
+      const [first, last] = [inside[0], inside.at(-1)];
+      return first && last ? [{ at: first.at, until: last.until }] : [];
+    });
+    plan = clearUnderPanel(plan, under);
+  }
+  const clear = <T extends { from: number; frames: number }>(one: T): T[] => {
+    const left = beforePanel(runs, one);
+    return left && left.frames > 0 ? [left] : [];
+  };
   const clips = usable
     .filter((a) => !isRecording(a) && (a.kind === "video" || a.kind === "photo"))
     .map((a) => ({ ref: a.ref, seconds: a.kind === "video" ? a.seconds : null }));
@@ -426,7 +495,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
       .every((p) => people[p.person]?.face);
   const marked = plan.mark?.box ? plan.mark : null;
   const markFrame = marked ? wordFrame(transcript, pieces, marked.at, "start") : null;
-  const entered = placed.flatMap((placed, i) => {
+  const entered = placed.flatMap(clear).flatMap((placed, i) => {
     const asset = usable.find((a) => a.ref === placed.asset);
     const focus = plan.covers[placed.index]?.focus ?? "center";
     if (!asset) return [];
@@ -488,12 +557,23 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
   const logoSrc = logo?.preparedFile ? src(logo) : input.brandLogo;
   const placedTexts = cameraTexts(plan, transcript, pieces, logoSrc, cardImage, {
     covers: entered,
+    runs,
     ...onTime,
     format: edit.format,
     type,
   });
+  const shorter = <T extends { from: number; frames: number }>(one: T | null): T | null =>
+    one && (clear(one)[0] ?? null);
+  const { hook: opening } = placedTexts;
   const texts = {
     ...placedTexts,
+    hook: opening && {
+      ...opening,
+      frames: Math.min(opening.frames, runs[0]?.from ?? opening.frames),
+    },
+    signs: placedTexts.signs.flatMap(clear),
+    steps: shorter(placedTexts.steps),
+    compare: shorter(placedTexts.compare),
     behind: placedTexts.behind.map((text) => {
       const beside = sideOf(text.from);
       return beside ? { ...text, side: beside } : text;
@@ -504,7 +584,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     sober ? { ...w, strong: false } : w,
   );
   // What a big text says is not repeated in the captions (ADR 0053, D3); cuts from before, as they were.
-  const words = plan.labels
+  const shown = plan.labels
     ? hideSaid(spoken, [
         ...texts.behind,
         ...(texts.hook ? [{ text: texts.hook.text, from: 0, frames: texts.hook.frames }] : []),
@@ -514,6 +594,62 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         }),
       ])
     : spoken;
+  // Nor where the panel already says it, nor under the phrase at the end.
+  const { closing } = texts;
+  const quiet = [
+    ...(panel?.scenes ?? [])
+      .filter((s) => !planScenes[s.index]?.captions)
+      .flatMap((s) => {
+        // While nothing new comes in, the panel no longer says what is heard: they come back.
+        const end = s.from + s.frames;
+        return [s.from, ...s.items.map((item) => item.at)].map((from) => ({
+          from,
+          frames: Math.min(end - from, PANEL_SAYS_IT),
+        }));
+      }),
+    ...(closing?.over ? [closing] : []),
+  ];
+  const words = shown.map((w) => {
+    const at = Math.round(w.start * EDIT_FPS);
+    return quiet.some((q) => at >= q.from && at < q.from + q.frames) ? { ...w, hidden: true } : w;
+  });
+  const demos = placeDemos(plan.demos ?? [], transcript, pieces);
+  const panelProps: CameraPanelProps | null =
+    panel && runs.length > 0
+      ? {
+          runs,
+          scenes: panel.scenes.flatMap(({ index, from, frames, items }) => {
+            const scene = planScenes[index];
+            if (!scene) return [];
+            const { kind, title, frame, at } = scene;
+            return [
+              {
+                kind,
+                title,
+                frame,
+                at,
+                from,
+                frames,
+                items: items.flatMap((item) => {
+                  const said = scene.items[item.index];
+                  return said
+                    ? [
+                        {
+                          text: said.text,
+                          icon: said.icon,
+                          from: item.at,
+                          image: cardImage(said.photo),
+                        },
+                      ]
+                    : [];
+                }),
+              },
+            ];
+          }),
+          chapters: panel.chapters,
+          masks: null,
+        }
+      : null;
   const sound = cameraSoundOf(plan);
   const uploaded = usable.find((a) => a.kind === "music");
   const logoAt =
@@ -536,7 +672,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
         }).placed,
       )
     : null;
-  const transitions = chosen
+  const allTransitions = chosen
     ? chosen.transitions
     : plan.transition && plan.transition !== "none"
       ? cameraTransitions({
@@ -548,6 +684,9 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           talk: cutFrames(pieces),
         })
       : [];
+  const inPanel = (frame: number) =>
+    runs.some((r) => frame >= r.from - 4 && frame < r.from + r.frames);
+  const transitions = allTransitions.filter((t) => !inPanel(t.at));
   // One that comes in with the transition has no entrance of its own.
   const covers = entered.map((cover) =>
     transitions.some((t) => t.at === cover.from) ? { ...cover, enter: "cut" as const } : cover,
@@ -581,6 +720,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     ...(texts.hook ? [{ from: 0, frames: texts.hook.frames }] : []),
     ...logoSpan,
     ...covers.filter((c) => c.split),
+    ...runs,
   ];
   // The AI already leaves room for the big words; it only opens where a change by hand took it.
   const shots = decided
@@ -604,7 +744,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           still: stillFor,
         })
       : [];
-  const accents = chosen
+  const allAccents = chosen
     ? // Without anybody the camera follows, only the light is drawn.
       chosen.accents.filter((a) => a.kind === "leak" || moves.length > 0)
     : style === "energetic" && moves.length > 0
@@ -617,6 +757,7 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           talk: cutFrames(pieces),
         }).filter((a) => transitions.every((t) => Math.abs(t.at - a.at) >= NOT_BOTH))
       : [];
+  const accents = allAccents.filter((a) => !inPanel(a.at));
   const make = cameraSoundMake({
     plan,
     transcript,
@@ -638,8 +779,15 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     steps: texts.steps,
     compare: texts.compare,
     closing: texts.closing,
-    strong: words.filter((w) => w.strong).map((w) => w.start),
-    frames: pieces.reduce((sum, p) => sum + p.frames, 0) + (texts.closing?.frames ?? 0),
+    panel: panelProps && {
+      runs,
+      entrances: panelProps.scenes.flatMap((s) => s.items.map((item) => item.from)),
+    },
+    demos,
+    strong: shown
+      .filter((w) => w.strong && !inPanel(Math.round(w.start * EDIT_FPS)))
+      .map((w) => w.start),
+    frames: talk + (closing && !closing.over ? closing.frames : 0),
     uploaded: uploaded !== undefined,
   });
   const captions = cameraCaptionsOf(plan, edit.format);
@@ -791,8 +939,8 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
           ),
     }),
   };
-  const graphics = placedGraphics();
-  const labels = placedLabels();
+  const graphics = placedGraphics().flatMap(clear);
+  const labels = placedLabels().flatMap(clear);
   return {
     format: edit.format,
     style,
@@ -809,8 +957,10 @@ export function cameraVideoProps(input: CameraVideoPropsInput): CameraVideoProps
     transitions,
     labels,
     graphics,
-    movements,
+    movements: movements.flatMap(clear),
     ...texts,
+    panel: panelProps,
+    demos,
     hook,
     signs,
     pieces: placedPieces,
@@ -840,6 +990,11 @@ export type { EditFont } from "../render/edit-text";
 
 /** A text behind the person for less than this is not seen: the one at the start goes in front. */
 const HOOK_LEAST = EDIT_FPS;
+/** The panel never comes before this: the person says what it is about first. */
+const PANEL_FIRST = EDIT_FPS;
+/** The phrase at the end, over the person: its time, and the least left without the panel for it. */
+const CLOSING_OVER = Math.round(2.6 * EDIT_FPS);
+const CLOSING_OVER_LEAST = Math.round(1.6 * EDIT_FPS);
 /** How long the end card lasts, in seconds (as in C0). */
 export const CAMERA_CLOSING_SECONDS = 2.7;
 /** How long the list of steps stays after the last one is named. */
@@ -930,6 +1085,7 @@ function cameraTexts(
     | "steps"
     | "compare"
     | "closing"
+    | "closingOver"
   >,
   transcript: Transcript,
   pieces: ReturnType<typeof cutPieces>,
@@ -937,13 +1093,18 @@ function cameraTexts(
   image: (photo: CameraCardPhoto | null) => CameraCardImage | null,
   picture: {
     covers: readonly { from: number; frames: number }[];
+    /** When the panel is down. */
+    runs: readonly { from: number; frames: number }[];
     format: EditFormat;
     type: CameraType;
   } & FaceOnTime,
 ): Pick<CameraVideoProps, "hook" | "behind" | "steps" | "compare" | "closing"> & {
   signs: CameraSignSpan[];
 } {
-  const talk = pieces.reduce((sum, piece) => sum + piece.frames, 0);
+  const end = pieces.reduce((sum, piece) => sum + piece.frames, 0);
+  const closing = closingSpan(plan, end, picture.runs);
+  // Nothing else is there with the phrase at the end.
+  const talk = closing?.over ? closing.from : end;
   const hold = (seconds: number) => Math.round(seconds * EDIT_FPS);
   const frameOf = (id: number) =>
     keptWord(plan, id) ? wordFrame(transcript, pieces, id, "start") : null;
@@ -1017,7 +1178,7 @@ function cameraTexts(
   const size = EDIT_SIZE[picture.format];
   const top = (text: string, from: number) =>
     bigTop(behindBlock(text, picture.type, size), headFromFace(picture.faceAt(from)), size);
-  const busy = [...picture.covers, ...signs].sort((a, b) => a.from - b.from);
+  const busy = [...picture.covers, ...picture.runs, ...signs].sort((a, b) => a.from - b.from);
   const busyAt = (frame: number) => busy.some((b) => frame >= b.from && frame < b.from + b.frames);
   const busyAfter = (frame: number) => busy.find((b) => b.from >= frame)?.from ?? talk;
   const behind: CameraBehind[] = [];
@@ -1068,20 +1229,29 @@ function cameraTexts(
             versusAt: compare.versusAt,
           }
         : null,
-    closing: plan.closing
-      ? {
-          from: talk,
-          frames: Math.round(CAMERA_CLOSING_SECONDS * EDIT_FPS),
-          text: plan.closing,
-          logo,
-        }
-      : null,
+    closing: plan.closing && closing ? { ...closing, text: plan.closing, logo } : null,
   };
+}
+
+/** When the phrase at the end is seen: over the last seconds of the talk, or on a card after it. */
+function closingSpan(
+  plan: Pick<CameraPlanDoc, "closing" | "closingOver">,
+  talk: number,
+  runs: readonly { from: number; frames: number }[],
+): { from: number; frames: number; over?: boolean } | null {
+  if (!plan.closing) return null;
+  if (!plan.closingOver) {
+    return { from: talk, frames: Math.round(CAMERA_CLOSING_SECONDS * EDIT_FPS) };
+  }
+  const panel = runs.at(-1);
+  const from = Math.max(0, talk - CLOSING_OVER, panel ? panel.from + panel.frames : 0);
+  return { from, frames: talk - from, over: true };
 }
 
 /** How long the video is: the talk and, after it, the end card. */
 export const cameraVideoFrames = (props: Pick<CameraVideoProps, "pieces" | "closing">) =>
-  props.pieces.reduce((sum, piece) => sum + piece.frames, 0) + (props.closing?.frames ?? 0);
+  props.pieces.reduce((sum, piece) => sum + piece.frames, 0) +
+  (props.closing && !props.closing.over ? props.closing.frames : 0);
 
 /** The props with the files of the sound: the code's (the panel's or the worker's) and the clean voice. */
 export function withCameraSound(
