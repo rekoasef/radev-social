@@ -37,7 +37,6 @@ import { Plate } from "@/components/console/plate";
 import { Tally } from "@/components/console/tally";
 import { AssetList } from "@/components/edits/asset-list";
 import { CameraCut } from "@/components/edits/camera-cut";
-import { CutReview } from "@/components/edits/cut-review";
 import { DiskWarning } from "@/components/edits/disk-warning";
 import {
   ApproveEditButton,
@@ -428,14 +427,13 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
               El corte
             </Plate>
             {cameraCut ? (
-              <>
-                <p className="text-sm text-ink-dim">
-                  Se ve con la voz de la grabación, las tomas encima y los subtítulos. La música,
-                  las transiciones y la exportación todavía no están.
-                </p>
-                {cutReview && <CutReview review={cutReview} />}
-                <CameraCut editId={edit.id} source={cameraCut} brandColor={brandColor} />
-              </>
+              <CameraCut
+                editId={edit.id}
+                name={edit.name}
+                source={cameraCut}
+                brandColor={brandColor}
+                review={cutReview}
+              />
             ) : (
               <>
                 <p className="text-sm text-ink">

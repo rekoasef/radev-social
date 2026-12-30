@@ -173,7 +173,7 @@ export function TimelineFrame({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-y-auto">
         <div className={`${LABELS} shrink-0 border-r border-bezel text-[11px] text-ink-faint`}>
           <div style={{ height: RULER }} />
           {labels}

@@ -141,6 +141,7 @@ function describeFootageColor(color: ColorSettings): string {
     blues: "azules",
     reds: "rojos",
     whites: "blancos",
+    light: "luz",
   };
   const moved = (Object.keys(names) as (keyof ColorSettings)[])
     .filter((k) => color[k] !== 0)

@@ -180,3 +180,12 @@ Pedido del operador: «quiero que la IA sepa cuándo va un zoom y cuándo no». 
 La edición «eje radev», rehecha desde cero por la IA y con el chequeo de verdad: 31 minutos, dos vueltas. Cumplió los pedidos de la grabación y avisó que faltan las tres frases. No puso ningún gráfico.
 
 **El chequeo confundía una transición a medio pasar con un error**, porque ve cuadros sueltos: hizo sacar transiciones buenas y acortar el texto del comienzo. Ahora `reviewFrames` toma los cuadros de un corte fuera de su transición, y las instrucciones dicen que un efecto a medias no es una falla. Sin probar todavía con la IA real.
+
+### Paso 5: el editor a pantalla completa (2026-12-30)
+Pedido del operador: toda la interfaz de CapCut y no solo la línea de tiempo, y que sea fácil de usar. La página tenía todos los controles apilados y a la vista.
+- **Cuatro zonas,** como el editor de tomas (ADR 0037): pestañas (Guion, Material, Textos, Efectos, Audio, Subtítulos, Estilo, IA), reproductor, lo elegido y línea de tiempo.
+- **A la izquierda se agrega, a la derecha se ajusta.** Lo que se suma cae en la palabra elegida o en la del cursor, y queda elegido. Una transición busca el corte más cercano donde se ve.
+- **Una toma se arrastra** de «Material» a la línea de tiempo. **Un texto o un gráfico se arrastra** sobre el video.
+- **Menos información:** una palabra ofrece lo común y el resto en «Más»; lo que quedó afuera del corte, las razones de la IA y las versiones van plegadas; las marcas sobre el texto son un punto.
+- **Teclas:** espacio reproduce, flechas avanzan un cuadro (con Shift, un segundo), Supr saca, Escape suelta.
+- En el celular sigue la vista para mirar y pedirle cambios a la IA.

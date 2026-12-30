@@ -8,7 +8,20 @@ Bitácora viva del proyecto: en qué tarea estamos, qué falta, qué se decidió
 
 ## Estado actual
 
-> ### ▶ Retomar acá (última sesión: 2026-12-29, PC de la fábrica)
+> ### ▶ Retomar acá (última sesión: 2026-12-30, PC de la fábrica)
+>
+> **▶ Arreglos sobre «eje radev» y diseño del formato «Panel» (2026-12-30, PC de la fábrica).** El operador vio la versión 9 en el editor: mejoró mucho, pero no es premium. Se comparó cuadro por cuadro con su referencia de TikTok. Hecho en código, en `feat/video-library`:
+> - **Palabras que entraban antes de tiempo** («Lumus» y «luminosidad», 0,43 s): Whisper sumaba a la palabra la pausa corta de antes. Ahora arranca cuando se oye (`startAfterPauses`). Vale para grabaciones nuevas; las ya transcriptas quedan como están, salvo «eje radev», corregida.
+> - **Negros en los cortes:** eran solo del reproductor del editor (el video dibujado no tenía ninguno). Carga cada tramo 3 s antes y deja el último cuadro del anterior hasta que llega. Medido en un navegador con entrega lenta: de 15,7 s de negro a 0. El editor de tomas (`EditVideo`) no se tocó.
+> - **Luz:** control nuevo `light` (sube los medios sin lavar los negros). El brillo 15 que ponía la IA sumaba 2%. Las instrucciones piden luz con contraste e intensidad.
+> - **Textos gigantes:** una palabra sola entra letra por letra, sigue acercándose mientras se lee y sale con movimiento.
+> - **Subtítulos:** no juntan lo que queda a los lados de una palabra que dice un texto grande («las mejores este editor»), y se van cuando empieza ese texto.
+> - **«eje radev» quedó en la versión 10** del corte (tiempos y luz nuevos). Visto en cuadros sueltos en el navegador. **Falta exportarla y verla entera con sonido.**
+> - **Recorte de la persona:** iba un cuadro atrasado y dejaba una sombra al moverse. Arreglado (`framesArgs`); se vio al hacer la muestra.
+> - **ADR 0054, formato «Panel»: aprobado** (panel claro, la IA elige el formato). **P1 hecha:** muestra de 9,4 s en `spikes/panel` (`out/panel.mp4`, no viaja con el repo). **Espera que el operador la vea; no empezar la P2 antes.** Pendiente suyo: grabar 30 a 40 s con un tema real, sin el ventilador justo detrás de la cabeza.
+> - **Editor a pantalla completa para los videos a cámara, estilo CapCut** (pedido: «toda la UI de CapCut», «que sea fácil de usar, hay mucha información»). Lo tenía solo el editor de tomas. Ocho pestañas a la izquierda, el video al medio, lo elegido a la derecha y la línea de tiempo abajo, de alto ajustable. Detalle en el ADR 0053, paso 5.
+> - **Negro en los cortes del editor, segunda parte.** El arreglo de la mañana cubría la reproducción seguida, no los saltos: al tocar un punto o un corte, el video se volvía a pedir al panel (hasta un segundo) y mientras tanto se veía negro. Ahora la grabación se baja una vez y queda en la memoria del navegador (`useInMemory`), y la última imagen queda siempre debajo (`render/held.tsx`, solo en el reproductor). Medido en Chrome de Windows con la placa de video. El video exportado nunca tuvo ese problema.
+> - **Guías** (`seeds/guides`, se cargan con `pnpm --filter @radev/db guides:load`): «Corte premium», «Comienzo y cierre que retienen» y «Guion para grabar», para todas las marcas. Salen de lo que corrigió el operador, del video de referencia y de skills públicas de video. Cargadas y activas en la base local de la fábrica; **falta cargarlas en casa y en el servidor**, y comparar un corte con y sin ellas.
 >
 > **▶ PARA SEGUIR EN LA PC DE CASA (2026-12-29).** Todo está en la rama `feat/video-library`, sin pasar a `main` y sin desplegar.
 > 1. `git fetch && git switch feat/video-library && git pull`, `nvm use`, `pnpm install` (el video usa ahora `lucide-react`), `docker compose up -d postgres`, `pnpm db:migrate`.

@@ -1,24 +1,17 @@
 "use client";
 
 import {
-  CAMERA_BIG_MAX,
   CAMERA_EFFECT_LABELS,
-  CAMERA_LABEL_MAX,
-  CAMERA_SIGN_MAX,
   type CameraEffectKind,
   type CameraPlanDoc,
-  cameraEffectKindSchema,
   cameraVideoFrames,
   EDIT_FPS,
   endingWord,
   landingWord,
   moveItem,
-  setBigText,
   setCameraEffect,
   setCameraLabel,
   setCameraMove,
-  setCameraText,
-  setSignText,
   stretchItem,
   type TimelineItem,
   trimRange,
@@ -35,6 +28,7 @@ import {
   useState,
 } from "react";
 import type { CameraCutSource, CameraCutView } from "@/lib/camera-cut";
+import { MOMENT_DRAG } from "./camera-library";
 import { Filmstrip, TimelineFrame, TrackLabel, wordsFit } from "./timeline-frame";
 import { useWaveform, Waveform } from "./waveform";
 
@@ -87,6 +81,7 @@ export function CameraTimeline({
   onChange,
   onRemove,
   onKeep,
+  onMoment,
 }: {
   view: CameraCutView;
   plan: CameraPlanDoc;
@@ -104,6 +99,8 @@ export function CameraTimeline({
   /** Takes out what is picked, or the selected words. */
   onRemove: () => void;
   onKeep: (range: Range, keep: boolean) => void;
+  /** A take dropped on the tracks, on the word being said there. */
+  onMoment: (moment: string, at: number) => void;
 }) {
   const { player } = view;
   const { transcript } = source;
@@ -191,10 +188,7 @@ export function CameraTimeline({
     ));
 
   return (
-    <section
-      aria-label="Línea de tiempo"
-      className="flex flex-col overflow-hidden rounded-md border border-bezel bg-console"
-    >
+    <section aria-label="Línea de tiempo" className="h-full min-h-0">
       <TimelineFrame
         playerRef={playerRef}
         total={total}
@@ -223,7 +217,20 @@ export function CameraTimeline({
         }
       >
         {(pps) => (
-          <>
+          // biome-ignore lint/a11y/noStaticElementInteractions: only a place to drop; a click on the take does the same
+          <div
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(MOMENT_DRAG)) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              const moment = event.dataTransfer.getData(MOMENT_DRAG);
+              if (!moment) return;
+              event.preventDefault();
+              const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+              const at = spokenAt(Math.round((x / pps) * EDIT_FPS)) ?? words[0]?.id;
+              if (at !== undefined) onMoment(moment, at);
+            }}
+          >
             <Track height={textsHeight}>
               {track(texts, pps, "bg-tally-blue/25 text-ink hover:bg-tally-blue/40")}
             </Track>
@@ -274,7 +281,7 @@ export function CameraTimeline({
             <Track height={ROWS.music}>
               <Music view={view} seconds={total} pps={pps} />
             </Track>
-          </>
+          </div>
         )}
       </TimelineFrame>
     </section>
@@ -871,7 +878,6 @@ function Tools({
   };
   return (
     <>
-      <span className="mr-1 text-xs text-ink-faint">En el cursor:</span>
       <button type="button" className="studio-secondary h-7 text-xs" onClick={() => add("label")}>
         + Texto
       </button>
@@ -894,7 +900,6 @@ function Tools({
         </button>
       )}
       <span className="mx-1 h-5 w-px bg-bezel" />
-      <PickedField plan={plan} picked={picked} onChange={onChange} />
       <button
         type="button"
         className="studio-icon"
@@ -907,99 +912,4 @@ function Tools({
       </button>
     </>
   );
-}
-
-function PickedField({
-  plan,
-  picked,
-  onChange,
-}: {
-  plan: CameraPlanDoc;
-  picked: Picked;
-  onChange: (next: (plan: CameraPlanDoc) => CameraPlanDoc, merge?: string) => void;
-}) {
-  if (!picked || picked.kind === "cover") return null;
-  if (picked.kind === "camera") {
-    const move = plan.camera?.find((m) => m.at === picked.at);
-    if (!move) return null;
-    return (
-      <label className="flex items-center gap-2 text-xs text-ink-dim">
-        Acercamiento
-        <input
-          type="range"
-          min={100}
-          max={200}
-          step={5}
-          value={Math.round(move.zoom * 100)}
-          onChange={(e) => {
-            const zoom = Number(e.currentTarget.value) / 100;
-            onChange((p) => setCameraMove(p, picked.at, { zoom }), `zoom-${picked.at}`);
-          }}
-          className="w-28 accent-[var(--color-ink)]"
-        />
-        <span className="timecode w-10 text-ink">{comma(move.zoom)}×</span>
-      </label>
-    );
-  }
-  if (picked.kind === "effect") {
-    const effect = plan.effects?.find((e) => e.at === picked.at);
-    if (!effect) return null;
-    return (
-      <select
-        aria-label="Qué efecto es"
-        value={effect.kind}
-        onChange={(e) => {
-          const kind = cameraEffectKindSchema.parse(e.currentTarget.value);
-          onChange((p) => setCameraEffect(p, picked.at, kind));
-        }}
-        className="studio-field h-7 w-44 text-xs"
-      >
-        {cameraEffectKindSchema.options.map((kind) => (
-          <option key={kind} value={kind}>
-            {CAMERA_EFFECT_LABELS[kind].name}
-          </option>
-        ))}
-      </select>
-    );
-  }
-  const { value, max, set } = textOf(plan, picked);
-  if (value == null) return null;
-  return (
-    <input
-      aria-label="Qué dice el texto elegido"
-      value={value}
-      maxLength={max}
-      lang="es"
-      onChange={(e) => {
-        const text = e.currentTarget.value;
-        onChange((p) => set(p, text), `text-${picked.kind}`);
-      }}
-      className="studio-field h-7 w-56 text-xs"
-    />
-  );
-}
-
-/** What a picked text says, how long it can be and how it is changed. */
-function textOf(
-  plan: CameraPlanDoc,
-  picked: TimelineItem,
-): {
-  value: string | null | undefined;
-  max: number;
-  set: (plan: CameraPlanDoc, text: string) => CameraPlanDoc;
-} {
-  if (picked.kind === "hook") {
-    return { value: plan.hook, max: 80, set: (p, text) => setCameraText(p, "hook", text) };
-  }
-  const { at, kind } = picked;
-  if (kind === "sign") {
-    const value = plan.signs?.find((s) => s.at === at)?.text;
-    return { value, max: CAMERA_SIGN_MAX, set: (p, text) => setSignText(p, at, text) };
-  }
-  if (kind === "big") {
-    const value = plan.big?.find((b) => b.at === at)?.text;
-    return { value, max: CAMERA_BIG_MAX, set: (p, text) => setBigText(p, at, text) };
-  }
-  const value = kind === "label" ? plan.labels?.find((l) => l.at === at)?.text : undefined;
-  return { value, max: CAMERA_LABEL_MAX, set: (p, text) => setCameraLabel(p, at, { text }) };
 }

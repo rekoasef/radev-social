@@ -1,9 +1,17 @@
 // The on-camera editor (ADR 0042 and 0043): the player loads the recording, the color is chosen,
 // saved and kept, it becomes the brand's, and a change is asked of the AI (queued, not run).
+import type { Page } from "@playwright/test";
 import { BRAND_NAME, BRAND_SLUG, IDS } from "./env";
 import { expect, latestDocument, test } from "./test";
 
 const EDIT = `/edits/${IDS.cameraEdit}`;
+
+/** Opens one of the editor's tabs. */
+const tab = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Herramientas" })
+    .getByRole("button", { name, exact: true })
+    .click();
 
 test("el reproductor carga la grabación", async ({ page }) => {
   await page.goto(EDIT);
@@ -18,6 +26,7 @@ test("el reproductor carga la grabación", async ({ page }) => {
 
 test("el color se elige, se guarda y queda", async ({ page, db }) => {
   await page.goto(EDIT);
+  await tab(page, "Estilo");
   const warm = page.getByRole("button", { name: "Cálido", exact: true }).filter({ visible: true });
   await warm.click();
   await expect(warm).toHaveAttribute("aria-pressed", "true");
@@ -32,6 +41,7 @@ test("el color se elige, se guarda y queda", async ({ page, db }) => {
   expect(plan.data.color).toMatchObject({ temperature: 40, saturation: 10, contrast: 5 });
 
   await page.reload();
+  await tab(page, "Estilo");
   await expect(
     page.getByRole("button", { name: "Cálido", exact: true }).filter({ visible: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -39,6 +49,7 @@ test("el color se elige, se guarda y queda", async ({ page, db }) => {
 
 test("el color de la edición pasa a ser el de la marca, y se saca", async ({ page, db }) => {
   await page.goto(EDIT);
+  await tab(page, "Estilo");
   await expect(page.getByText(`Las ediciones nuevas de ${BRAND_NAME} arrancan con`)).toContainText(
     "como se filmó",
   );
@@ -63,9 +74,9 @@ test("una palabra gigante se pone desde el texto, se guarda, y se saca", async (
   await page.goto(EDIT);
   await page.getByRole("button", { name: "tela", exact: true }).click();
   await page.getByRole("button", { name: "Palabra gigante", exact: true }).click();
-  const text = page.getByLabel("Qué dice la palabra gigante en «tela»");
+  const text = page.getByLabel("Qué dice el texto elegido");
   await expect(text).toHaveValue("tela");
-  await expect(page.getByText("en el video final quedan detrás")).toBeVisible();
+  await expect(page.getByText("en el video exportado va detrás")).toBeVisible();
   await text.fill("La tela");
   const save = page.getByRole("button", { name: "Guardar", exact: true }).filter({ visible: true });
   await save.click();
@@ -75,8 +86,14 @@ test("una palabra gigante se pone desde el texto, se guarda, y se saca", async (
   ]);
 
   await page.reload();
+  await tab(page, "Textos");
+  await page
+    .getByRole("button", { name: /La tela/ })
+    .filter({ visible: true })
+    .first()
+    .click();
   await expect(text).toHaveValue("La tela");
-  await page.getByRole("button", { name: "Sacar la palabra gigante" }).click();
+  await page.getByRole("button", { name: "Sacar", exact: true }).click();
   await expect(text).toHaveCount(0);
 });
 
@@ -91,10 +108,11 @@ test("una toma se pone sobre una palabra, pasa a pantalla partida y se guarda", 
     .getByRole("region", { name: "Tomas de apoyo" })
     .getByRole("button", { name: /Unas manos cortan tela/ })
     .click();
-  const split = page.getByRole("button", { name: "Pantalla partida", exact: true });
-  await expect(split).toHaveAttribute("aria-pressed", "false");
+  // It stays picked: it is changed on the right.
+  const split = page.getByLabel(/^Pantalla partida/);
+  await expect(split).not.toBeChecked();
   await split.click();
-  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(split).toBeChecked();
   await page
     .getByRole("button", { name: "Guardar", exact: true })
     .filter({ visible: true })
@@ -110,13 +128,18 @@ test("el estilo sobrio se elige, el logo se pone en una palabra y se guarda", as
   db,
 }) => {
   await page.goto(EDIT);
+  await tab(page, "Estilo");
   await expect(page.getByRole("radio", { name: /Con movimiento/ })).toBeChecked();
+  await tab(page, "Guion");
   const word = page.getByRole("button", { name: "cortamos", exact: true });
   await word.click();
   const logo = page.getByRole("button", { name: "Logo acá", exact: true });
   await expect(logo).toHaveCount(0);
+  await tab(page, "Estilo");
   await page.getByRole("radio", { name: /Sobrio/ }).check();
+  await page.getByText("Más", { exact: true }).click();
   await logo.click();
+  await tab(page, "Textos");
   await expect(page.getByText("desde «cortamos»")).toBeVisible();
   await page
     .getByRole("button", { name: "Guardar", exact: true })
@@ -129,24 +152,33 @@ test("el estilo sobrio se elige, el logo se pone en una palabra y se guarda", as
   });
 
   await page.reload();
+  await tab(page, "Estilo");
   await expect(page.getByRole("radio", { name: /Sobrio/ })).toBeChecked();
+  await tab(page, "Textos");
   await page.getByRole("button", { name: "Sacar el logo de al lado de la cara" }).click();
+  await tab(page, "Estilo");
   // The energetic one (ADR 0049) is chosen the same way.
   await page.getByRole("radio", { name: /Con energía/ }).check();
   await expect(page.getByRole("radio", { name: /Sobrio/ })).not.toBeChecked();
+  await tab(page, "Textos");
   await expect(page.getByText("desde «cortamos»")).toHaveCount(0);
 });
 
 test("con dos grabaciones, el texto las separa y cada una tiene su cara", async ({ page, db }) => {
   await page.goto(EDIT);
   await expect(page.getByText("Grabación 2 · v3")).toBeVisible();
+  await tab(page, "Estilo");
+  await page.getByText("Encuadre de la cara").click();
   await expect(page.getByText(/Grabación 2 \(v3\): sin marcar/)).toBeVisible();
   // «Ver» the first phrase of the second one, to mark the face there.
   const line = page.getByRole("listitem").filter({ hasText: "parado" }).last();
   // Marking is on before: the video goes on playing, and a slow click would find another moment.
   await page.getByRole("button", { name: "Marcar dónde está la cara" }).click();
+  await tab(page, "Guion");
   await line.getByTitle("Escuchar desde acá").click();
   await page.getByRole("button", { name: "Marcar la cara en este punto" }).click();
+  await tab(page, "Estilo");
+  await page.getByText("Encuadre de la cara").click();
   await expect(page.getByText("Grabación 2 (v3): cara marcada")).toBeVisible();
   await expect(page.getByText(/Grabación 1 \(v1\): sin marcar/)).toBeVisible();
   await page
@@ -165,6 +197,7 @@ test("con dos grabaciones, el texto las separa y cada una tiene su cara", async 
 test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({ page, db }) => {
   // An edit from before keeps the brand's.
   await page.goto(EDIT);
+  await tab(page, "Estilo");
   const types = page.getByLabel("Tipografías del video");
   await expect(types).toHaveValue("brand");
   await types.selectOption("Afiche");
@@ -175,6 +208,7 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
   await motion.selectOption("Resaltador");
   await expect(page.getByText(/una franja de color marca el título/)).toBeVisible();
   // And what they sound like (ADR 0050).
+  await tab(page, "Audio");
   const kit = page.getByLabel("Juego de efectos");
   await expect(kit).toHaveValue("classic");
   await kit.selectOption("Cine");
@@ -189,8 +223,10 @@ test("las tipografías se eligen en el video y en la marca (ADR 0047)", async ({
     sound: { kit: "film" },
   });
   await page.reload();
+  await tab(page, "Estilo");
   await expect(types).toHaveValue("poster");
   await expect(motion).toHaveValue("highlight");
+  await tab(page, "Audio");
   await expect(kit).toHaveValue("film");
 
   await page.goto(`/brands/${BRAND_SLUG}/identity`);
@@ -228,6 +264,7 @@ test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)"
     ],
   );
   await page.goto(EDIT);
+  await tab(page, "Textos");
   const field = page.getByLabel("Placa final");
   await expect(field).toHaveValue("Escribinos");
   await expect(page.getByText("Es la frase fija de la marca.")).toBeVisible();
@@ -248,6 +285,7 @@ test("el cierre pasa de la frase de la marca a la de la IA, y vuelve (ADR 0046)"
 
 test("pedirle un cambio a la IA lo deja en la cola", async ({ page, db }) => {
   await page.goto(EDIT);
+  await tab(page, "IA");
   await page
     .getByLabel("Pedirle cambios a la IA")
     .filter({ visible: true })
@@ -278,7 +316,8 @@ test("el corte en chequeo se puede no esperar, y su informe se lee en el editor 
   await page.goto(EDIT);
   await expect(page.getByText(/El corte está listo y se está chequeando/)).toBeVisible();
   await page.getByRole("button", { name: "No esperar y abrir el editor" }).click();
-  await expect(page.getByLabel("Placa final")).toBeVisible();
+  await tab(page, "IA");
+  await expect(page.getByLabel("Pedirle cambios a la IA")).toBeVisible();
   const edit = await db.query("select stage from edits where id = $1", [IDS.cameraEdit]);
   expect(edit.rows[0].stage).toBe("editing");
   await expect(page.getByRole("heading", { name: "Chequeo" })).toHaveCount(0);
@@ -305,6 +344,7 @@ test("el corte en chequeo se puede no esperar, y su informe se lee en el editor 
     );
   await save(1, version);
   await page.reload();
+  await tab(page, "IA");
   const box = page.locator("section", { has: page.locator("#review-report-heading") }).last();
   await expect(box).toContainText("La IA corrigió su corte 2 veces");
   await expect(box).toContainText("El cartel tapa la boca.");
@@ -312,7 +352,8 @@ test("el corte en chequeo se puede no esperar, y su informe se lee en el editor 
   // The report of another cut is not this one's.
   await save(2, version + 1);
   await page.reload();
-  await expect(page.getByLabel("Placa final")).toBeVisible();
+  await tab(page, "IA");
+  await expect(page.getByLabel("Pedirle cambios a la IA")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Chequeo" })).toHaveCount(0);
 });
 
@@ -342,8 +383,9 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
 }) => {
   // An edit from before has none.
   await page.goto(EDIT);
+  await tab(page, "Estilo");
   await expect(page.getByLabel("Tipografías del video")).toBeVisible();
-  await expect(page.getByText("Por qué este look")).toHaveCount(0);
+  await expect(page.getByText("Por qué la IA eligió este estilo")).toHaveCount(0);
 
   const { version, data } = await latestDocument(db, IDS.cameraEdit, "plan");
   const look = {
@@ -383,6 +425,8 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
     ],
   );
   await page.reload();
+  await tab(page, "Estilo");
+  await page.getByText("Por qué la IA eligió este estilo").click();
   await expect(page.getByText("Habla despacio y muestra las costuras de cerca.")).toBeVisible();
   await expect(
     page.getByText(
@@ -391,17 +435,19 @@ test("el corte dice por qué arrancó con ese look, y qué se cambió (ADR 0052)
   ).toBeVisible();
   await page.getByLabel("Tipografías del video").selectOption("Afiche");
   await expect(page.getByText("Cambiaste: Editorial.")).toBeVisible();
+  await tab(page, "Efectos");
   const transition = page.getByLabel("Transición del video");
   await expect(transition).toHaveValue("band");
   await transition.selectOption("Sin transición");
-  await expect(page.getByText("Cambiaste: Editorial, Franja de color.")).toBeVisible();
   const movement = page.getByLabel("Movimiento de cámara del video");
   await expect(movement).toHaveValue("tilt");
   await movement.selectOption("Paneo");
-  await expect(page.getByText("Cambiaste: Editorial, Franja de color, Inclinada.")).toBeVisible();
+  await tab(page, "Audio");
   const track = page.getByLabel("Tema", { exact: true });
   await expect(track).toHaveValue("calm");
   await track.selectOption("Suspenso");
+  await tab(page, "Estilo");
+  await page.getByText("Por qué la IA eligió este estilo").click();
   await expect(
     page.getByText("Cambiaste: Editorial, Franja de color, Inclinada, Tranquila."),
   ).toBeVisible();
@@ -425,6 +471,12 @@ test("las decisiones de cámara de la IA se ven con su motivo y se corrigen (ADR
     ],
   );
   await page.goto(EDIT);
+  await tab(page, "Efectos");
+  await page
+    .getByRole("button", { name: /Cámara 1,4×/ })
+    .filter({ visible: true })
+    .first()
+    .click();
   await expect(page.getByText("Acá da el dato.")).toBeVisible();
   await expect(page.getByLabel("Movimiento de cámara del video")).toHaveCount(0);
   await page.getByLabel(/^Cómo llega en/).selectOption("De a poco");
@@ -435,7 +487,10 @@ test("las decisiones de cámara de la IA se ven con su motivo y se corrigen (ADR
     camera: [{ at, zoom: 1.2, arrive: "slow", why: "Acá da el dato." }],
   });
   await page.getByRole("button", { name: /^Sacar la cámara en/ }).click();
-  await expect(page.getByText("Quieta en todo el video.")).toBeVisible();
+  await expect(page.getByLabel("Qué tan cerca")).toHaveCount(0);
+  // And one is added where the cursor is.
+  await page.getByRole("button", { name: "Agregar: cámara cerca" }).click();
+  await expect(page.getByLabel("Qué tan cerca")).toHaveValue("130");
 });
 
 test("las transiciones y los efectos se ven uno por uno y se corrigen (ADR 0053)", async ({
@@ -455,6 +510,12 @@ test("las transiciones y los efectos se ven uno por uno y se corrigen (ADR 0053)
     ],
   );
   await page.goto(EDIT);
+  await tab(page, "Efectos");
+  await page
+    .getByRole("region", { name: "Efectos" })
+    .getByRole("button", { name: /Acercamiento|Zoom/i })
+    .first()
+    .click();
   await expect(page.getByText("Acá cambia de tema.")).toBeVisible();
   await expect(page.getByLabel("Transición del video")).toHaveCount(0);
   await page.getByLabel(/^Efecto en/).selectOption("Desenfoque");
@@ -464,7 +525,10 @@ test("las transiciones y los efectos se ven uno por uno y se corrigen (ADR 0053)
     effects: [{ at, kind: "blur" }],
   });
   await page.getByRole("button", { name: /^Sacar el efecto en/ }).click();
-  await expect(page.getByText("Todos los cortes son secos.")).toBeVisible();
+  await expect(page.getByLabel(/^Efecto en/)).toHaveCount(0);
+  // From the library, a transition finds the nearest cut.
+  await page.getByRole("button", { name: "Agregar: Desenfoque" }).click();
+  await expect(page.getByLabel(/^Efecto en/)).toHaveValue("blur");
 });
 
 test("un texto libre se pone desde una palabra, se ubica y se guarda (ADR 0053)", async ({
@@ -556,7 +620,7 @@ test("la línea de tiempo: un texto se suma, se arrastra a otra palabra, se esti
   await timeline.getByRole("button", { name: "+ Texto" }).click();
   const text = timeline.getByRole("button", { name: /^Texto: (Tu texto|En la línea)/ });
   await expect(text).toHaveAttribute("aria-pressed", "true");
-  await timeline.getByLabel("Qué dice el texto elegido").fill("En la línea");
+  await page.getByLabel(/^Qué dice el texto en/).fill("En la línea");
   await save();
   const mine = async () => (await plan()).labels?.find((l) => l.text === "En la línea");
   const added = await mine();
@@ -602,4 +666,68 @@ test("la línea de tiempo: un texto se suma, se arrastra a otra palabra, se esti
   await page.getByRole("button", { name: "Deshacer" }).click();
   await save();
   expect((await plan()).pieces).toEqual(before);
+});
+
+test("el editor ocupa la pantalla: se suma una toma y un texto se arrastra sobre el video", async ({
+  page,
+  db,
+}) => {
+  await page.goto(EDIT);
+  await page.getByRole("button", { name: "cortamos", exact: true }).click();
+  await tab(page, "Material");
+  await page.getByRole("button", { name: /^Poner la toma v2/ }).click();
+  await expect(page.getByRole("button", { name: "Sacar la toma" })).toBeVisible();
+  await page.getByRole("button", { name: "Sacar la toma" }).click();
+
+  await tab(page, "Textos");
+  await page.getByRole("button", { name: "Agregar: Texto libre" }).click();
+  const handle = page.getByRole("button", { name: "Mover el texto sobre el video" });
+  const box = await handle.boundingBox();
+  const frame = await page.locator(".__remotion-player").first().boundingBox();
+  if (!box || !frame) throw new Error("no text on the video");
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 10, box.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText(/Guardado como versión/)).toBeVisible();
+  const { labels } = (await latestDocument(db, IDS.cameraEdit, "plan")).data as {
+    labels: { x: number; y: number }[];
+  };
+  // It moved down, and only down, from where it was drawn.
+  const across = (box.x + box.width / 2 - frame.x) / frame.width;
+  const down = (box.y + box.height / 2 - frame.y) / frame.height;
+  expect(labels.at(-1)?.x).toBeCloseTo(across, 1);
+  expect(labels.at(-1)?.y).toBeGreaterThan(down + 0.05);
+
+  // Space plays, wherever the last click was.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  await expect
+    .poll(() => page.evaluate(() => [...document.querySelectorAll("video")].some((v) => !v.paused)))
+    .toBe(true);
+});
+
+test("al saltar a un corte no se ve negro: la grabación está en memoria y queda la última imagen", async ({
+  page,
+}) => {
+  await page.goto(EDIT);
+  const player = page.locator(".__remotion-player").first();
+  // Once it came, the cuts open it from the browser and ask the server for nothing.
+  await expect(player.locator("video").first()).toHaveAttribute("src", /^blob:/);
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/proxy/")) asked++;
+  });
+  await page.getByRole("button", { name: "parado", exact: true }).click();
+  // Under the pieces, the picture that was being seen.
+  await expect
+    .poll(() =>
+      player.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const pixel = canvas.getContext("2d")?.getImageData(canvas.width >> 1, 9, 1, 1).data;
+        return canvas.width > 1 && pixel !== undefined && pixel[3] === 255;
+      }),
+    )
+    .toBe(true);
+  expect(asked).toBe(0);
 });

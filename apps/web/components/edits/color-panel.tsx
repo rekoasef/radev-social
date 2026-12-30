@@ -89,6 +89,7 @@ function BrandColorRow({
 }
 
 const CONTROLS: { key: keyof ColorSettings; label: string; hint: string }[] = [
+  { key: "light", label: "Luz", hint: "Menos luz ← → más luz, sin lavar los negros" },
   { key: "temperature", label: "Temperatura", hint: "Más frío ← → más cálido" },
   { key: "saturation", label: "Intensidad", hint: "Más apagado ← → más vivo" },
   { key: "contrast", label: "Contraste", hint: "Más suave ← → más marcado" },
