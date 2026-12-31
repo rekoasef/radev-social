@@ -898,3 +898,87 @@ test("el estilo de un video queda fijo para la marca, y se saca (ADR 0054)", asy
   await expect(page.getByText("Listo: la IA vuelve a elegir en cada video.")).toBeVisible();
   expect(await look()).toBeNull();
 });
+
+test("al exportar se elige también el antes y después, y se ven los dos", async ({ page, db }) => {
+  await page.goto(EDIT);
+  const open = page.getByRole("button", { name: "Exportar", exact: true });
+  const form = page.getByRole("form", { name: "Exportar" });
+  await open.click();
+  await expect(form.getByLabel("Primera línea")).toHaveCount(0);
+  await form.getByRole("checkbox", { name: /También el antes y después/ }).check();
+  await expect(form.getByLabel("Primera línea")).toHaveValue("Lo grabé así");
+  await form.getByLabel(/Llamado a la acción/).fill("Comentá TELA");
+  const { version } = await latestDocument(db, IDS.cameraEdit, "plan");
+  // The sample is 8 seconds long: refused, and what was chosen is still there.
+  await form.getByRole("button", { name: "Exportar los dos" }).click();
+  await expect(form.getByRole("alert")).toContainText("tiene que durar entre 10");
+  await expect(form.getByRole("checkbox", { name: /También el antes y después/ })).toBeChecked();
+  const short = (await latestDocument(db, IDS.cameraEdit, "transcript")).data as {
+    phrases: { end: number; words: { end: number }[] }[];
+  };
+  const heard = (data: unknown) =>
+    db.query("update edit_documents set data = $2 where edit_id = $1 and kind = 'transcript'", [
+      IDS.cameraEdit,
+      JSON.stringify(data),
+    ]);
+  const long = structuredClone(short);
+  for (const phrase of long.phrases.slice(1, 2)) {
+    phrase.end = 11.6;
+    for (const word of phrase.words.slice(-1)) word.end = 11.6;
+  }
+  await heard(long);
+  await form.getByRole("button", { name: "Exportar los dos" }).click();
+  await expect(page.getByText(/Renderizando el video final/)).toBeVisible();
+
+  // The choice stays in the cut: a retry of the render finds it there.
+  const plan = await latestDocument(db, IDS.cameraEdit, "plan");
+  expect(plan.version).toBe(version + 1);
+  const chosen = { top: "Lo grabé así", bottom: "y quedó así", call: "Comentá TELA" };
+  expect(plan.data.beforeAfter).toEqual(chosen);
+
+  // The worker's part, by hand.
+  const stage = (to: string) =>
+    db.query("update edits set stage = $2 where id = $1", [IDS.cameraEdit, to]);
+  await db.query(
+    `insert into edit_documents (edit_id, kind, version, data, origin)
+     values ($1, 'render', 1, $2, 'office')`,
+    [
+      IDS.cameraEdit,
+      JSON.stringify({
+        file: "render/video.mp4",
+        seconds: 6,
+        bytes: 1000,
+        width: 1080,
+        height: 1920,
+        renderMs: 1,
+        planVersion: plan.version,
+        voiceVersion: null,
+        beforeAfter: { file: "render/antes-despues.mp4", bytes: 1000 },
+      }),
+    ],
+  );
+  await stage("in_review");
+  await page.goto(EDIT);
+  await expect(page.getByRole("heading", { name: "Antes y después" })).toBeVisible();
+  await stage("approved");
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Descargar el antes y después" })).toHaveAttribute(
+    "href",
+    `${EDIT}/download?video=antes-despues`,
+  );
+  const file = await page.request.get(`${EDIT}/download?video=antes-despues`);
+  expect(file.status()).toBe(200);
+  expect(file.headers()["content-disposition"]).toContain("prueba-a-camara-antes-y-despues.mp4");
+
+  // Back in the editor it is still chosen, and it can be taken out.
+  await stage("editing");
+  await page.goto(EDIT);
+  await open.click();
+  await expect(form.getByLabel(/Llamado a la acción/)).toHaveValue("Comentá TELA");
+  await form.getByRole("checkbox", { name: /También el antes y después/ }).uncheck();
+  await form.getByRole("button", { name: "Exportar el video" }).click();
+  await expect(page.getByText(/Renderizando el video final/)).toBeVisible();
+  expect((await latestDocument(db, IDS.cameraEdit, "plan")).data.beforeAfter).toBeNull();
+  await stage("editing");
+  await heard(short);
+});

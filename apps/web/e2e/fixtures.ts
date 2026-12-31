@@ -85,6 +85,15 @@ async function cameraEdit(pool: pg.Pool, media: Media) {
   for (const file of [prepared, `edits/${id}/proxy/v1.mp4`]) {
     await media(file, { kind: "video", seconds: 12, width: 540, height: 960 });
   }
+  // What the worker leaves when both are exported; the test that gets there writes its document.
+  for (const file of ["video", "antes-despues"]) {
+    await media(`edits/${id}/render/${file}.mp4`, {
+      kind: "video",
+      seconds: 6,
+      width: 540,
+      height: 960,
+    });
+  }
   await edit(pool, { id, kind: "camera", name: "Prueba a cámara", voiceSource: "none" });
   await asset(pool, {
     id: IDS.cameraRecording,

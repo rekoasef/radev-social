@@ -22,6 +22,13 @@ export const editRenderDocSchema = z.object({
   /** La versión del plan y de la voz que se renderizaron. */
   planVersion: z.number().int().min(1),
   voiceVersion: z.number().int().min(1).nullable(),
+  /** The «antes y después», if it was asked for; `problem`: it could not be made (the video is fine). */
+  beforeAfter: z
+    .union([
+      z.object({ file: z.string().min(1), bytes: z.number().int().positive() }),
+      z.object({ problem: z.string().min(1) }),
+    ])
+    .optional(),
 });
 export type EditRenderDoc = z.infer<typeof editRenderDocSchema>;
 

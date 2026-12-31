@@ -1,4 +1,6 @@
 export * from "./accents";
+export * from "./before-after";
+export * from "./before-after-doc";
 export * from "./big";
 export * from "./brands";
 export * from "./cut";

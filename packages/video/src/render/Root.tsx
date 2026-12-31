@@ -1,8 +1,11 @@
 import { Composition } from "remotion";
+import type { BeforeAfterProps } from "../camera/before-after";
+import { DEFAULT_BEFORE_AFTER } from "../camera/before-after-doc";
 import type { CameraVideoProps } from "../camera/props";
 import { EDIT_FPS } from "../edits/framing";
 import type { CoverProps } from "../edits/publish";
 import type { FrameProps } from "../frames";
+import { BeforeAfter } from "./BeforeAfter";
 import { GraphicStill, type GraphicStillProps } from "./CameraGraphic";
 import { CameraVideo, cameraVideoFrames, cameraVideoSize } from "./CameraVideo";
 import { Cover, coverFrames } from "./Cover";
@@ -26,7 +29,7 @@ const NO_VIDEO: EditVideoProps = {
   base: "",
 };
 
-/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), la portada de estos (`cover`, ADR 0045), un gráfico solo (`graphic`, ADR 0053), el cuadro fijo de una escena y la miniatura. */
+/** Las composiciones: el video documental (`photos`, dos formatos), los de material propio (`edit`, por tomas, y `camera`, a cámara; ADR 0037), la portada de estos (`cover`, ADR 0045), el «antes y después» (`before-after`), un gráfico solo (`graphic`, ADR 0053), el cuadro fijo de una escena y la miniatura. */
 export const Root = () => (
   <>
     <Composition
@@ -97,6 +100,27 @@ export const Root = () => (
         durationInFrames: Math.max(1, cameraVideoFrames(props)),
         ...cameraVideoSize(props.format),
       })}
+    />
+    <Composition
+      id="before-after"
+      component={BeforeAfter}
+      width={1080}
+      height={1920}
+      fps={EDIT_FPS}
+      durationInFrames={1}
+      defaultProps={
+        {
+          ...DEFAULT_BEFORE_AFTER,
+          after: "",
+          frames: 1,
+          pieces: [],
+          recorded: 1,
+          accent: null,
+          font: null,
+          type: "brand",
+        } satisfies BeforeAfterProps as BeforeAfterProps
+      }
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.frames) })}
     />
     <Composition
       id="graphic"

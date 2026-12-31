@@ -964,6 +964,10 @@ export async function startVideoWorker(): Promise<VideoWorker> {
                   renderLock.run(() =>
                     renderEditVideo({ composition: "camera", props, publicDir, outFile }),
                   ),
+                renderBeforeAfter: (props, publicDir, outFile) =>
+                  renderLock.run(() =>
+                    renderEditVideo({ composition: "before-after", props, publicDir, outFile }),
+                  ),
               },
               job.data,
             )

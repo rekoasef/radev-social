@@ -7,6 +7,7 @@ import { colorSchema, NATURAL_COLOR } from "../color";
 import { EDIT_FPS } from "../edits/framing";
 import { editPlanSchema } from "../edits/plan";
 import type { Transcript } from "../transcript";
+import { beforeAfterSchema } from "./before-after-doc";
 import {
   cutCovers,
   cutFrames,
@@ -506,6 +507,8 @@ export const cameraPlanDocSchema = z.object({
   recordings: z.array(z.string().min(1)).min(2).optional(),
   /** What the operator asked for, if this cut comes from a note. */
   request: z.string().nullable(),
+  /** The «antes y después» made with the export; none or null: only the video. */
+  beforeAfter: beforeAfterSchema.nullable().optional(),
 });
 export type CameraPlanDoc = z.infer<typeof cameraPlanDocSchema>;
 export type CameraCut = Pick<CameraPlanDoc, "pieces" | "covers">;

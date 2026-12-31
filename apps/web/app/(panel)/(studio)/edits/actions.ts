@@ -4,6 +4,7 @@ import { isEditWorkingStage } from "@radev/core";
 import {
   createEdit,
   deleteEditAsset,
+  type Edit,
   getBrandById,
   getCurrentEditDocument,
   getEdit,
@@ -19,11 +20,14 @@ import {
   transitionEdit,
 } from "@radev/db";
 import {
+  type BeforeAfter,
+  beforeAfterSchema,
   brandLookSchema,
   type CameraPlanDoc,
   cameraCatalogSchema,
   cameraExportProblems,
   cameraPlanDocSchema,
+  canBeforeAfter,
   checkCameraPieces,
   checkCameraPlan,
   checkEditPlan,
@@ -34,6 +38,7 @@ import {
   editVoiceTake,
   normalizeEditPlan,
   proxyPath,
+  sameBeforeAfter,
   sameRecordings,
   strongWords,
 } from "@radev/video";
@@ -199,7 +204,12 @@ export async function exportEditAction(
   if (edit.kind === "camera") {
     const problem = await cameraExportProblem(edit.id);
     if (problem) return error(problem);
-    return queueExport(edit.id);
+    const wanted = readBeforeAfter(form);
+    if (!wanted.success) {
+      return error(`Revisá los textos del antes y después: ${wanted.error.issues[0]?.message}`);
+    }
+    const kept = await keepBeforeAfter(edit, canBeforeAfter(edit.format) ? wanted.data : null);
+    return kept ? error(kept) : queueExport(edit.id);
   }
   const [planDoc, voiceDoc, assets] = await Promise.all([
     getCurrentEditDocument(db, edit.id, "plan"),
@@ -224,6 +234,34 @@ async function queueExport(id: string): Promise<EditActionState> {
   await queueEditJob(id, "rendering").catch((cause) => console.error("edit: not queued", cause));
   revalidatePath(`/edits/${id}`);
   return { status: "idle" };
+}
+
+/** «También el antes y después», with its texts; null: only the video. */
+const readBeforeAfter = (form: FormData) =>
+  beforeAfterSchema.nullable().safeParse(
+    form.get("beforeAfter") === "on"
+      ? {
+          top: form.get("beforeAfterTop"),
+          bottom: form.get("beforeAfterBottom"),
+          call: String(form.get("beforeAfterCall") ?? "").trim() || null,
+        }
+      : null,
+  );
+
+/**
+ * The choice stays in the cut, a new version only if it changed: a retry of the render, or the next
+ * export, finds it there. Returns what stopped it.
+ */
+async function keepBeforeAfter(edit: Edit, wanted: BeforeAfter | null): Promise<string | null> {
+  const doc = await getCurrentEditDocument(db, edit.id, "plan");
+  const plan = cameraPlanDocSchema.safeParse(doc?.data);
+  if (!doc || !plan.success) return "No se pudo leer el corte guardado.";
+  if (sameBeforeAfter(plan.data.beforeAfter ?? null, wanted)) return null;
+  const outcome = await saveEditPlanByHand(db, edit.id, doc.version, {
+    ...plan.data,
+    beforeAfter: wanted,
+  });
+  return outcome.ok ? null : outcome.reason;
 }
 
 /** What stops an on-camera cut from being exported: the talk itself, as the worker checks it. */

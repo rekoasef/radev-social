@@ -11,7 +11,7 @@ import { requireOperator } from "@/lib/session";
 const refuse = (message: string, status: number) =>
   new Response(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
-export async function GET(_request: Request, { params }: RouteContext<"/edits/[id]/download">) {
+export async function GET(request: Request, { params }: RouteContext<"/edits/[id]/download">) {
   await requireOperator();
   const id = z.uuid().safeParse((await params).id);
   const edit = id.success ? await getEdit(db, id.data) : null;
@@ -20,11 +20,21 @@ export async function GET(_request: Request, { params }: RouteContext<"/edits/[i
   const doc = editRenderDocSchema.safeParse(
     (await getCurrentEditDocument(db, edit.id, "render"))?.data,
   );
-  const path = doc.success ? `edits/${edit.id}/${doc.data.file}` : null;
+  // `?video=antes-despues`: the one with the recording next to it, if it was exported too.
+  const wantsSecond = new URL(request.url).searchParams.get("video") === "antes-despues";
+  const second = doc.success ? doc.data.beforeAfter : undefined;
+  const file = wantsSecond
+    ? second && "file" in second
+      ? second.file
+      : null
+    : doc.success
+      ? doc.data.file
+      : null;
+  const path = file ? `edits/${edit.id}/${file}` : null;
   const info = path ? await statMediaFile(path) : undefined;
   if (!path || !info) return refuse("No encontré el video exportado: exportalo de nuevo.", 404);
 
-  const name = editDownloadName(edit.name);
+  const name = editDownloadName(wantsSecond ? `${edit.name} antes y despues` : edit.name);
   return new Response(byteStream(readMediaChunks(path)), {
     headers: {
       "Content-Type": "video/mp4",

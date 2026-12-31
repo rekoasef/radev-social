@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  type BeforeAfterProps,
   type CameraVideoProps,
   type CoverProps,
   coverFrame,
@@ -154,6 +155,8 @@ export type EditRenderJob = (
   | { composition: "edit"; props: EditVideoProps }
   /** An on-camera video (ADR 0037, C4c). */
   | { composition: "camera"; props: CameraVideoProps }
+  /** The recording next to the finished video. */
+  | { composition: "before-after"; props: BeforeAfterProps }
 ) & {
   /** The edit's folder: its copies, voice and music are read from it (`staticFile`). */
   publicDir: string;

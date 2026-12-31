@@ -131,6 +131,8 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
         )
       : null;
   const render = editRenderDocSchema.safeParse(renderDoc?.data);
+  // The one with the recording next to it, if it was exported too.
+  const second = render.success ? render.data.beforeAfter : undefined;
   const kit = edit.stage === "approved" ? await loadPublishKit(edit) : null;
   const transcript = editTranscriptDocSchema.safeParse(transcriptDoc?.data);
   const planDoc = versions.at(-1) ?? null;
@@ -375,6 +377,15 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
                       >
                         Descargar el video
                       </a>
+                      {second && "file" in second && (
+                        <a
+                          href={`/edits/${edit.id}/download?video=antes-despues`}
+                          className="console-button w-fit"
+                          download
+                        >
+                          Descargar el antes y después
+                        </a>
+                      )}
                       {edit.originalsDeletedAt ? (
                         <p className="text-ink-dim">
                           El material original ya se borró: queda solo este video. No se puede
@@ -405,6 +416,24 @@ export default async function EditPage({ params }: PageProps<"/edits/[id]">) {
               </div>
             ) : (
               <p className="text-sm text-tally-red">No encontré el video exportado.</p>
+            )}
+            {second && "problem" in second && (
+              <p className="border-l border-tally-amber pl-4 text-sm text-ink">{second.problem}</p>
+            )}
+            {second && "file" in second && (
+              <section aria-labelledby="before-after-heading" className="flex flex-col gap-3">
+                <h2 id="before-after-heading" className="text-sm font-semibold text-ink">
+                  Antes y después
+                </h2>
+                {/* biome-ignore lint/a11y/useMediaCaption: the captions are burned into the video */}
+                <video
+                  controls
+                  preload="metadata"
+                  aria-label="Antes y después"
+                  src={`/media/edits/${edit.id}/${second.file}?v=${renderDoc?.version ?? 1}`}
+                  className="max-h-[70vh] w-auto self-start rounded-md border border-bezel bg-black"
+                />
+              </section>
             )}
           </section>
         )}

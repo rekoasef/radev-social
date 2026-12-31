@@ -111,6 +111,14 @@ Sexta mejora elegida.
 - **Se descartó recortar un cuadro de cada dos.** Medido con el video de prueba: promediar los vecinos solo sirve en uno de cada diez cuadros intermedios (la persona se mueve mucho); en el resto deja bordes fantasma. Más hilos de procesador tampoco aceleran el modelo (unos 0,65 s por cuadro en la PC de la fábrica).
 - **El recorte de cada cuadro se guarda** (`cutout/<asset>/<cuadro>.matte`) y lo comparten los textos gigantes y el panel. Antes el de los textos se rehacía en cada exportación: en el video de prueba, 88 s que ahora son menos de 2. La primera exportación tarda lo mismo.
 
+### Antes y después (2026-12-31)
+Pedido del operador a partir de un TikTok de referencia; aprobó una muestra (`spikes/antes-despues`).
+- **Es un segundo video**, además del normal: la grabación sin editar al lado del corte, en el mismo instante, y abajo toda la grabación con lo que se sacó. Solo en 9:16.
+- **Se elige al exportar**, con dos líneas de título y un llamado a la acción opcional que escribe el operador. Queda en el plan (`beforeAfter`), sin migración: un reintento lo encuentra y un corte nuevo de la IA lo conserva.
+- **Los segundos los mide el código**, de la grabación y del video terminado.
+- **Se dibuja sobre el video ya exportado** (`render/antes-despues.mp4`), sin volver a recortar a la persona. Si falla, el video principal sale igual y la revisión lo avisa.
+- **Tarda:** 31 s de video, 7 minutos en la PC de la fábrica con otras tareas andando. Falta medirlo solo y en el servidor.
+
 ## Lo que decidió el operador
 1. **Panel claro** (crema), con el acento de la marca.
 2. **La IA elige el formato** y se puede cambiar.

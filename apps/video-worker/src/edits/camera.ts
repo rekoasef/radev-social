@@ -382,6 +382,9 @@ export async function planCameraEdit(deps: PlanCameraDeps, job: EditPlanJob): Pr
     plan = { ...plan, transition: previous.data.transition };
   }
   if (previous.success && previous.data.look) plan = { ...plan, look: previous.data.look };
+  if (previous.success && previous.data.beforeAfter) {
+    plan = { ...plan, beforeAfter: previous.data.beforeAfter };
+  }
   if (offer) {
     const look = chooseLook(answer.data.look, offer);
     const { style, type, motion, kit, transition, movement, track } = look;

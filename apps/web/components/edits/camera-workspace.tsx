@@ -1,5 +1,6 @@
 "use client";
 
+import type { BeforeAfter } from "@radev/video";
 import {
   ArrowLeft,
   Captions,
@@ -20,7 +21,7 @@ import {
 import Link from "next/link";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ExportButton } from "./edit-panels";
+import { CameraExport } from "./camera-export";
 import type { EditorMessage } from "./editor-model";
 
 // The on-camera editor on a computer, laid out like CapCut (ADR 0053, step 5) and like the one of
@@ -208,6 +209,8 @@ export function CameraBar({
   onUndo,
   onRedo,
   onSave,
+  vertical,
+  beforeAfter,
 }: {
   editId: string;
   name: string;
@@ -223,6 +226,10 @@ export function CameraBar({
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
+  /** Only a vertical video can have its «antes y después». */
+  vertical: boolean;
+  /** The one the cut was last exported with. */
+  beforeAfter: BeforeAfter | null;
 }) {
   return (
     <header className="col-span-4 flex items-center gap-3 border-b border-bezel bg-console px-3">
@@ -293,7 +300,7 @@ export function CameraBar({
         >
           {saving ? "Guardando…" : "Guardar"}
         </button>
-        <ExportButton editId={editId} dirty={dirty} problems={0} />
+        <CameraExport editId={editId} dirty={dirty} vertical={vertical} beforeAfter={beforeAfter} />
       </div>
     </header>
   );

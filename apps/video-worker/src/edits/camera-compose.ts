@@ -14,6 +14,7 @@ import {
   cameraVoiceFile,
   cutPieces,
   EDIT_FPS,
+  type EditTranscriptDoc,
   editTranscriptDocSchema,
   makeEffects,
   makeMusic,
@@ -47,7 +48,13 @@ export type ComposeCameraDeps = Pick<BehindDeps, "makeDir" | "read" | "withCutOu
 };
 
 export type ComposedCamera =
-  | { ok: true; props: CameraVideoProps; planVersion: number; plan: CameraPlanDoc }
+  | {
+      ok: true;
+      props: CameraVideoProps;
+      planVersion: number;
+      plan: CameraPlanDoc;
+      transcript: EditTranscriptDoc;
+    }
   | { ok: false; message: string };
 
 /** `scratch`: a folder inside the edit's (ending in `/`) for the files made here, or "". */
@@ -175,5 +182,11 @@ export async function composeCamera(
     effects: make.effects ? `${scratch}${CAMERA_EFFECTS_FILE}` : null,
     voices,
   });
-  return { ok: true, props, planVersion: planDoc.version, plan: plan.data };
+  return {
+    ok: true,
+    props,
+    planVersion: planDoc.version,
+    plan: plan.data,
+    transcript: transcript.data,
+  };
 }

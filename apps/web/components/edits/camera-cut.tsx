@@ -40,6 +40,7 @@ import {
   cameraStyleSchema,
   cameraTransitionChoiceSchema,
   cameraTypeSchema,
+  canBeforeAfter,
   checkCameraEffects,
   coverDrift,
   DEFAULT_MARK_SIZE,
@@ -880,6 +881,8 @@ export function CameraCut({
           onUndo={history.undo}
           onRedo={history.redo}
           onSave={save}
+          vertical={canBeforeAfter(source.edit.format)}
+          beforeAfter={saved.plan.beforeAfter ?? null}
         />
       }
       player={

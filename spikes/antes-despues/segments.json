@@ -1,0 +1,14 @@
+[
+  { "at": 0, "frames": 79, "source": 78 },
+  { "at": 79, "frames": 156, "source": 226 },
+  { "at": 235, "frames": 99, "source": 424 },
+  { "at": 334, "frames": 29, "source": 538 },
+  { "at": 363, "frames": 114, "source": 926 },
+  { "at": 477, "frames": 76, "source": 1136 },
+  { "at": 553, "frames": 125, "source": 1226 },
+  { "at": 678, "frames": 35, "source": 1541 },
+  { "at": 713, "frames": 45, "source": 1724 },
+  { "at": 758, "frames": 36, "source": 1781 },
+  { "at": 794, "frames": 40, "source": 2263 },
+  { "at": 834, "frames": 94, "source": 2312 }
+]

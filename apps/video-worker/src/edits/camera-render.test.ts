@@ -1,6 +1,7 @@
 import type { EditFailure } from "@radev/core";
 import type { Edit, EditAsset, EditDocumentOut } from "@radev/db";
 import {
+  type BeforeAfterProps,
   type CameraPlanDoc,
   type CameraVideoProps,
   cameraVideoFrames,
@@ -121,11 +122,13 @@ function setup(
     files?: string[];
     cutOut?: CutOut;
     raw?: number;
+    secondFails?: boolean;
   } = {},
 ) {
   const files = new Set(over.files ?? ["edits/e1/prepared/v1.mp4", "edits/e1/prepared/v2.mp4"]);
   const calls = {
     rendered: [] as { props: CameraVideoProps; publicDir: string; outFile: string }[],
+    second: [] as { props: BeforeAfterProps; publicDir: string; outFile: string }[],
     completed: [] as EditDocumentOut[][],
     failed: [] as EditFailure[],
     copied: [] as [string, string][],
@@ -168,6 +171,11 @@ function setup(
     },
     ffmpeg: async (args) => {
       calls.ffmpeg.push(args);
+    },
+    renderBeforeAfter: async (props, publicDir, outFile) => {
+      calls.second.push({ props, publicDir, outFile });
+      if (over.secondFails) throw new Error("Chrome died");
+      return 30_000;
     },
     probe: async () => {
       const props = calls.rendered[0]?.props;
@@ -218,6 +226,53 @@ describe("renderCameraEdit", () => {
     const doc = calls.completed[0]?.[0]?.data as EditRenderDoc;
     expect(doc).toMatchObject({ file: "render/video.mp4", planVersion: 3, voiceVersion: null });
     // Making the music takes the CPU: next to another heavy process, more than the usual 5 s.
+  }, 20_000);
+
+  it("makes the before and after over the finished video, only when it was asked for", async () => {
+    const asked = { top: "Lo grabé así", bottom: "y quedó así", call: "Comentá BOLSA" };
+    const { deps, calls } = setup({ plan: plan({ beforeAfter: asked }) });
+    expect(await renderCameraEdit(deps, { editId: "e1" })).toBe("rendered");
+    const main = calls.rendered[0]?.props as CameraVideoProps;
+    expect(calls.second[0]).toMatchObject({
+      publicDir: "/media/edits/e1",
+      outFile: "/media/edits/e1/render/antes-despues.mp4",
+      props: {
+        ...asked,
+        after: "render/video.mp4",
+        recorded: 390,
+        frames: cameraVideoFrames(main),
+      },
+    });
+    expect(calls.second[0]?.props.pieces.map((p) => p.source)).toEqual(
+      main.pieces.map((p) => p.source),
+    );
+    expect(calls.completed[0]?.[0]?.data).toMatchObject({
+      beforeAfter: { file: "render/antes-despues.mp4", bytes: 9_000_000 },
+    });
+
+    const wide = setup({ edit: edit({ format: "16x9" }), plan: plan({ beforeAfter: asked }) });
+    wide.deps.probe = async () => ({
+      seconds: cameraVideoFrames(wide.calls.rendered[0]?.props as CameraVideoProps) / 30,
+      width: 1920,
+      height: 1080,
+      bytes: 9_000_000,
+    });
+    expect(await renderCameraEdit(wide.deps, { editId: "e1" })).toBe("rendered");
+    const none = setup();
+    await renderCameraEdit(none.deps, { editId: "e1" });
+    expect([...wide.calls.second, ...none.calls.second]).toEqual([]);
+    expect(none.calls.completed[0]?.[0]?.data).not.toHaveProperty("beforeAfter");
+  }, 30_000);
+
+  it("delivers the video even if the before and after cannot be made", async () => {
+    const { deps, calls } = setup({
+      plan: plan({ beforeAfter: { top: "Antes", bottom: "Después", call: null } }),
+      secondFails: true,
+    });
+    expect(await renderCameraEdit(deps, { editId: "e1" })).toBe("rendered");
+    const doc = calls.completed[0]?.[0]?.data as EditRenderDoc;
+    expect(doc.file).toBe("render/video.mp4");
+    expect(doc.beforeAfter).toHaveProperty("problem");
   }, 20_000);
 
   it("plays the uploaded music and makes none, and nothing of the code's with the sound off", async () => {
